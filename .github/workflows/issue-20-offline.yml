@@ -1,33 +1,37 @@
-name: Issue 20 offline baseline
+name: Ruby offline checks
 on:
   pull_request:
-    branches: [main, docs/ic-agent-1-0-plan]
-    paths:
-      - '.github/workflows/issue-20-offline.yml'
-      - 'bin/replay-baseline'
-      - 'bin/verify-offline'
-      - 'bin/upstream-report'
-      - 'docs/protocol/upstream.json'
-      - '.rspec'
-      - 'spec/**'
-      - 'test/**'
+    branches: [main, docs/ic-agent-1-0-plan, test/issue-20-offline]
 permissions:
   contents: read
 jobs:
-  replay:
-    runs-on: ubuntu-22.04
-    timeout-minutes: 20
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        ruby: ['3.4', '4.0', '4.1.0']
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Verify the offline guard and fixture checks
+      - name: Resolve candidate lock
         run: |
-          ruby -v
-          ruby test/upstream_test.rb
-          ruby test/offline_test.rb
-          ruby test/legacy_fixture_test.rb
-          ruby test/offline_results_test.rb
-          ruby test/platform_lock_test.rb
-      - name: Install locked gems and replay without network
-        run: bash bin/replay-baseline
+          docker build --build-arg RUBY_VERSION=${{ matrix.ruby }} --target resolver -t resolver .
+          docker run --rm --network none resolver cat Gemfile.lock
+      - name: Build development and consumer images
+        run: |
+          docker build --build-arg RUBY_VERSION=${{ matrix.ruby }} -t sdk .
+          docker build --build-arg RUBY_VERSION=${{ matrix.ruby }} --target consumer -t consumer .
+          docker image inspect sdk consumer --format '{{.Id}}'
+      - name: Compare installs and audit offline regression
+        run: |
+          set -euo pipefail
+          run=(docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp -e HOME=/tmp)
+          "${run[@]}" sdk sh -ec 'ruby -v; uname -m; cat /etc/os-release; openssl version; bundle -v; bundle exec rake -T'
+          "${run[@]}" sdk bundle exec ruby test/install_check.rb > developer.txt
+          "${run[@]}" consumer > consumer.txt
+          grep '^fixture=' consumer.txt
+          diff -u developer.txt consumer.txt
+          "${run[@]}" sdk bundle exec rake verify

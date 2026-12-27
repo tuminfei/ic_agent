@@ -1,0 +1,15 @@
+*
+!Gemfile
+!Gemfile.lock
+!ic_agent.gemspec
+!Rakefile
+!README.md
+!LICENSE.txt
+!.rspec
+!lib/
+!sig/
+!spec/
+!test/
+!bin/verify-offline
+!bin/upstream-report
+!docs/protocol/upstream.json

@@ -19,7 +19,7 @@ $stdout.sync = true
   abort "FAIL: #{name}" unless system(RbConfig.ruby, "test/#{name}_test.rb")
 end
 abort 'BLOCKED: Bundler unavailable' unless system('bundle', '-v')
-abort 'BLOCKED: provision the original bundle before replay' unless system('bundle', 'check')
+abort 'BLOCKED: provision the frozen bundle before replay' unless system('bundle', 'check')
 
 def replay(dir, seed, paths = [])
   result = File.join(dir, "seed-#{seed}-#{paths.length}.json")
