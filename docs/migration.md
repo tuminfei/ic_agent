@@ -106,3 +106,12 @@ running `cargo run --locked --manifest-path test/interop/rust/Cargo.toml --bin i
 Compare stdout byte-for-byte with the matching lib/ic_agent/interfaces JSON.
 The offline ledger and NFT tests use simulated state. Only the PocketIC test
 exercises real local management and Counter calls.
+
+### Batch and history consistency
+
+For ICRC-7 and ICRC-37 mutations, a response prefix containing
+`GenericBatchError` preserves its successful and failed entries. Remaining
+indices get empty options. Reconcile before taking any further action.
+An incomplete owner query still raises ProtocolError. ICRC-3 traversal
+uses the first reported ledger length as a bound. A page contradicting
+the requested snapshot raises ProtocolError instead of ending early.
