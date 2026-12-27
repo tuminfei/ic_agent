@@ -1,0 +1,33 @@
+name: Issue 20 offline baseline
+on:
+  pull_request:
+    branches: [main, docs/ic-agent-1-0-plan]
+    paths:
+      - '.github/workflows/issue-20-offline.yml'
+      - 'bin/replay-baseline'
+      - 'bin/verify-offline'
+      - 'bin/upstream-report'
+      - 'docs/protocol/upstream.json'
+      - '.rspec'
+      - 'spec/**'
+      - 'test/**'
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify the offline guard and fixture checks
+        run: |
+          ruby -v
+          ruby test/upstream_test.rb
+          ruby test/offline_test.rb
+          ruby test/legacy_fixture_test.rb
+          ruby test/offline_results_test.rb
+          ruby test/platform_lock_test.rb
+      - name: Install locked gems and replay without network
+        run: bash bin/replay-baseline
