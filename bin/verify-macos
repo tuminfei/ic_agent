@@ -39,4 +39,5 @@ offline=(/usr/bin/sandbox-exec -p '(version 1)(allow default)(deny network*)')
   grep '^fixture=' consumer.txt
   diff -u developer.txt consumer.txt
 )
+"${offline[@]}" bash test/rake_groups.sh
 "${offline[@]}" bundle exec rake verify
