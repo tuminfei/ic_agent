@@ -44,3 +44,12 @@ rejects incomplete or trailing bytes and malformed UTF-8. Limits are 16 MiB
 of input, 10,000 type entries, 128 recursive levels, one million collection
 entries and 1024 bytes per LEB128 integer. Expected record types map field IDs
 back to names. Options remain empty or single-element arrays.
+
+## Actor isolation
+
+`Actor.new(agent, id, did)` and the positional `Canister` constructor bind
+methods to the instance. Use `actor.invoke('class', ...)` for reserved names.
+Explicit DID text takes priority over a cache entry keyed by `[id, version]`,
+a caller-supplied public metadata reader and the legacy interface query.
+The selected `did_source` and `did_sha256` are available on the instance.
+Invalid explicit input raises ValueError without fetching another source.

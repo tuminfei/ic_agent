@@ -111,3 +111,14 @@ module IcAgent
     def self.decode_bytes: (String, ?untyped) -> Array[Hash[String, untyped]]
   end
 end
+
+module IcAgent
+  class Canister
+    attr_reader did_source: Symbol
+    attr_reader did_sha256: String
+    def initialize: (untyped, String, ?String?, ?version: String?, ?cache: Hash[Array[String], String], ?metadata: ^(String) -> String?) -> void
+    def invoke: (String | Symbol, *untyped) -> untyped
+  end
+  class Actor < Canister
+  end
+end
