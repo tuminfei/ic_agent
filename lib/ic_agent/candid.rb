@@ -1,3 +1,7 @@
+require_relative 'errors'
+require_relative 'principal'
+require_relative 'utils'
+require 'openssl'
 require 'leb128'
 require 'securerandom'
 require 'digest'
@@ -43,56 +47,7 @@ module IcAgent
 
     ALL_TYPES = SINGLE_TYPES + MULTI_TYPES
 
-    class TypeTable
-      attr_accessor :typs, :idx
-
-      def initialize
-        @typs = []
-        @idx = {}
-      end
-
-      def has(obj)
-        return @idx.has_key?(obj.name)
-      end
-
-      def add(obj, buf)
-        idx = @typs.length
-        @idx[obj.name] = idx
-        @typs.append(buf)
-      end
-
-      def merge(obj, knot)
-        idx = self.has(obj) ? @idx[obj.name] : nil
-        knot_idx = @idx.has_key?(knot) ? @idx[knot] : nil
-
-        raise ValueError, "Missing type index for #{obj.name}" if idx == nil
-        raise ValueError, "Missing type index for #{knot}" if knot_idx == nil
-
-        @typs[idx] = @typs[knot_idx]
-        # delete the type
-        @typs.delete_at(knot_idx)
-        @idx.delete(knot)
-      end
-
-      def encode
-        l = 0
-        @typs.each do |t|
-          if t.length != 0
-            l += 1
-          end
-        end
-
-        length = LEB128.encode_signed(l).string
-        buf = @typs.join('')
-        return "#{length}#{buf}"
-      end
-
-      def index_of(type_name)
-        raise ValueError, "Missing type index for #{type_name}" if !@idx.has_key?(type_name)
-
-        return LEB128.encode_signed(@idx[type_name] | 0).string
-      end
-    end
+    require_relative 'candid/type_table'
 
     # Represents an IDL type.
     class BaseType
@@ -324,8 +279,9 @@ module IcAgent
 
       def encode_value(val)
         buf = val.encode(Encoding::UTF_8)
-        length = LEB128.encode_signed(buf.length).string
-        length + buf
+        raise ValueError, 'Invalid UTF-8 text' unless buf.valid_encoding?
+
+        LEB128.encode_unsigned(buf.bytesize).string + buf.b
       end
 
       def encode_type(type_table = nil)
@@ -336,7 +292,10 @@ module IcAgent
         check_type(t)
         length = IcAgent::Candid.leb128u_decode(b).to_i
         buf = IcAgent::Candid.safe_read(b, length)
-        [buf].pack('H*')
+        text = [buf].pack('H*').force_encoding(Encoding::UTF_8)
+        raise ValueError, 'Invalid UTF-8 text' unless text.valid_encoding?
+
+        text
       end
 
       def name
@@ -391,7 +350,7 @@ module IcAgent
       end
 
       def encode_value(val)
-        LEB128.encode_signed(val).string
+        LEB128.encode_unsigned(val).string
       end
 
       def encode_type(type_table = nil)
@@ -641,7 +600,7 @@ module IcAgent
         else
           raise ValueError, 'Principal should be string or bytes.'
         end
-        l = LEB128.encode_signed(buf.size).string
+        l = LEB128.encode_unsigned(buf.size).string
         tag + l + buf
       end
 
@@ -681,7 +640,7 @@ module IcAgent
       end
 
       def encode_value(val)
-        length = LEB128.encode_signed(val.length).string
+        length = LEB128.encode_unsigned(val.length).string
         vec = val.map { |v| @interior_type.encode_value(v) }
         (length + vec.join).b
       end
@@ -698,8 +657,10 @@ module IcAgent
         raise 'Not a vector type' unless vec.is_a?(VecClass)
 
         length = IcAgent::Candid.leb128u_decode(b)
+        b.count!(length)
         rets = []
-        length.times { rets << @interior_type.decode_value(b, @interior_type) }
+        wire_type = vec.instance_variable_get(:@interior_type)
+        length.times { rets << @interior_type.decode_value(b, wire_type) }
         rets
       end
 
@@ -771,8 +732,13 @@ module IcAgent
 
     # Represents an IDL Record
     class RecordClass < ConstructType
+      attr_reader :fields
+
       def initialize(field)
         super()
+        labels = field.keys.map { |key| Utils.label_hash(key) }
+        raise ValueError, 'Duplicate field ID' unless labels.uniq.size == labels.size
+
         @fields = field.sort_by { |k, _v| IcAgent::Utils.label_hash(k) }.to_h
       end
 
@@ -810,10 +776,10 @@ module IcAgent
         end
 
         op_code = LEB128.encode_signed(TypeIds::Record).string
-        length = LEB128.encode_signed(@fields.size).string
+        length = LEB128.encode_unsigned(@fields.size).string
 
         fields = @fields.map { |k, v|
-          LEB128.encode_signed(IcAgent::Utils.label_hash(k)).string + v.encode_type(type_table)
+          LEB128.encode_unsigned(IcAgent::Utils.label_hash(k)).string + v.encode_type(type_table)
         }.join.b
         type_table.add(self, op_code + length + fields)
       end
@@ -822,25 +788,22 @@ module IcAgent
         record = check_type(t)
         raise ArgumentError, 'Not a record type' unless record.is_a?(RecordClass)
 
-        x = {}
-        idx = 0
-        keys = @fields.keys
-        @fields.each do |k, v|
-          if idx >= @fields.length || IcAgent::Utils.label_hash(keys[idx]) != IcAgent::Utils.label_hash(k)
-            # skip field
-            v.decode_value(b, v)
-            next
+        expected = @fields.keys.to_h { |name| [Utils.label_hash(name), name] }
+        result = {}
+        record.fields.each do |wire_key, wire_type|
+          key = expected.delete(Utils.label_hash(wire_key))
+          if key
+            result[key] = @fields.fetch(key).decode_value(b, wire_type)
+          else
+            wire_type.decode_value(b, wire_type)
           end
-
-          expect_key = keys[idx]
-          expected_value = @fields[expect_key]
-          x[expect_key] = expected_value.decode_value(b, v)
-          idx += 1
         end
+        expected.each_value do |key|
+          raise ValueError, 'Missing required record field' unless @fields[key].is_a?(OptClass)
 
-        raise ArgumentError, "Cannot find field #{keys[idx]}" if idx < @fields.length
-
-        x
+          result[key] = []
+        end
+        result
       end
 
       def name
@@ -914,7 +877,7 @@ module IcAgent
       end
 
       def id
-        TypeIds::Tuple
+        TypeIds::Record
       end
 
       def display
@@ -929,11 +892,14 @@ module IcAgent
 
       def initialize(field)
         super()
+        labels = field.keys.map { |key| Utils.label_hash(key) }
+        raise ValueError, 'Duplicate field ID' unless labels.uniq.size == labels.size
+
         @fields = field.sort_by { |kv| IcAgent::Utils.label_hash(kv[0]) }.to_h
       end
 
       def covariant(x)
-        return false unless x.length == 1
+        return false unless x.is_a?(Hash) && x.length == 1 && @fields.key?(x.keys.first)
 
         @fields.each do |k, v|
           next if !x.key?(k) || v.covariant(x[k])
@@ -948,7 +914,7 @@ module IcAgent
         idx = 0
         @fields.each do |name, ty|
           if val.key?(name)
-            count = LEB128.encode_signed(idx).string
+            count = LEB128.encode_unsigned(idx).string
             buf = ty.encode_value(val[name])
             return count + buf
           end
@@ -963,10 +929,10 @@ module IcAgent
           v.build_type_table(type_table)
         end
         opCode = LEB128.encode_signed(TypeIds::Variant).string
-        length = LEB128.encode_signed(@fields.length).string
+        length = LEB128.encode_unsigned(@fields.length).string
         fields = ''.b
         @fields.each do |k, v|
-          fields += LEB128.encode_signed(IcAgent::Utils.label_hash(k)).string + v.encode_type(type_table)
+          fields += LEB128.encode_unsigned(IcAgent::Utils.label_hash(k)).string + v.encode_type(type_table)
         end
         type_table.add(self, opCode + length + fields)
       end
@@ -1013,82 +979,7 @@ module IcAgent
     end
 
     # Represents a reference to an IDL type, used for defining recursive data types.
-    class RecClass < ConstructType
-      @@counter = 0
-
-      def initialize
-        super()
-        @id = @@counter
-        @@counter += 1
-        @type = nil
-      end
-
-      def fill(t)
-        @type = t
-      end
-
-      def get_type
-        if @type.is_a?(RecClass)
-          @type.get_type
-        else
-          @type
-        end
-      end
-
-      def covariant(x)
-        return false if @type.nil?
-
-        @type.covariant(x)
-      end
-
-      def encode_value(val)
-        if @type.nil?
-          raise 'Recursive type uninitialized'
-        else
-          @type.encode_value(val)
-        end
-      end
-
-      def encode_type(type_table)
-        if @type.is_a?(PrimitiveType)
-          @type.encode_type(type_table)
-        else
-          super.encode_type(type_table)
-        end
-      end
-
-      def _build_type_table_impl(type_table)
-        if @type.nil?
-          raise 'Recursive type uninitialized'
-        else
-          if !get_type.is_a?(PrimitiveType)
-            type_table.add(self, '')
-            @type.build_type_table(type_table)
-            type_table.merge(self, @type.name)
-          end
-        end
-      end
-
-      def decode_value(b, t)
-        if @type.nil?
-          raise 'Recursive type uninitialized'
-        else
-          @type.decode_value(b, t)
-        end
-      end
-
-      def name
-        "rec_#{@id}"
-      end
-
-      def display
-        if @type.nil?
-          raise 'Recursive type uninitialized'
-        else
-          "#{name}.#{@type.name}"
-        end
-      end
-    end
+    require_relative 'candid/recursive'
 
     #Represents an IDL Func reference
     class FuncClass < ConstructType
@@ -1118,11 +1009,11 @@ module IcAgent
         else
           raise ArgumentError, 'Principal should be string or bytes.'
         end
-        l = LEB128.encode_signed(buf.length).string
+        l = LEB128.encode_unsigned(buf.length).string
         canister = tag + l + buf
 
         method = method_name.encode
-        method_len = LEB128.encode_signed(method.length).string
+        method_len = LEB128.encode_unsigned(method.bytesize).string
         tag + canister + method_len + method
       end
 
@@ -1131,13 +1022,13 @@ module IcAgent
         @ret_types.each { |ret| ret.build_type_table(type_table) }
 
         op_code = LEB128.encode_signed(TypeIds::Func).string
-        arg_len = LEB128.encode_signed(@arg_types.length).string
+        arg_len = LEB128.encode_unsigned(@arg_types.length).string
         args = ''
         @arg_types.each { |arg| args += arg.encode_type(type_table) }
-        ret_len = LEB128.encode_signed(@ret_types.length).string
+        ret_len = LEB128.encode_unsigned(@ret_types.length).string
         rets = ''
         @ret_types.each { |ret| rets += ret.encode_type(type_table) }
-        ann_len = LEB128.encode_signed(@annotations.length).string
+        ann_len = LEB128.encode_unsigned(@annotations.length).string
         anns = ''
         @annotations.each { |a| anns += _encode_annotation(a) }
         type_table.add(self, op_code + arg_len + args + ret_len + rets + ann_len + anns)
@@ -1215,17 +1106,17 @@ module IcAgent
         else
           raise ArgumentError, 'Principal should be string or bytes.'
         end
-        l = LEB128.encode_signed(buf.length).string
+        l = LEB128.encode_unsigned(buf.length).string
         tag + l + buf
       end
 
       def _build_type_table_impl(type_table)
         @fields.each_value { |v| v.build_type_table(type_table) }
         op_code = LEB128.encode_signed(TypeIds::Service).string
-        length = LEB128.encode_signed(@fields.length).string
+        length = LEB128.encode_unsigned(@fields.length).string
         fields = ''.b
         @fields.each { |k, v|
-          fields += LEB128.encode_signed(k.to_s.bytesize).string + k.to_s + v.encode_type(type_table)
+          fields += LEB128.encode_unsigned(k.to_s.bytesize).string + k.to_s + v.encode_type(type_table)
         }
         type_table.add(self, op_code + length + fields)
       end
@@ -1252,8 +1143,24 @@ module IcAgent
 
     class Pipe
       def initialize(buffer = '', length = 0)
+        @depth = 0
+        @items = 0
         @buffer = buffer
-        @view = buffer[0...buffer.size]
+        @view = buffer
+      end
+
+      def nested
+        @depth += 1
+        raise ValueError, 'Candid nesting limit' if @depth > 128
+
+        yield
+      ensure
+        @depth -= 1
+      end
+
+      def count!(size)
+        @items += size
+        raise ValueError, 'Candid collection limit' if @items > 1_000_000
       end
 
       def buffer
@@ -1261,7 +1168,7 @@ module IcAgent
       end
 
       def length
-        @view.size
+        @view.bytesize / 2
       end
 
       def end?
@@ -1269,7 +1176,7 @@ module IcAgent
       end
 
       def read(num)
-        if @view.size < num
+        if num.negative? || length < num
           raise ValueError, 'Wrong: out of bound'
         end
 
@@ -1363,329 +1270,6 @@ module IcAgent
       end
     end
 
-    # through Pipe to decode bytes
-    def self.leb128u_decode(pipe)
-      res = StringIO.new
-      loop do
-        byte = safe_read_byte(pipe)
-        res.putc(byte.hex)
-        break if byte < '80' || pipe.length.zero?
-      end
-
-      LEB128.decode_signed(res)
-    end
-
-    def self.leb128i_decode(pipe)
-      length = pipe.buffer.length
-      count = 0
-      (0...length).each do |i|
-        count = i
-        if pipe.buffer[i] < '80'   # 0x80
-          if pipe.buffer[i] < '40' # 0x40
-            return leb128u_decode(pipe)
-          end
-
-          break
-        end
-      end
-      res = StringIO.new
-      res.putc(safe_read(pipe, count + 1).hex)
-      LEB128.decode_signed(res)
-    end
-
-    def self.safe_read(pipe, num)
-      raise ArgumentError, 'unexpected end of buffer' if pipe.length < num
-
-      pipe.read(num)
-    end
-
-    def self.safe_read_byte(pipe)
-      raise ArgumentError, 'unexpected end of buffer' if pipe.length < 1
-
-      pipe.readbyte
-    end
-
-    def self.leb128_string_hex(p_str)
-      LEB128.encode_signed(p_str).string.unpack1('H*')
-    end
-
-    def self.unicode_to_hex(u_code)
-      u_code.unpack1('H*')
-    end
-
-    def self.build_type(raw_table, table, entry)
-      ty = entry[0]
-      if ty == TypeIds::Vec
-        if ty >= raw_table.length
-          raise ValueError, 'type index out of range'
-        end
-
-        t = get_type(raw_table, table, entry[1])
-        if t.nil?
-          t = table[t]
-        end
-        return BaseTypes::vec(t)
-      elsif ty == TypeIds::Opt
-        if ty >= raw_table.length
-          raise ValueError, 'type index out of range'
-        end
-
-        t = get_type(raw_table, table, entry[1])
-        if t.nil?
-          t = table[t]
-        end
-        return BaseTypes::opt(t)
-      elsif ty == TypeIds::Record
-        fields = {}
-        entry[1].each do |hash, t|
-          name = "_#{hash.to_s}_"
-          if t >= raw_table.length
-            raise ValueError, 'type index out of range'
-          end
-
-          temp = get_type(raw_table, table, t)
-          fields[name] = temp
-        end
-        record = BaseTypes::record(fields)
-        tup = record.try_as_tuple()
-        if tup.is_a?(Array)
-          return BaseTypes::tuple(*tup)
-        else
-          return record
-        end
-      elsif ty == TypeIds::Variant
-        fields = {}
-        entry[1].each do |hash, t|
-          name = "_#{hash.to_s}_"
-          if t >= raw_table.length
-            raise ValueError, 'type index out of range'
-          end
-
-          temp = get_type(raw_table, table, t)
-          fields[name] = temp
-        end
-        return BaseTypes::variant(fields)
-      elsif ty == TypeIds::Func
-        return BaseTypes::func([], [], [])
-      elsif ty == TypeIds::Service
-        return BaseTypes::service({})
-      else
-        raise ValueError, "Illegal op_code: #{ty}"
-      end
-    end
-
-    def self.read_type_table(pipe)
-      type_table = []
-
-      type_table_len = leb128u_decode(pipe).to_i
-      type_table_len.times do
-        ty = leb128i_decode(pipe)
-
-        if [TypeIds::Opt, TypeIds::Vec].include?(ty)
-          t = leb128i_decode(pipe)
-          type_table << [ty, t]
-        elsif [TypeIds::Record, TypeIds::Variant].include?(ty)
-          fields = []
-          obj_length = leb128u_decode(pipe)
-          prev_hash = -1
-
-          obj_length.times do
-            hash = leb128u_decode(pipe)
-
-            if hash >= 2**32
-              raise ValueError, 'field id out of 32-bit range'
-            end
-
-            if prev_hash.is_a?(Integer) && prev_hash >= hash
-              raise ValueError, 'field id collision or not sorted'
-            end
-
-            prev_hash = hash
-            t = leb128i_decode(pipe)
-            fields << [hash, t]
-          end
-
-          type_table << [ty, fields]
-        elsif ty == TypeIds::Func
-          2.times do
-            fun_len = leb128u_decode(pipe)
-            fun_len.times { leb128i_decode(pipe) }
-          end
-
-          ann_len = leb128u_decode(pipe)
-          safe_read(pipe, ann_len)
-          type_table << [ty, nil]
-        elsif ty == TypeIds::Service
-          serv_len = leb128u_decode(pipe)
-
-          serv_len.times do
-            l = leb128u_decode(pipe)
-            safe_read(pipe, l)
-            leb128i_decode(pipe)
-          end
-
-          type_table << [ty, nil]
-        else
-          raise ValueError, "Illegal op_code: #{ty}"
-        end
-      end
-
-      raw_list = []
-      types_len = leb128u_decode(pipe).to_i
-
-      types_len.times do
-        raw_list << leb128i_decode(pipe)
-      end
-
-      [type_table, raw_list]
-    end
-
-    def self.get_type(raw_table, table, t)
-      if t < -24
-        raise ValueError, 'not supported type'
-      end
-
-      if t < 0
-        case t
-        when -1
-          return BaseTypes.null
-        when -2
-          return BaseTypes.bool
-        when -3
-          return BaseTypes.nat
-        when -4
-          return BaseTypes.int
-        when -5
-          return BaseTypes.nat8
-        when -6
-          return BaseTypes.nat16
-        when -7
-          return BaseTypes.nat32
-        when -8
-          return BaseTypes.nat64
-        when -9
-          return BaseTypes.int8
-        when -10
-          return BaseTypes.int16
-        when -11
-          return BaseTypes.int32
-        when -12
-          return BaseTypes.int64
-        when -13
-          return BaseTypes.float32
-        when -14
-          return BaseTypes.float64
-        when -15
-          return BaseTypes.text
-        when -16
-          return BaseTypes.reserved
-        when -17
-          return BaseTypes.empty
-        when -24
-          return BaseTypes.principal
-        else
-          raise ValueError, "Illegal op_code: #{t}"
-        end
-      end
-
-      if t >= raw_table.length
-        raise ValueError, 'type index out of range'
-      end
-
-      return table[t]
-    end
-
-    # @param [Object] params = [{type, value}]
-    # @return data = b'DIDL' + len(params) + encoded types + encoded values
-    def self.encode(params)
-      arg_types = []
-      args = []
-      params.each do |p|
-        arg_types << p[:type]
-        args << p[:value]
-      end
-
-      if arg_types.length != args.length
-        raise ValueError, 'Wrong number of message arguments'
-      end
-
-      typetable = TypeTable.new
-
-      arg_types.each do |item|
-        item.build_type_table(typetable)
-      end
-
-      pre = unicode_to_hex(PREFIX)
-      table = unicode_to_hex(typetable.encode())
-      length = leb128_string_hex(args.length)
-
-      typs = ''
-      arg_types.each do |t|
-        typs += unicode_to_hex(t.encode_type(typetable))
-      end
-
-      vals = ''
-      args.each_with_index do |arg, i|
-        t = arg_types[i]
-        unless t.covariant(args[i])
-          raise TypeError, "Invalid #{t.display} argument: #{args[i]}"
-        end
-
-        vals += unicode_to_hex(t.encode_value(args[i]))
-      end
-
-      return pre + table + length + typs + vals
-    end
-
-    # @param [Object] data: decode a bytes value
-    # @param [nil] ret_types
-    # def decode(retTypes, data):
-    def self.decode(data, ret_types = nil)
-      pipe = Pipe.new(data)
-      if data.length < PREFIX.length
-        raise ValueError, 'Message length smaller than prefix number'
-      end
-
-      prefix_buffer = [safe_read(pipe, PREFIX.length)].pack('H*')
-
-      if prefix_buffer != PREFIX
-        raise ValueError, "Wrong prefix:#{prefix_buffer}expected prefix: DIDL"
-      end
-
-      raw_table, raw_types = read_type_table(pipe)
-
-      if ret_types
-        if ret_types.class != Array
-          ret_types = [ret_types]
-        end
-        if raw_types.length < ret_types.length
-          raise ValueError, 'Wrong number of return value'
-        end
-      end
-
-      table = []
-      raw_table.length.times do
-        table.append(BaseTypes.rec)
-      end
-
-      raw_table.each_with_index do |entry, i|
-        t = build_type(raw_table, table, entry)
-        table[i].fill(t)
-      end
-
-      types = []
-      raw_types.each do |t|
-        types.append(get_type(raw_table, table, t))
-      end
-
-      outputs = []
-      types.each_with_index do |t, i|
-        outputs.append({
-                         'type' => t.name,
-                         'value' => t.decode_value(pipe, types[i])
-                       })
-      end
-      outputs
-    end
+    require_relative 'candid/codec'
   end
 end

@@ -102,3 +102,12 @@ module IcAgent
     def sign: (String, ?target: String?, ?request_type: String?) -> [String?, String?]
   end
 end
+
+module IcAgent
+  class Candid
+    def self.encode: (Array[Hash[Symbol, untyped]]) -> String
+    def self.decode: (String, ?untyped) -> Array[Hash[String, untyped]]
+    def self.encode_bytes: (Array[Hash[Symbol, untyped]]) -> String
+    def self.decode_bytes: (String, ?untyped) -> Array[Hash[String, untyped]]
+  end
+end

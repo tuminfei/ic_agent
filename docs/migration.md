@@ -34,3 +34,13 @@ fixtures pin ic-agent 0.51.0 and @icp-sdk/core 6.1.5. Install with
 `npm ci --ignore-scripts --prefix test/interop/js` and
 `cargo build --locked --manifest-path test/interop/rust/Cargo.toml`.
 Disconnect networking before `bundle exec ruby test/interop/check.rb`.
+
+## Candid bytes
+
+`Candid.encode` and `decode` retain the hex interface. Use `encode_bytes`
+and `decode_bytes` for binary strings. Text lengths count UTF-8 bytes.
+Unsigned lengths, field IDs and nat values use unsigned LEB128. Decode
+rejects incomplete or trailing bytes and malformed UTF-8. Limits are 16 MiB
+of input, 10,000 type entries, 128 recursive levels, one million collection
+entries and 1024 bytes per LEB128 integer. Expected record types map field IDs
+back to names. Options remain empty or single-element arrays.

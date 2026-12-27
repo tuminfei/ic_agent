@@ -16,6 +16,9 @@ lib/ic_agent/ast/statement_parser.rb
 lib/ic_agent/ast/variant_parser.treetop
 lib/ic_agent/ast/writer.rb
 lib/ic_agent/candid.rb
+lib/ic_agent/candid/codec.rb
+lib/ic_agent/candid/recursive.rb
+lib/ic_agent/candid/type_table.rb
 lib/ic_agent/canister.rb
 lib/ic_agent/cbor.rb
 lib/ic_agent/certificate.rb
