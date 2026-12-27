@@ -17,6 +17,7 @@ lib/ic_agent/ast/variant_parser.treetop
 lib/ic_agent/ast/writer.rb
 lib/ic_agent/candid.rb
 lib/ic_agent/canister.rb
+lib/ic_agent/cbor.rb
 lib/ic_agent/certificate.rb
 lib/ic_agent/client.rb
 lib/ic_agent/common/cycles_wallet.rb

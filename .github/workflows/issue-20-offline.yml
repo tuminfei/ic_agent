@@ -16,13 +16,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Resolve candidate lock
-        run: |
-          docker build --build-arg RUBY_VERSION=${{ matrix.ruby }} --target resolver -t resolver .
-          docker run --rm --network none resolver cat Gemfile.lock
       - name: Build development and consumer images
         run: |
-          docker build --build-arg RUBY_VERSION=${{ matrix.ruby }} -t sdk .
+          docker build --no-cache --build-arg RUBY_VERSION=${{ matrix.ruby }} -t sdk .
           docker build --build-arg RUBY_VERSION=${{ matrix.ruby }} --target consumer -t consumer .
           docker image inspect sdk consumer --format '{{.Id}}'
       - name: Check package and reject Ruby 3.3

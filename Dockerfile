@@ -3,14 +3,12 @@ FROM ruby:${RUBY_VERSION}-bookworm AS base
 WORKDIR /sdk
 RUN apt-get update && apt-get install -y --no-install-recommends autoconf automake libtool pkg-config libffi-dev && rm -rf /var/lib/apt/lists/*
 
-FROM base AS resolver
+FROM base AS package
 RUN gem install bundler -v 4.0.3 --no-document
 COPY Gemfile ic_agent.gemspec README.md LICENSE.txt ./
 COPY lib/ lib/
 COPY sig/ sig/
-RUN bundle _4.0.3_ lock --add-platform ruby x86_64-linux aarch64-linux arm64-darwin
-
-FROM resolver AS package
+COPY Gemfile.lock ./
 RUN gem build ic_agent.gemspec --output /sdk/ic_agent.gem
 
 FROM base AS consumer

@@ -34,11 +34,11 @@ RSpec.describe 'ic_agent 0.2.1 public contracts' do
   it 'keeps the effective route distinct from the signed canister id' do
     allow(Time).to receive(:now).and_return(Time.at(fixture.fetch('clock_seconds')))
     expect(client).to receive(:query).with('2vxsx-fae', kind_of(String)) do |_, data|
-      content = CBOR.decode(data).fetch('content')
+      content = IcAgent::CBOR.decode(data).fetch('content')
       expect(content).to eq('request_type' => 'query', 'sender' => "\x04".b,
         'canister_id' => ''.b, 'method_name' => 'name', 'arg' => "DIDL\0\0".b,
         'ingress_expiry' => fixture.fetch('expiry_ns'))
-      "\xd9\xd9\xf7".b + CBOR.encode({ 'status' => 'replied', 'reply' => { 'arg' => 'raw'.b } })
+      "\xd9\xd9\xf7".b + IcAgent::CBOR.encode({ 'status' => 'replied', 'reply' => { 'arg' => 'raw'.b } })
     end
     expect(agent.query_raw('aaaaa-aa', 'name', '4449444c0000', nil, '2vxsx-fae')).to eql('raw'.b)
   end

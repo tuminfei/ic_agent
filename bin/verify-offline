@@ -15,7 +15,7 @@ puts RUBY_DESCRIPTION
 puts "Gemfile.lock SHA256 #{Digest::SHA256.file('Gemfile.lock')}"
 $stdout.sync = true
 
-%w[upstream offline legacy_fixture offline_results].each do |name|
+%w[upstream offline legacy_fixture offline_results cbor].each do |name|
   abort "FAIL: #{name}" unless system(RbConfig.ruby, "test/#{name}_test.rb")
 end
 abort 'BLOCKED: Bundler unavailable' unless system('bundle', '-v')
@@ -27,7 +27,10 @@ def replay(dir, seed, paths = [])
           '--seed', seed.to_s, *paths]
   puts args.join(' ')
   # Never print example failures with raw runtime data in the automated report.
-  ok = system({ 'IC_AGENT_RESULT' => result }, *args, out: File::NULL, err: File::NULL)
+  diagnostic = File.join(dir, 'failure.txt')
+  ok = system({ 'IC_AGENT_RESULT' => result, 'IC_AGENT_DIAGNOSTIC' => diagnostic },
+              *args, out: File::NULL, err: File::NULL)
+  warn File.read(diagnostic) if File.file?(diagnostic)
   abort "FAIL: seed #{seed}, suite audit unavailable (inspect the focused run privately)" unless File.file?(result)
   expected = paths.empty? ? (OfflineResults::BASELINE.keys | Dir['spec/**/*_spec.rb']) : paths
   ids = OfflineResults.validate!(JSON.parse(File.read(result)), expected, seed)

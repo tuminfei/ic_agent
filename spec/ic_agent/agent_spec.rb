@@ -10,7 +10,7 @@ describe IcAgent::Agent do
     bytes = ['4449444c000171085854432054657374'].pack('H*')
     reply = { 'status' => 'replied', 'reply' => { 'arg' => bytes } }
     expect(client).to receive(:query).with(id, kind_of(String)).and_return(
-      "\xd9\xd9\xf7".b + CBOR.encode(reply)
+      "\xd9\xd9\xf7".b + IcAgent::CBOR.encode(reply)
     )
     expect(agent.query_raw(id, 'name', '4449444c0000')).to eq(
       [{ 'type' => 'text', 'value' => 'XTC Test' }]
@@ -25,7 +25,7 @@ describe IcAgent::Agent do
     request_id = nil
     expect(client).to receive(:call).once do |target, rid, data|
       expect(target).to eq(id)
-      expect(CBOR.decode(data).fetch('content').fetch('method_name')).to eq('transfer')
+      expect(IcAgent::CBOR.decode(data).fetch('content').fetch('method_name')).to eq('transfer')
       request_id = rid
     end
     expect(agent).to receive(:poll).once do |target, rid|
@@ -36,10 +36,10 @@ describe IcAgent::Agent do
   end
 
   it 'routes a state response through verification and propagates rejection' do
-    cert = "\xd9\xd9\xf7".b + CBOR.encode({ 'tree' => [0] })
-    body = "\xd9\xd9\xf7".b + CBOR.encode({ 'certificate' => cert })
+    cert = "\xd9\xd9\xf7".b + IcAgent::CBOR.encode({ 'tree' => [0] })
+    body = "\xd9\xd9\xf7".b + IcAgent::CBOR.encode({ 'certificate' => cert })
     expect(client).to receive(:read_state).with(id, kind_of(String)).and_return(body)
-    expect(agent).to receive(:verify).with(kind_of(CBOR::Tagged), id).and_return(false)
+    expect(agent).to receive(:verify).with(kind_of(IcAgent::CBOR::Tagged), id).and_return(false)
     expect(agent.read_state_raw(id, [['time']])).to be(false)
   end
 end

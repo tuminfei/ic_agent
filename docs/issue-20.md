@@ -3,7 +3,10 @@
 [Milestone](https://github.com/tuminfei/ic_agent/issues/20) · [Plan](../ROADMAP.md) · [Checks](../ACCEPTANCE.md)
 
 Base 4f29e81e4bca72b6ea8a3e70005a02597001db13, gem 0.2.1. The baseline runner uses the unchanged SDK sources.
-The starting plan is in PR 28. No SDK implementation or dependency change here.
+The starting plan is in PR 28. The historical instructions below apply to
+[bd62c4d](https://github.com/tuminfei/ic_agent/tree/bd62c4d) only.
+Use the [development instructions](../README.md#development-and-offline-tests)
+for the new environment.
 
 | Task | Evidence on 2026-12-27 | Status |
 |---|---|---|
@@ -11,7 +14,7 @@ The starting plan is in PR 28. No SDK implementation or dependency change here.
 | ICP-003 | Preload guard, transport self-test, seven former network spec files converted | BLOCKED on full two-seed replay |
 | ICP-007 | [Fixtures](../spec/fixtures/legacy/0.2.1.json), [contract specs](../spec/compatibility/legacy_spec.rb), standalone fixture checks | BLOCKED on actual legacy SDK replay |
 
-## Linux replay environment
+## Historical Linux replay environment at bd62c4d
 
 Run `bash bin/replay-baseline` from the checkout with Docker available. The
 Issue 20 PR workflow runs this command with read-only repository permissions.

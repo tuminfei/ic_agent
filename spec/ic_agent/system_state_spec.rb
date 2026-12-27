@@ -29,7 +29,7 @@ describe IcAgent::SyetemState do
   it 'decodes tagged subnet range pairs as principals' do
     ids = %w[ywrdt-7aaaa-aaaah-qaaaa-cai e5xzy-miaaa-aaaah-7777q-cai]
     state(['subnet', bytes(subnet), 'canister_ranges'],
-          "\xd9\xd9\xf7".b + CBOR.encode([ids.map { |id| bytes(id) }]))
+          "\xd9\xd9\xf7".b + IcAgent::CBOR.encode([ids.map { |id| bytes(id) }]))
     ranges = described_class.subnet_canister_ranges(agent, canister, subnet)
     expect(ranges.map { |range| range.map(&:to_s) }).to eq([ids])
   end
@@ -41,7 +41,7 @@ describe IcAgent::SyetemState do
 
   it 'returns controllers as principals' do
     owner = 'sqgsa-5iaaa-aaaai-qbbca-cai'
-    state(['canister', bytes(canister), 'controllers'], "\xd9\xd9\xf7".b + CBOR.encode([bytes(owner)]))
+    state(['canister', bytes(canister), 'controllers'], "\xd9\xd9\xf7".b + IcAgent::CBOR.encode([bytes(owner)]))
     expect(described_class.canister_controllers(agent, canister).map(&:to_s)).to eq([owner])
   end
 end

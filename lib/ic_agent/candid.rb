@@ -1406,11 +1406,11 @@ module IcAgent
     end
 
     def self.leb128_string_hex(p_str)
-      LEB128.encode_signed(p_str).string.to_hex
+      LEB128.encode_signed(p_str).string.unpack1('H*')
     end
 
     def self.unicode_to_hex(u_code)
-      u_code.to_hex
+      u_code.unpack1('H*')
     end
 
     def self.build_type(raw_table, table, entry)

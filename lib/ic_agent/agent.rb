@@ -1,6 +1,5 @@
-require 'cbor'
+require_relative 'cbor'
 require 'bls'
-require 'bitcoin'
 
 module IcAgent
   class Request
@@ -125,7 +124,7 @@ module IcAgent
       if result.value['status'] == 'replied'
         arg = result.value['reply']['arg']
         if arg[0..3] == 'DIDL'
-          IcAgent::Candid.decode(arg.to_hex, return_type)
+          IcAgent::Candid.decode(arg.unpack1('H*'), return_type)
         else
           arg
         end
@@ -161,7 +160,7 @@ module IcAgent
         raise Exception, "Rejected: #{result.to_s}"
       elsif status == 'replied'
         if result[0..3] == 'DIDL'
-          IcAgent::Candid.decode(result.to_hex, return_type)
+          IcAgent::Candid.decode(result.unpack1('H*'), return_type)
         else
           # Some canisters don't use DIDL (e.g. they might encode using json instead)
           result
@@ -308,7 +307,7 @@ module IcAgent
 
     # Extract the BLS public key from the DER buffer.
     def extract_der(der_buf)
-      bls_der_prefix = OpenSSL::BN.from_hex(IcAgent::BLS_DER_PREFIX).to_s(2)
+      bls_der_prefix = [IcAgent::BLS_DER_PREFIX].pack('H*')
       expected_length = bls_der_prefix.bytesize + IcAgent::BLS_KEY_LENGTH
       if der_buf.bytesize != expected_length
         raise TypeError, "BLS DER-encoded public key must be #{expected_length} bytes long"

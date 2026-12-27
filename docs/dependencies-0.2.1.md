@@ -38,8 +38,16 @@ No Ruby 3.4 or 4.x compatibility claim follows from that build.
 
 ## Upgrade branch decisions
 
-Keep all 13 SDK libraries for the first comparison. Declare base64 (PEM)
+The first resolution retained all 13 SDK libraries. Declare base64 (PEM)
 and logger (legacy dependencies) explicitly for Rubies where they are bundled
 separately. Preserve Faraday and Treetop floors for consumers. Keep Pry for
 bin/console, Rake and RSpec in Gemfile only. Remove the unused byebug extension.
 Package Ruby, Treetop, RBS, README and license files without requiring Git.
+
+[Initial resolution](https://github.com/tuminfei/ic_agent/actions/runs/52115686900)
+failed on all three versions because ctf-party 2.3 requires Ruby < 3.3.
+Remove it and use pack('H*') and unpack1('H*') for SDK byte conversions.
+The public API still accepts hex. Applications relying on global String
+extensions supplied transitively by ctf-party must replace those calls.
+Check the legacy PEM, request ID, Candid, sender and status vectors before
+approval. Byte conversion changes touching identities and DER need focused review.

@@ -1,7 +1,7 @@
 require_relative 'principal'
 require_relative 'certificate'
 require 'leb128'
-require 'cbor'
+require_relative 'cbor'
 
 module IcAgent
   class SyetemState

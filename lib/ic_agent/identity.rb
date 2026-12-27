@@ -1,7 +1,7 @@
 require 'digest'
 require 'json'
 require 'ecdsa'
-require 'bitcoin/trezor/mnemonic'
+require 'openssl'
 require 'ed25519'
 require 'rbsecp256k1'
 require 'base64'
@@ -49,10 +49,10 @@ module IcAgent
     #
     # Returns: The Identity instance.
     def self.from_seed(mnemonic)
-      seed = Bitcoin::Trezor::Mnemonic.to_seed(mnemonic)
-      privkey = seed[0..63]
-      key_type = 'ed25519'
-      Identity.new(privkey = privkey, type = key_type)
+      # Preserve the legacy raw input and empty passphrase exactly.
+      seed = OpenSSL::KDF.pbkdf2_hmac(mnemonic, salt: 'mnemonic', iterations: 2048,
+                                      length: 64, hash: 'SHA512')
+      Identity.new(seed.byteslice(0, 32).unpack1('H*'), 'ed25519')
     end
 
     # Returns the sender Principal associated with the Identity.
@@ -104,7 +104,11 @@ module IcAgent
     #
     # Returns: The PEM-encoded private key.
     def to_pem
-      der = @key_type == 'secp256k1' ? ["#{IcAgent::IC_PUBKEY_SECP_DER_HERD}#{@sk.data.unpack1('H*')}"].pack('H*') : ["#{IcAgent::IC_PUBKEY_ED_DER_HEAD}#{@sk.to_bytes.unpack1('H*')}"].pack('H*')
+      der = if @key_type == 'secp256k1'
+              [IcAgent::IC_PUBKEY_SECP_DER_HERD].pack('H*') + @sk.data
+            else
+              [IcAgent::IC_PUBKEY_ED_DER_HEAD].pack('H*') + @sk.to_bytes
+            end
       b64 = Base64.strict_encode64(der)
       lines = ["-----BEGIN PRIVATE KEY-----\n"]
       lines.concat(b64.chars.each_slice(64).map(&:join).map { |line| "#{line}\n" })

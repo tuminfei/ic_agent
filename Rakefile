@@ -16,6 +16,7 @@ namespace :test do
   desc 'Check legacy byte vectors and installation fixtures'
   task :conformance do
     ruby 'test/legacy_fixture_test.rb'
+    ruby 'test/cbor_test.rb'
     ruby 'test/install_check.rb'
   end
 end
