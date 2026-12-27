@@ -30,7 +30,7 @@ module IcAgent
 
       def encode_value(val)
         if @type.nil?
-          raise 'Recursive type uninitialized'
+          raise ValueError, 'Recursive type uninitialized'
         else
           @type.encode_value(val)
         end
@@ -40,13 +40,13 @@ module IcAgent
         if @type.is_a?(PrimitiveType)
           @type.encode_type(type_table)
         else
-          super.encode_type(type_table)
+          super(type_table)
         end
       end
 
       def _build_type_table_impl(type_table)
         if @type.nil?
-          raise 'Recursive type uninitialized'
+          raise ValueError, 'Recursive type uninitialized'
         else
           if !get_type.is_a?(PrimitiveType)
             type_table.add(self, '')
@@ -58,7 +58,7 @@ module IcAgent
 
       def decode_value(b, t)
         if @type.nil?
-          raise 'Recursive type uninitialized'
+          raise ValueError, 'Recursive type uninitialized'
         else
           b.nested { @type.decode_value(b, t) }
         end
@@ -70,7 +70,7 @@ module IcAgent
 
       def display
         if @type.nil?
-          raise 'Recursive type uninitialized'
+          raise ValueError, 'Recursive type uninitialized'
         else
           "#{name}.#{@type.name}"
         end

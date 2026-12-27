@@ -1104,8 +1104,12 @@ name = "ic-agent-ruby-check"
 version = "0.1.0"
 dependencies = [
  "candid",
+ "ed25519-consensus",
  "hex",
  "ic-agent",
+ "k256",
+ "serde",
+ "serde_bytes",
  "serde_json",
 ]
 
