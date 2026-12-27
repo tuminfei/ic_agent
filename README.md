@@ -253,8 +253,8 @@ response = transport.request(:get, '/api/v2/status', read_timeout: 4)
 
 The adapter performs one attempt. Client allows zero (default) to three extra
 attempts on queries, state reads and status for 429, 503, connection failures
-or timeouts. Updates always use one attempt. Endpoint version changes remain
-part of ICP-010. Use a loopback URL for local tests.
+or timeouts. Updates always use one attempt. Endpoint version changes are
+documented in docs/migration.md. Use a loopback URL for local tests.
 
 ## Development and offline tests
 
@@ -289,3 +289,5 @@ The gem is available as open source under the terms of the [MIT License](https:/
 ## Code of Conduct
 
 Everyone interacting in the IcAgent project's codebases, issue trackers, chat rooms and mailing lists is expected to follow the [code of conduct](https://github.com/tuminfei/ic_agent/blob/main/CODE_OF_CONDUCT.md).
+
+See the [migration guide](docs/migration.md) for identity, certified transport and Candid changes.

@@ -32,3 +32,14 @@ rescue ArgumentError
   next
 end
 puts 'PASS: invalid tags and duplicate encoded keys rejected'
+
+streaming = ['bf616101ff'].pack('H*')
+abort 'Streaming map' unless codec.decode(streaming) == { 'a' => 1 }
+%w[bf616101616102ff bf616101].each do |hex|
+  begin
+    codec.decode([hex].pack('H*'))
+    abort 'Invalid streaming map accepted'
+  rescue IcAgent::CBOR::MalformedFormatError
+    next
+  end
+end

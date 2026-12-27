@@ -53,3 +53,29 @@ Explicit DID text takes priority over a cache entry keyed by `[id, version]`,
 a caller-supplied public metadata reader and the legacy interface query.
 The selected `did_source` and `did_sha256` are available on the instance.
 Invalid explicit input raises ValueError without fetching another source.
+
+## Certified protocol
+
+Routes follow the IC HTTPS interface pinned above and Rust ic-agent 0.51.0.
+Queries and state reads now use v3, updates use v4, and status remains on v2.
+For a subnet-specific call supply `Subnet.new(id)` as the effective route.
+Only management canister creation and list_canisters use subnet calls and
+queries. No fallback to a legacy write occurs.
+
+Query signatures are checked by default against certified subnet node keys.
+Offline adapters replaying unsigned fixtures must explicitly pass
+`verify_query_signatures: false`. An authenticated node reply is distinct
+from canister certified data. Verify the latter with
+`Certification.new(root).certified_data!(cert, canister_id, expected)`.
+The mainnet DER root comes from the ic-agent 0.51.0 constant IC_ROOT_KEY.
+A local root must be supplied explicitly as the fifth Agent argument.
+Leaf and query timestamps allow five minutes of age, delegations fourteen
+days and future skew one minute. Unknown and absent paths have distinct
+`Certificate.lookup_result` states. SystemState aliases SyetemState.
+
+Use `update_raw` for a single submission with certified synchronous response
+or polling after 202. Rejections expose a source of query, certified or
+non_replicated. Missing terminal results and transport loss preserve the ID.
+Use `agent.wait(effective_id, request_id, timeout: 30)` for subsequent
+status reads. Polling uses monotonic time and can only sleep for its remaining
+budget. HTTP connect and read timeouts remain separate.

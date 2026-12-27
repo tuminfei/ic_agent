@@ -4,7 +4,7 @@ require 'spec_helper'
 
 RSpec.describe IcAgent::Error do
   let(:client) { instance_double(IcAgent::Client) }
-  let(:agent) { IcAgent::Agent.new(IcAgent::Identity.new('', 'ed25519', true), client) }
+  let(:agent) { IcAgent::Agent.new(IcAgent::Identity.new('', 'ed25519', true), client, verify_query_signatures: false) }
   let(:args) { ['aaaaa-aa', 'fixture', '4449444c0000'] }
   let(:secret) { 'private-fixture-body' }
 

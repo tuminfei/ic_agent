@@ -49,6 +49,22 @@ module IcAgent
       cert.value['tree']
     end
 
+    def self.subtree(path, tree)
+      path.reduce(tree) { |node, label| node && find_label(label.b, flatten_forks(node)) }
+    end
+
+    def self.lookup_result(path, cert)
+      tree = tree(cert)
+      path.each do |label|
+        candidates = flatten_forks(tree)
+        tree = find_label(label.b, candidates)
+        next if tree
+
+        return candidates.any? { |entry| entry[0] == NodeId::PRUNED } ? [:unknown, nil] : [:absent, nil]
+      end
+      tree[0] == NodeId::LEAF ? [:found, tree[1]] : [:unknown, nil]
+    end
+
     private
 
     # Recursive helper method for performing the lookup operation.
@@ -67,7 +83,7 @@ module IcAgent
           return nil
         end
       end
-      label = path[0].is_a?(String) ? path[0].encode : path[0]
+      label = path[0].b
       t = find_label(label, flatten_forks(tree))
       if t
         offset += 1
@@ -146,7 +162,7 @@ module IcAgent
     # Returns: The domain separation prefix as a binary string.
     def self.domain_sep(s)
       len = [s.bytesize].pack('C')
-      str = s.encode(Encoding::UTF_8)
+      str = s.b
       len + str
     end
   end

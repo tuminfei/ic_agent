@@ -1,7 +1,8 @@
+require_relative 'route'
 require_relative 'errors'
 require 'timeout'
 require_relative 'cbor'
-require 'bls'
+require_relative 'certification'
 
 module IcAgent
   class Request
@@ -43,11 +44,15 @@ module IcAgent
     # @param nonce_factory [NonceFactory] The factory for generating nonces.
     # @param ingress_expiry [Integer] The expiration time for ingress requests.
     # @param root_key [String] The IC root key used for verification.
-    def initialize(identity, client, nonce_factory = nil, ingress_expiry = 300, root_key = IcAgent::IC_ROOT_KEY)
+    def initialize(identity, client, nonce_factory = nil, ingress_expiry = 300, root_key = IcAgent::IC_ROOT_KEY, verify_query_signatures: true)
       @identity = identity
       @client = client
       @ingress_expiry = ingress_expiry
-      @root_key = root_key
+      @root_key = root_key.b.freeze
+      unless [true, false].include?(verify_query_signatures)
+        raise ArgumentError, 'Expected boolean verification setting'
+      end
+      @verify_query_signatures = verify_query_signatures
       @nonce_factory = nonce_factory
     end
 
@@ -107,6 +112,7 @@ module IcAgent
     # @return [Object] The decoded response from the canister.
     def query_raw(canister_id, method_name, arg, return_type = nil, effective_canister_id = nil)
       req_canister_id = canister_id.is_a?(String) ? Principal.from_str(canister_id).bytes : canister_id.bytes
+      Route.validate!(effective_canister_id, req_canister_id, method_name, :query)
       req = {
         'request_type' => 'query',
         'sender' => @identity.sender.bytes,
@@ -117,8 +123,15 @@ module IcAgent
       }
 
       req_id, data = Request.sign_request(req, @identity)
-      result = query_endpoint(effective_canister_id || canister_id, data)
+      query_canister_id = effective_canister_id || canister_id
+      result = query_endpoint(query_canister_id, data)
       response = tagged_map(result)
+      if @verify_query_signatures
+        raise VerificationError, 'Missing query signature' unless response['signatures'].is_a?(Array)
+
+        cert = read_state_raw(query_canister_id, [['subnet']], false)
+        Certification.new(@root_key).verify_query!(response, req_id, cert, query_canister_id)
+      end
       case response['status']
       when 'replied'
         reply = response['reply']
@@ -148,6 +161,7 @@ module IcAgent
     # @return [Object] The decoded response from the canister.
     def update_raw(canister_id, method_name, arg, return_type = nil, effective_canister_id = nil, **kwargs)
       req_canister_id = canister_id.is_a?(String) ? Principal.from_str(canister_id).bytes : canister_id.bytes
+      Route.validate!(effective_canister_id, req_canister_id, method_name, :call)
       req = {
         'request_type' => 'call',
         'sender' => @identity.sender.bytes,
@@ -159,11 +173,14 @@ module IcAgent
       req_id, data = Request.sign_request(req, @identity)
       eid = effective_canister_id.nil? ? canister_id : effective_canister_id
       polling_options(**kwargs)
-      call_endpoint(eid, req_id, data)
-      status, result = poll(eid, req_id, **kwargs)
+      timeout = kwargs.fetch(:timeout, DEFAULT_POLL_TIMEOUT_SECS)
+      deadline = monotonic + timeout
+      response = submit(eid, req_id, data)
+      terminal = synchronous_result(response, eid, req_id)
+      status, result, code = terminal || poll(eid, req_id, **kwargs.merge(timeout: [deadline - monotonic, 0].max))
       case status
       when 'rejected'
-        raise RejectError.new(request_id: req_id, reject_message: result)
+        raise RejectError.new(request_id: req_id, reject_message: result, reject_code: code, source: :certified)
       when 'replied'
         decode_reply(result, return_type)
       when 'done'
@@ -191,7 +208,7 @@ module IcAgent
       req = {
         'request_type' => 'read_state',
         'sender' => @identity.sender.bytes,
-        'paths' => paths,
+        'paths' => paths.map { |path| path.map(&:b) },
         'ingress_expiry' => get_expiry_date
       }
       req_id, data = Request.sign_request(req, @identity, effective_id: canister_id)
@@ -200,10 +217,15 @@ module IcAgent
         raise ProtocolError, 'Invalid read_state request'
       end
 
-      cert = decode_cbor(tagged_map(decode_cbor(ret))['certificate'])
+      encoded = tagged_map(decode_cbor(ret))['certificate']
+      raise ProtocolError, 'Missing read_state certificate' unless encoded.is_a?(String)
+
+      cert = Certification.decode(encoded)
       tagged_map(cert)
       verify_certificate(cert, canister_id) if bls_verify
       cert
+    rescue CBOR::MalformedFormatError => e
+      raise DecodeError.new('Malformed state certificate', request_id: req_id, cause_class: e.class), cause: nil
     rescue Error => e
       raise unless req_id
 
@@ -232,106 +254,95 @@ module IcAgent
     # @param timeout [Integer] The maximum timeout for polling.
     def poll(canister_id, req_id, delay = 1, timeout = IcAgent::DEFAULT_POLL_TIMEOUT_SECS, **options)
       delay, timeout = polling_options(**{ delay: delay, timeout: timeout }.merge(options))
+      deadline = monotonic + timeout
       status = nil
-      cert = nil
-      (timeout / delay).to_i.times do
+      while monotonic < deadline
         status, cert = request_status_raw(canister_id, req_id)
-        break if %w[replied done rejected].include?(status)
+        return terminal_result(status, cert, req_id) if %w[replied rejected done].include?(status)
+        unless status.nil? || %w[unknown received processing].include?(status)
+          raise ProtocolError.new('Invalid update status', request_id: req_id)
+        end
 
-        sleep(delay)
+        remaining = deadline - monotonic
+        sleep([delay, remaining].min) if remaining.positive?
       end
+      [status, nil]
+    end
 
-      if status == 'replied'
-        path = ['request_status', req_id, 'reply']
-        res = IcAgent::Certificate.lookup(path, cert)
-        [status, res]
-      elsif status == 'rejected'
-        path = ['request_status', req_id, 'reject_message']
-        msg = IcAgent::Certificate.lookup(path, cert)
-        [status, msg]
+    def submit(effective_id, request_id, envelope)
+      if @client.respond_to?(:submit)
+        transport { @client.submit(effective_id, request_id, envelope) }
       else
-        [status, nil]
+        call_endpoint(effective_id, request_id, envelope)
+        nil
       end
+    rescue TransportError => e
+      raise UnknownOutcomeError.new('Submission outcome unknown', request_id: request_id,
+                                    cause_class: e.cause_class || e.class), cause: nil
     end
 
-    # Verify a BLS signature
-    # The signature must be exactly 48 bytes (compressed G1 element)
-    # The key must be exactly 96 bytes (compressed G2 element)
+    def wait(effective_id, request_id, **options)
+      poll(effective_id, request_id, **options)
+    end
+
     def verify(cert, canister_id)
-      signature_hex = IcAgent::Certificate.signature(cert).unpack1('H*')
-      tree = IcAgent::Certificate.tree(cert)
-      delegation = IcAgent::Certificate.delegation(cert)
-      root_hash = IcAgent::Certificate.reconstruct(tree).unpack1('H*')
-      msg = IcAgent::IC_STATE_ROOT_DOMAIN_SEPARATOR + root_hash
-      der_key = check_delegation(delegation, canister_id, true)
-      public_key_hash = extract_der(der_key).unpack1('H*')
-
-      public_key = BLS::PointG2.from_hex(public_key_hash)
-      signature = BLS::PointG1.from_hex(signature_hex)
-      BLS.verify(signature, msg, public_key)
+      Certification.new(@root_key).verify!(cert, canister_id)
     end
 
-    # Check the delegation and return the corresponding root key.
-    def check_delegation(delegation, effective_canister_id, disable_range_check)
-      return @root_key unless delegation
-
-      begin
-        cert = CBOR.decode(delegation['certificate'])
-      rescue CBOR::MalformedFormatError => e
-        raise DecodeError.new('Invalid delegation certificate', cause_class: e.class), cause: nil
-      end
-
-      path = ['subnet', delegation['subnet_id'], 'canister_ranges']
-      canister_range =  IcAgent::Certificate.lookup(path, cert)
-
-      begin
-        ranges = []
-        ranges_json = CBOR.decode(canister_range).values[1]
-
-        ranges_json.each do |range_json|
-          range = {}
-          range['low'] = Principal.from_hex(range_json[0])
-          range['high'] = Principal.from_hex(range_json[1])
-          ranges << range
-        end
-
-        if !disable_range_check && !principal_is_within_ranges(effective_canister_id, ranges)
-          raise VerificationError, 'Certificate not authorized'
-        end
-      rescue VerificationError
-        raise
-      rescue StandardError => e
-        raise VerificationError.new('Invalid canister ranges', cause_class: e.class), cause: nil
-      end
-
-      path = ['subnet', delegation['subnet_id'], 'public_key']
-      IcAgent::Certificate.lookup(path, cert)
-    end
-
-    def principal_is_within_ranges(principal, ranges)
-      ranges.each do |range|
-        return true if range['low'].lt_eq(principal) && range['high'].gt_eq(principal)
-      end
-      false
-    end
-
-    # Extract the BLS public key from the DER buffer.
-    def extract_der(der_buf)
-      bls_der_prefix = [IcAgent::BLS_DER_PREFIX].pack('H*')
-      expected_length = bls_der_prefix.bytesize + IcAgent::BLS_KEY_LENGTH
-      if der_buf.bytesize != expected_length
-        raise TypeError, "BLS DER-encoded public key must be #{expected_length} bytes long"
-      end
-
-      prefix = der_buf.byteslice(0, bls_der_prefix.bytesize)
-      if prefix != bls_der_prefix
-        raise TypeError, 'Invalid BLS DER prefix'
-      end
-
-      der_buf.byteslice(bls_der_prefix.bytesize..-1)
+    def extract_der(der)
+      Certification.new(@root_key).extract_der(der)
     end
 
     private
+
+    def monotonic
+      Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    end
+
+    def terminal_result(status, cert, id)
+      path = ['request_status', id]
+      case status
+      when 'replied'
+        reply = Certificate.lookup(path + ['reply'], cert)
+        raise ProtocolError.new('Missing reply', request_id: id) unless reply.is_a?(String)
+
+        [status, reply]
+      when 'rejected'
+        message = Certificate.lookup(path + ['reject_message'], cert)
+        code = Certificate.lookup(path + ['reject_code'], cert)
+        unless message.is_a?(String) && code.is_a?(String) && code.bytesize.between?(1, 10) && code.getbyte(-1) < 128
+          raise ProtocolError.new('Invalid rejection evidence', request_id: id)
+        end
+
+        [status, message, LEB128.decode_unsigned(StringIO.new(code))]
+      when 'done' then [status, nil]
+      else raise ProtocolError.new('Missing certified terminal status', request_id: id)
+      end
+    end
+
+    def synchronous_result(response, effective_id, id)
+      return nil if response.nil? || (response.status == 202 && response.body.empty?)
+      raise ProtocolError, 'Unexpected synchronous status' unless response.status == 200
+
+      body = tagged_map(decode_cbor(response.body))
+      case body['status']
+      when 'non_replicated_rejection'
+        raise RejectError.new(request_id: id, reject_message: body['reject_message'],
+                              reject_code: body['reject_code'], source: :non_replicated)
+      when 'replied'
+        encoded = body['certificate']
+        raise ProtocolError, 'Missing update certificate' unless encoded.is_a?(String)
+
+        cert = Certification.decode(encoded)
+        verify_certificate(cert, effective_id)
+        status = Certificate.lookup(['request_status', id, 'status'], cert)
+        terminal_result(status, cert, id)
+      else
+        raise ProtocolError, 'Invalid synchronous response'
+      end
+    rescue CBOR::MalformedFormatError => e
+      raise DecodeError.new('Malformed update certificate', cause_class: e.class), cause: nil
+    end
 
     def polling_options(delay: 1, timeout: IcAgent::DEFAULT_POLL_TIMEOUT_SECS)
       unless [delay, timeout].all? { |n| n.is_a?(Numeric) && n.real? && n.finite? } && delay.positive? && timeout >= 0

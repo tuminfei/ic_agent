@@ -16,7 +16,7 @@ module IcAgent
       cert = agent.read_state_raw(canister_id, [['time']])
       timestamp = Certificate.lookup(['time'], cert)
       str_io = StringIO.new(timestamp)
-      LEB128.decode_signed(str_io)
+      LEB128.decode_unsigned(str_io)
     end
 
     # Retrieves the public key of a subnet from a canister's state.
@@ -46,7 +46,24 @@ module IcAgent
       path = ['subnet', Principal.from_str(subnet_id).bytes, 'canister_ranges']
       cert = agent.read_state_raw(canister_id, [path])
       ranges = Certificate.lookup(path, cert)
-      CBOR.decode(ranges).value.map { |range| range.map { |item| Principal.new(bytes: item) } }
+      return decode_ranges(ranges) if ranges
+
+      path = ['canister_ranges', Principal.from_str(subnet_id).bytes]
+      shards = agent.read_state_raw(Subnet.new(subnet_id), [path])
+      root = Certificate.subtree(path, Certificate.tree(shards))
+      raise VerificationError, 'Missing range shards' unless root
+
+      Certificate.flatten_forks(root).flat_map do |item|
+        raise VerificationError, 'Incomplete range shard' unless item[0] == NodeId::LABELED
+
+        decode_ranges(Certificate.lookup(path + [item[1]], shards))
+      end
+    end
+
+    def self.decode_ranges(bytes)
+      ranges = CBOR.decode(bytes)
+      ranges = ranges.value if ranges.is_a?(CBOR::Tagged)
+      ranges.map { |range| range.map { |item| Principal.new(bytes: item) } }
     end
 
     # Retrieves the module hash of a canister from a canister's state.
@@ -77,4 +94,5 @@ module IcAgent
       CBOR.decode(controllers).value.map { |item| Principal.new(bytes: item) }
     end
   end
+  SystemState = SyetemState
 end

@@ -1,0 +1,78 @@
+# frozen_string_literal: true
+
+require 'spec_helper'
+
+RSpec.describe IcAgent::Certification do
+  let(:now) { 1_800_000_000_000_000_000 }
+  let(:secret) { SecureRandom.random_number(2**240) + 1 }
+  let(:key) { public_der(secret) }
+  let(:verifier) { described_class.new(key, clock: -> { now }) }
+  let(:target) { IcAgent::Principal.new(bytes: "\x03".b) }
+
+  def public_der(sk)
+    [IcAgent::BLS_DER_PREFIX + BLS.get_public_key(sk, key_type: :g2).to_hex(compressed: true)].pack('H*')
+  end
+
+  def tree(value)
+    return [3, value.b] if value.is_a?(String)
+
+    value.sort.map { |label, item| [2, label.b, tree(item)] }.reduce { |a, b| [1, a, b] }
+  end
+
+  def signed(sk, fields = {}, delegation = nil, time: now)
+    t = tree(fields.merge('time' => LEB128.encode_unsigned(time).string))
+    msg = IcAgent::IC_STATE_ROOT_DOMAIN_SEPARATOR + IcAgent::Certificate.reconstruct(t).unpack1('H*')
+    signature = [BLS.sign(msg, sk, sig_type: :g1).to_hex(compressed: true)].pack('H*')
+    IcAgent::CBOR::Tagged.new(55_799, { 'tree' => t, 'signature' => signature, 'delegation' => delegation }.compact)
+  end
+
+  it 'separates absent and pruned from proven leaves' do
+    cert = IcAgent::CBOR::Tagged.new(55_799, { 'tree' => [4, 'x'.b * 32] })
+    expect(IcAgent::Certificate.lookup_result(['time'], cert)).to eq([:unknown, nil])
+    cert.value['tree'] = tree('time' => 'proof')
+    expect(IcAgent::Certificate.lookup_result(['other'], cert)).to eq([:absent, nil])
+    expect(IcAgent::Certificate.lookup_result(['time'], cert)).to eq([:found, 'proof'])
+  end
+
+  it 'rejects a wrong root, stale time and a future timestamp' do
+    expect { described_class.new(IcAgent::IC_ROOT_KEY).verify!(signed(secret), target) }.to raise_error(IcAgent::VerificationError)
+    [-301, 61].each do |seconds|
+      cert = signed(secret, time: now + seconds * 10**9)
+      expect { verifier.verify!(cert, target) }.to raise_error(IcAgent::VerificationError, /time window/)
+    end
+  end
+
+  %i[legacy shard].each do |format|
+    it "checks #{format} ranges and binds the leaf to its subnet" do
+      subnet = 's'.b
+      child = secret + 1
+      ranges = IcAgent::CBOR.encode([["\x02".b, "\x04".b]])
+      fields = { 'subnet' => { subnet => { 'public_key' => public_der(child) } } }
+      if format == :legacy
+        fields['subnet'][subnet]['canister_ranges'] = ranges
+      else
+        fields['canister_ranges'] = { subnet => { "\x02".b => ranges } }
+      end
+      delegation = { 'subnet_id' => subnet, 'certificate' => IcAgent::CBOR.encode(signed(secret, fields)) }
+      cert = signed(child, {}, delegation)
+      [2, 4].each { |n| expect(verifier.verify!(cert, IcAgent::Principal.new(bytes: n.chr.b))).to be(true) }
+      expect { verifier.verify!(cert, IcAgent::Principal.new(bytes: "\x05".b)) }.to raise_error(IcAgent::VerificationError)
+    end
+  end
+
+  it 'distinguishes query node signatures from certified data' do
+    node = IcAgent::Identity.new
+    subnet = OpenSSL::Digest::SHA224.digest(key) + "\x02".b
+    cert = signed(secret, { 'subnet' => { subnet => { 'node' => { 'n' => { 'public_key' => node.der_pubkey } } } },
+                            'canister' => { target.bytes => { 'certified_data' => 'data' } } })
+    rid = 'i'.b * 32
+    response = { 'status' => 'replied', 'reply' => { 'arg' => 'result'.b } }
+    msg = "\x0Bic-response".b + IcAgent::Utils.to_request_id(response.merge('request_id' => rid, 'timestamp' => now))
+    response['signatures'] = [{ 'timestamp' => now, 'identity' => 'n'.b, 'signature' => node.sign(msg).last }]
+    expect(verifier.verify_query!(response, rid, cert, target)).to be(true)
+    response['reply']['arg'] = 'bad'.b
+    expect { verifier.verify_query!(response, rid, cert, target) }.to raise_error(IcAgent::VerificationError)
+    expect(verifier.certified_data!(cert, target, 'data')).to be(true)
+    expect { verifier.certified_data!(cert, target, 'other') }.to raise_error(IcAgent::VerificationError)
+  end
+end

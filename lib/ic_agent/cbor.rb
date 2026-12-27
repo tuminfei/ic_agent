@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module IcAgent
-  # RFC 8949 definite-length subset for IC envelopes and tagged responses.
+  # RFC 8949 subset with definite lengths and streaming maps for IC envelopes and tagged responses.
   # Keep binary strings distinct from UTF-8 text even when both are ASCII.
   module CBOR
     Tagged = Struct.new(:tag, :value)
@@ -86,6 +86,19 @@ module IcAgent
         return false if byte == 244
         return true if byte == 245
         return nil if byte == 246
+
+        # v3 queries and v4 synchronous calls may use streaming response maps.
+        if byte == 0xbf
+          map = {}
+          until @bytes.getbyte(@offset) == 0xff
+            key = read(depth + 1)
+            raise MalformedFormatError, 'Duplicate map key' if map.key?(key)
+
+            map[key] = read(depth + 1)
+          end
+          take(1)
+          return map
+        end
 
         type, n = byte.divmod(32)
         raise MalformedFormatError, 'Unsupported CBOR item' if type == 7 || n > 27
