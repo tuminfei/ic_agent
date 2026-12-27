@@ -128,3 +128,20 @@ RSpec.describe 'Protocol error boundaries' do
     expect { IcAgent::Utils.to_request_id('payload' => nil) }.to raise_error(IcAgent::ValueError)
   end
 end
+
+RSpec.describe 'Update deadlines' do
+  it 'interrupts a blocked submission and a blocked status read without replay' do
+    client = instance_double(IcAgent::Client)
+    agent = IcAgent::Agent.new(IcAgent::Identity.anonymous, client)
+    original = nil
+    expect(client).to receive(:submit).once do |_, id, _|
+      original = id
+      sleep 2
+    end
+    expect { agent.update_raw('aaaaa-aa', 'write', '4449444c0000', timeout: 0.1) }
+      .to raise_error(IcAgent::UnknownOutcomeError) { |error| expect(error.request_id).to eq(original) }
+    expect(agent).to(receive(:request_status_raw).with('aaaaa-aa', original).once { sleep 2 })
+    expect { agent.wait('aaaaa-aa', original, timeout: 0.1) }
+      .to raise_error(IcAgent::UnknownOutcomeError) { |error| expect(error.request_id).to eq(original) }
+  end
+end

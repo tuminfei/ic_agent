@@ -8,12 +8,12 @@ existing Docker publish workflow also reacts to version tags.
 ## Local reproduction
 
 macOS ARM64, CRuby 4.0.10, Bundler 4.1.4. Network denied for SDK tests.
-Run `bundle exec rake verify` (17 and 91, each 122 passed, no failures,
-skips or network attempts), `bundle exec rake test:coverage` (2611/2876
-overall, 1543/1605 core), and `bundle exec rake test:types` with Steep 2.2.0
+Run `bundle exec rake verify` (17 and 91, each 126 passed, no failures,
+skips or network attempts), `bundle exec rake test:coverage` (2647/2904
+overall, 1557/1615 core), and `bundle exec rake test:types` with Steep 2.2.0
 installed outside the frozen bundle. The consumer example passes. The isolated
 negative fixture has one ArgumentTypeMismatch. Run
-`bundle exec ruby test/types/inventory.rb --list` for the 217 checked method
+`bundle exec ruby test/types/inventory.rb --list` for the 220 checked method
 names. This inventory checks declarations, not implementation soundness.
 See [interop replay](../test/interop/README.md) for X1–X3. The two real
 PocketIC lifecycle tests are distinct from the simulated token ledgers.
@@ -38,8 +38,8 @@ copies reduced that to 51. The reference request IDs still agree.
 
 ## Package and rollback
 
-The local 52-file build SHA-256 was
-`a5d006f8df77262388b9a970fc93787cba54c1d007be80eba95ba07d5e11d7c3`.
+The local 58-file build SHA-256 was
+`46a25d8368e1bead7a3422cd67cbc1b4bac80491925878183f1f34e1c4d4bb62`.
 This is a local artifact digest, not a published checksum. A new GEM_HOME
 with a preinstalled dependency path passed test/install_check.rb --installed,
 examples/offline.rb and test/consumer.rb from outside the checkout.
@@ -63,3 +63,18 @@ ruby replay.rb legacy.json 0.2.1
 Here replay.rb is test/consumer.rb and legacy.json is spec/fixtures/legacy/0.2.1.json.
 Both 0.2.1 and the candidate passed the two principal and three Candid samples.
 This smoke test does not verify legacy writes or an application migration.
+
+## Review checklist
+
+| Stage | Evidence to review before sign-off |
+| --- | --- |
+| [20](https://github.com/tuminfei/ic_agent/issues/20) | [Baseline and offline gates](issue-20.md), PRs 28–30, installed consumer and runtime matrix |
+| [21](https://github.com/tuminfei/ic_agent/issues/21) | PRs 31–34, protocol and delegation specs, PocketIC logs, deadline regressions in PR 36. Independent trust review required. |
+| [22](https://github.com/tuminfei/ic_agent/issues/22) | PRs 33 and 36, Candid wire tests, recursive types and per-instance actors |
+| [23](https://github.com/tuminfei/ic_agent/issues/23) | PRs 35 and 36, [DID pins](protocol/interfaces.json), simulated ICRC state and real local management calls. Independent asset review required. |
+| [24](https://github.com/tuminfei/ic_agent/issues/24) | PRs 35 and 36, archive and NFT simulations and governance query adapters. Verify application-specific fixtures before approval. |
+| [25](https://github.com/tuminfei/ic_agent/issues/25) | PR 36, RBS inventory, Steep, installed example and benchmark |
+| [26](https://github.com/tuminfei/ic_agent/issues/26) | PRs 33–36, reference SDK results, Linux 4.1 coverage and nine platform jobs on the final commit |
+| [27](https://github.com/tuminfei/ic_agent/issues/27) | PR 36, candidate digest, previous consumer replay, migration and maintainer decision |
+
+This checklist identifies evidence and open gates. It is not an approval record.

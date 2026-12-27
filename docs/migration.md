@@ -115,3 +115,19 @@ The resulting account identifier may change. Record both old and new
 addresses and verify balances and ownership before directing any funds.
 Changing the helper does not move the balance. Values outside the unsigned
 256-bit range now raise ArgumentError. ICRC Account takes raw bytes instead.
+
+### Legacy entry points and timeouts
+
+Common::Management#call and Common::Governance#query use the pinned interfaces
+with the existing agent. The legacy Governance canister accessor now exposes
+a read-only adapter returning arrays of results, including nested arrays for
+vector returns. It does not expose voting or other governance updates.
+Its governance-legacy descriptor is generated with the same Rust tool from
+Common::Governance::DID_FILE (SHA-256
+`6564ed578bc4faa500aa2e712505a8f0f125a6d0bcd07b75926d96fce53edce0`).
+The old runtime parser could not load this service constructor.
+
+A positive update timeout bounds submission and status reads. A timeout
+during a blocked call raises UnknownOutcomeError with the original request
+ID. A zero timeout retains the old submit-once, no-poll behavior. Never
+treat a deadline as evidence that the write was rejected.

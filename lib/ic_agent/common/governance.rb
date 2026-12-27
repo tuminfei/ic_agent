@@ -353,6 +353,32 @@ module IcAgent
         }
       DIDL_DOC
 
+      # Generated from the embedded 0.2.1 DID, which has a service constructor.
+      class LegacyQueries
+        attr_reader :did_source, :did_sha256
+
+        def initialize(agent)
+          @agent = agent
+          @did_source = :embedded
+          @did_sha256 = Digest::SHA256.hexdigest(DID_FILE)
+          @interface = Interface.new('governance-legacy')
+          @interface.query_names.each do |name|
+            next if respond_to?(name, true)
+
+            define_singleton_method(name) { |*args| invoke(name, *args) }
+          end
+        end
+
+        def invoke(name, *values)
+          [@interface.invoke(@agent, CANISTER_ID, name, *values, read_only: true)]
+        end
+      end
+
+      # Fixed NNS DID. Legacy canister calls keep their array return shape.
+      def query(name, *arguments)
+        Standards::Governance.new(@agent, CANISTER_ID).query(name, *arguments)
+      end
+
       attr_accessor :identity, :client, :agent, :canister
 
       # Constructor for the Governance class.
@@ -363,7 +389,7 @@ module IcAgent
         @identity = iden.nil? ? IcAgent::Identity.new : iden
         @client = IcAgent::Client.new
         @agent = IcAgent::Agent.new(@identity, @client)
-        @canister = IcAgent::Canister.new(@agent, CANISTER_ID, DID_FILE)
+        @canister = LegacyQueries.new(@agent)
       end
     end
   end

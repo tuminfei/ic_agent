@@ -153,6 +153,7 @@ end
 module IcAgent
   class Interface
     def initialize: (String) -> void
+    def query_names: () -> Array[String]
     def signature: (String | Symbol) -> [Symbol, Array[untyped], Array[untyped]]
     def invoke: (Agent, String, String | Symbol, *untyped, ?route: String | Subnet, ?read_only: bool) -> untyped
   end
@@ -349,6 +350,7 @@ module IcAgent
   end
   module Common
     class Management
+      def call: (String | Symbol, ?Hash[String, untyped], ?subnet: String?) -> untyped
       attr_accessor identity: Identity
       attr_accessor client: Client
       attr_accessor agent: Agent
@@ -356,10 +358,17 @@ module IcAgent
       def initialize: (?Identity?) -> void
     end
     class Governance
+      class LegacyQueries
+        attr_reader did_source: Symbol
+        attr_reader did_sha256: String
+        def initialize: (Agent) -> void
+        def invoke: (String | Symbol, *untyped) -> Array[untyped]
+      end
+      def query: (String | Symbol, *untyped) -> untyped
       attr_accessor identity: Identity
       attr_accessor client: Client
       attr_accessor agent: Agent
-      attr_accessor canister: Canister
+      attr_accessor canister: LegacyQueries | Canister
       def initialize: (?Identity?) -> void
     end
     class Ledger

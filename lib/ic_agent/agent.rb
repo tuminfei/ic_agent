@@ -175,7 +175,12 @@ module IcAgent
       polling_options(**kwargs)
       timeout = kwargs.fetch(:timeout, DEFAULT_POLL_TIMEOUT_SECS)
       deadline = monotonic + timeout
-      response = submit(eid, req_id, data)
+      # Preserve the legacy timeout: 0 contract (submit once without polling).
+      response = if timeout.zero?
+                   submit(eid, req_id, data)
+                 else
+                   within_deadline(deadline, req_id) { submit(eid, req_id, data) }
+                 end
       terminal = synchronous_result(response, eid, req_id)
       status, result, code = terminal || poll(eid, req_id, **kwargs.merge(timeout: [deadline - monotonic, 0].max))
       case status
@@ -257,7 +262,7 @@ module IcAgent
       deadline = monotonic + timeout
       status = nil
       while monotonic < deadline
-        status, cert = request_status_raw(canister_id, req_id)
+        status, cert = within_deadline(deadline, req_id) { request_status_raw(canister_id, req_id) }
         return terminal_result(status, cert, req_id) if %w[replied rejected done].include?(status)
         unless status.nil? || %w[unknown received processing].include?(status)
           raise ProtocolError.new('Invalid update status', request_id: req_id)
@@ -294,6 +299,16 @@ module IcAgent
     end
 
     private
+
+    def within_deadline(deadline, request_id)
+      remaining = deadline - monotonic
+      raise Timeout::Error unless remaining.positive?
+
+      Timeout.timeout(remaining) { yield }
+    rescue Timeout::Error
+      raise UnknownOutcomeError.new('Update deadline reached', request_id: request_id,
+                                    cause_class: TimeoutError), cause: nil
+    end
 
     def monotonic
       Process.clock_gettime(Process::CLOCK_MONOTONIC)

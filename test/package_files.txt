@@ -17,6 +17,11 @@ lib/ic_agent/ast/variant_parser.treetop
 lib/ic_agent/ast/writer.rb
 lib/ic_agent/candid.rb
 lib/ic_agent/candid/codec.rb
+lib/ic_agent/candid/constructed.rb
+lib/ic_agent/candid/decoder.rb
+lib/ic_agent/candid/encoder.rb
+lib/ic_agent/candid/pipe.rb
+lib/ic_agent/candid/primitive.rb
 lib/ic_agent/candid/recursive.rb
 lib/ic_agent/candid/type_table.rb
 lib/ic_agent/canister.rb
@@ -39,6 +44,7 @@ lib/ic_agent/interfaces/ICRC-3.json
 lib/ic_agent/interfaces/ICRC-37.json
 lib/ic_agent/interfaces/ICRC-7.json
 lib/ic_agent/interfaces/cycles-ledger.json
+lib/ic_agent/interfaces/governance-legacy.json
 lib/ic_agent/interfaces/governance.json
 lib/ic_agent/interfaces/ic.json
 lib/ic_agent/interfaces/ledger.json
