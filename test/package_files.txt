@@ -25,6 +25,7 @@ lib/ic_agent/common/governance.rb
 lib/ic_agent/common/ledger.rb
 lib/ic_agent/common/management.rb
 lib/ic_agent/errors.rb
+lib/ic_agent/http_transport.rb
 lib/ic_agent/identity.rb
 lib/ic_agent/principal.rb
 lib/ic_agent/system_state.rb

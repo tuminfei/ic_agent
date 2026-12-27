@@ -1,78 +1,65 @@
-require 'faraday'
+# frozen_string_literal: true
+
+require_relative 'http_transport'
 
 module IcAgent
   class Client
     DEFAULT_TIMEOUT = 120
     DEFAULT_TIMEOUT_QUERY = 30
 
-    # Initializes a new instance of the Client class.
-    #
-    # Parameters:
-    # - url: The URL of the IC agent. Defaults to 'https://ic0.app'.
-    def initialize(url = 'https://ic0.app')
-      @url = url
-      @conn = Faraday.new(url: url) do |faraday|
-        faraday.request :url_encoded
-        faraday.adapter Faraday.default_adapter
-        faraday.headers['Content-Type'] = 'application/cbor'
-        faraday.options.timeout = DEFAULT_TIMEOUT
-        faraday.options.open_timeout = DEFAULT_TIMEOUT_QUERY
-      end
+    def initialize(url = 'https://ic0.app', open_timeout: DEFAULT_TIMEOUT_QUERY, read_timeout: DEFAULT_TIMEOUT,
+                   read_retries: 0, transport: nil)
+      raise ArgumentError, 'Expected 0..3 read retries' unless read_retries.is_a?(Integer) && read_retries.between?(0, 3)
+
+      @transport = transport || HttpTransport.new(url, open_timeout: open_timeout, read_timeout: read_timeout)
+      @read_retries = read_retries
     end
 
-    # Sends a query to a canister.
-    #
-    # Parameters:
-    # - canister_id: The ID of the canister to query.
-    # - data: The data to send with the query.
-    #
-    # Returns: The response from the canister as a UTF-8 encoded string.
     def query(canister_id, data)
-      endpoint = "/api/v2/canister/#{canister_id}/query"
-      ret = @conn.post(endpoint, data)
-      ret.body.force_encoding('ISO-8859-1').encode('UTF-8')
-      ret.body
+      read(:post, "/api/v2/canister/#{canister_id}/query", body: data)
     end
 
-    # Calls a function on a canister.
-    #
-    # Parameters:
-    # - canister_id: The ID of the canister to call.
-    # - req_id: The request ID.
-    # - data: The data to send with the call.
-    #
-    # Returns: The request ID.
     def call(canister_id, req_id, data)
-      endpoint = "/api/v2/canister/#{canister_id}/call"
-      ret = @conn.post(endpoint, data)
-      ret.body.force_encoding('ISO-8859-1').encode('UTF-8')
+      response = @transport.request(:post, "/api/v2/canister/#{canister_id}/call", body: data)
+      unless response.status.between?(200, 299)
+        raise UnknownOutcomeError.new("Update HTTP status #{response.status}", request_id: req_id)
+      end
+
       req_id
+    rescue TransportError => e
+      raise UnknownOutcomeError.new('Update submission outcome unknown', request_id: req_id,
+                                    cause_class: e.cause_class || e.class), cause: nil
     end
 
-    # Reads the state of a canister.
-    #
-    # Parameters:
-    # - canister_id: The ID of the canister to read the state from.
-    # - data: The data to send with the read_state request.
-    #
-    # Returns: The response from the canister as a UTF-8 encoded string.
     def read_state(canister_id, data)
-      endpoint = "/api/v2/canister/#{canister_id}/read_state"
-      ret = @conn.post(endpoint, data)
-      ret.body.force_encoding('ISO-8859-1').encode('UTF-8')
-      ret.body
+      read(:post, "/api/v2/canister/#{canister_id}/read_state", body: data)
     end
 
-    # Retrieves the status of the IC agent.
-    #
-    # Parameters:
-    # - timeout: The timeout for the status request. Defaults to DEFAULT_TIMEOUT_QUERY.
-    #
-    # Returns: The response from the status endpoint as a UTF-8 encoded string.
     def status(timeout: DEFAULT_TIMEOUT_QUERY)
-      endpoint = '/api/v2/status'
-      ret = @conn.get(endpoint, timeout: timeout)
-      ret.body
+      read(:get, '/api/v2/status', read_timeout: timeout)
+    end
+
+    private
+
+    def read(method, path, **options)
+      remaining = @read_retries
+      loop do
+        begin
+          response = @transport.request(method, path, **options)
+        rescue TransportError => e
+          raise unless remaining.positive? && (e.is_a?(TimeoutError) || e.cause_class == Faraday::ConnectionFailed)
+
+          remaining -= 1
+          next
+        end
+        return response.body if response.status.between?(200, 299)
+
+        unless remaining.positive? && [429, 503].include?(response.status)
+          raise ProtocolError, "Read HTTP status #{response.status}"
+        end
+
+        remaining -= 1
+      end
     end
   end
 end

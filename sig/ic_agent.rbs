@@ -34,6 +34,24 @@ module IcAgent
     def initialize: (request_id: String, ?reject_code: Integer?, ?reject_message: String?) -> void
   end
 
+  class HttpTransport
+    class Response < Data
+      attr_reader status: Integer
+      attr_reader headers: Hash[String, String]
+      attr_reader body: String
+    end
+    def initialize: (String url, ?open_timeout: Numeric, ?read_timeout: Numeric, ?connection: untyped) -> void
+    def request: (Symbol method, String path, ?body: String?, ?read_timeout: Numeric) -> Response
+  end
+
+  class Client
+    def initialize: (?String url, ?open_timeout: Numeric, ?read_timeout: Numeric, ?read_retries: Integer, ?transport: HttpTransport?) -> void
+    def query: (String canister_id, String data) -> String
+    def call: (String canister_id, String req_id, String data) -> String
+    def read_state: (String canister_id, String data) -> String
+    def status: (?timeout: Numeric) -> String
+  end
+
   module CBOR
     class Tagged < Struct[untyped]
       def self.new: (Integer tag, untyped value) -> instance

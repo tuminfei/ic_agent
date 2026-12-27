@@ -235,6 +235,27 @@ verification error after submission also carries the update ID. An ID may
 be absent before signing. Invalid polling options raise ArgumentError before
 submission. Ruby support is unchanged by this migration.
 
+## Binary HTTP transport (ICP-009)
+
+`IcAgent::Client.new(url)` still accepts the positional URL. Query, read_state
+and status now return binary strings. The status timeout sets the read timeout
+in seconds and is no longer sent as a URL parameter. A successful call returns
+the request ID. A non-2xx read raises ProtocolError. An unsuccessful submission
+raises UnknownOutcomeError with its ID. HTTP acceptance alone does not establish
+the final update outcome.
+
+```ruby
+client = IcAgent::Client.new(local_url, open_timeout: 2, read_timeout: 10, read_retries: 1)
+transport = IcAgent::HttpTransport.new(local_url)
+response = transport.request(:get, '/api/v2/status', read_timeout: 4)
+# response.status, response.headers and response.body are available separately.
+```
+
+The adapter performs one attempt. Client allows zero (default) to three extra
+attempts on queries, state reads and status for 429, 503, connection failures
+or timeouts. Updates always use one attempt. Endpoint version changes remain
+part of ICP-010. Use a loopback URL for local tests.
+
 ## Development and offline tests
 
 Use Bundler 4.1.4 on each Ruby line so the lock format and resolver match.
