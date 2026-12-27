@@ -1,4 +1,17 @@
 module IcAgent
   VERSION: String
-  # See the writing guide of rbs: https://github.com/ruby/rbs#guides
+
+  module CBOR
+    class Tagged < Struct[untyped]
+      def self.new: (Integer tag, untyped value) -> instance
+      attr_accessor tag: Integer
+      attr_accessor value: untyped
+    end
+
+    class MalformedFormatError < StandardError
+    end
+
+    def self.encode: (untyped value, ?Integer depth) -> String
+    def self.decode: (String bytes) -> untyped
+  end
 end

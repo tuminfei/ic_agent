@@ -1,17 +1,29 @@
-FROM ruby:2.7.8-alpine3.16
+ARG RUBY_VERSION=4.1.0
+FROM ruby:${RUBY_VERSION}-bookworm AS base
+WORKDIR /sdk
+RUN apt-get update && apt-get install -y --no-install-recommends autoconf automake libtool pkg-config libffi-dev && rm -rf /var/lib/apt/lists/*
 
-ENV BUILD_PACKAGES curl-dev build-base automake autoconf libtool libffi-dev python3-dev
+FROM base AS package
+RUN gem install bundler -v 4.1.4 --no-document
+COPY Gemfile ic_agent.gemspec README.md LICENSE.txt ./
+COPY lib/ lib/
+COPY sig/ sig/
+COPY Gemfile.lock ./
+RUN gem build ic_agent.gemspec --output /sdk/ic_agent.gem
 
-RUN apk update && \
-    apk upgrade && \
-    apk add git curl $BUILD_PACKAGES
+FROM base AS consumer
+WORKDIR /consumer
+COPY --from=package /sdk/ic_agent.gem .
+RUN gem install ./ic_agent.gem --no-document
+COPY test/install_check.rb .
+CMD ["ruby", "install_check.rb", "--installed"]
 
-WORKDIR /usr/src/app
-
-COPY . .
-
-RUN gem install bundler:2.2.13 && \
-    bundle install && \
-    rake install:local
-
-CMD ["sh"]
+FROM package AS development
+ENV BUNDLE_FROZEN=true
+RUN bundle _4.1.4_ install --jobs 3 --retry 2
+COPY Rakefile .rspec ./
+COPY spec/ spec/
+COPY test/ test/
+COPY bin/verify-offline bin/upstream-report bin/
+COPY docs/protocol/upstream.json docs/protocol/upstream.json
+CMD ["ruby", "bin/verify-offline"]

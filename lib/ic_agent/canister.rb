@@ -103,7 +103,7 @@ module IcAgent
         # update parent ic types
         child_key_types = {}
         current_node.children.each do |child_node|
-          child_key_types[child_node.name] = child_node.content[:ic_type]
+          child_key_types[child_node.content.fetch(:reference_name, child_node.name)] = child_node.content[:ic_type]
         end
         ic_type = IcAgent::Ast::Assembler.build_type(current_node.content[:prototype], child_key_types)
         current_node.content[:ic_type] = ic_type
@@ -124,7 +124,12 @@ module IcAgent
           refer_node = refer_nodes[0]
           # self refer
           if tree_root_node && tree_root_node.content[:refer_path].include?(refer_node)
-            child_node = Tree::TreeNode.new(refer_node, { 'total_child': 0, 'child_refer': [], 'self_refer': true, 'content': nil })
+            # RubyTree compares ancestors by name. A reference is a leaf,
+            # not the ancestor itself. Keep the DID name for the assembler.
+            child_node = Tree::TreeNode.new("ref:#{refer_node}", {
+              total_child: 0, child_refer: [], self_refer: true,
+              reference_name: refer_node, content: nil
+            })
             root_node << child_node
             root_node.content[:child_refer].delete(refer_node)
             build_param_tree(parser, root_node.name, root_node, tree_root_node)
@@ -169,7 +174,7 @@ module IcAgent
       if root_node.content[:ic_type].nil?
         child_key_types = {}
         root_node.children.each do |child_node|
-          child_key_types[child_node.name] = child_node.content[:ic_type]
+          child_key_types[child_node.content.fetch(:reference_name, child_node.name)] = child_node.content[:ic_type]
         end
         ic_type = IcAgent::Ast::Assembler.build_type(root_node.content[:prototype], child_key_types)
         root_node.content[:ic_type] = ic_type

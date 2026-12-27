@@ -1,4 +1,30 @@
 # frozen_string_literal: true
 
-require "bundler/gem_tasks"
-task default: %i[]
+require 'bundler/gem_tasks'
+
+namespace :test do
+  desc 'Run offline SDK unit tests'
+  task :unit do
+    sh 'bundle exec rspec --seed 17 spec/ic_agent spec/version_spec.rb'
+  end
+
+  desc 'Replay the 0.2.1 public contracts'
+  task :compatibility do
+    sh 'bundle exec rspec --seed 17 spec/compatibility'
+  end
+
+  desc 'Check legacy byte vectors and installation fixtures'
+  task :conformance do
+    ruby 'test/legacy_fixture_test.rb'
+    ruby 'test/cbor_test.rb'
+    ruby 'test/install_check.rb'
+  end
+end
+
+desc 'Audit focused contracts and both offline seeds'
+task :verify do
+  ruby 'bin/verify-offline'
+  ruby 'test/install_check.rb'
+end
+
+task default: :verify

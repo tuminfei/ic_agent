@@ -1,10 +1,9 @@
 require 'digest'
 require 'json'
 require 'ecdsa'
-require 'bitcoin/trezor/mnemonic'
+require 'openssl'
 require 'ed25519'
 require 'rbsecp256k1'
-require 'ctf_party'
 require 'base64'
 
 module IcAgent
@@ -27,17 +26,17 @@ module IcAgent
       if type == 'secp256k1'
         data = privkey.length > 0 ? privkey : Random.new.bytes(32)
         @sk = Secp256k1::PrivateKey.from_data(data)
-        @privkey = @sk.data.str2hex
+        @privkey = @sk.data.unpack1('H*')
         context = Secp256k1::Context.create
         @vk = context.key_pair_from_private_key(data)
-        @pubkey = @vk.public_key.uncompressed.str2hex
-        @der_pubkey = "#{IcAgent::IC_PUBKEY_SECP_DER_HERD}#{@pubkey}".hex2str
+        @pubkey = @vk.public_key.uncompressed.unpack1('H*')
+        @der_pubkey = ["#{IcAgent::IC_PUBKEY_SECP_DER_HERD}#{@pubkey}"].pack('H*')
       elsif type == 'ed25519'
         @sk = privkey.length > 0 ? Ed25519::SigningKey.new(privkey) : Ed25519::SigningKey.generate
         @privkey = @sk.keypair.unpack1('H*')[0..63]
         @vk = @sk.verify_key
         @pubkey = @vk.to_bytes.unpack1('H*')
-        @der_pubkey = "#{IcAgent::IC_PUBKEY_ED_DER_HEAD}#{@vk.to_bytes.unpack1('H*')}".hex2str
+        @der_pubkey = ["#{IcAgent::IC_PUBKEY_ED_DER_HEAD}#{@vk.to_bytes.unpack1('H*')}"].pack('H*')
       else
         raise 'unsupported identity type'
       end
@@ -50,10 +49,10 @@ module IcAgent
     #
     # Returns: The Identity instance.
     def self.from_seed(mnemonic)
-      seed = Bitcoin::Trezor::Mnemonic.to_seed(mnemonic)
-      privkey = seed[0..63]
-      key_type = 'ed25519'
-      Identity.new(privkey = privkey, type = key_type)
+      # Preserve the legacy raw input and empty passphrase exactly.
+      seed = OpenSSL::KDF.pbkdf2_hmac(mnemonic, salt: 'mnemonic', iterations: 2048,
+                                      length: 64, hash: 'SHA512')
+      Identity.new(seed.byteslice(0, 32).unpack1('H*'), 'ed25519')
     end
 
     # Returns the sender Principal associated with the Identity.
@@ -105,7 +104,11 @@ module IcAgent
     #
     # Returns: The PEM-encoded private key.
     def to_pem
-      der = @key_type == 'secp256k1' ? "#{IcAgent::IC_PUBKEY_SECP_DER_HERD}#{@sk.data.unpack1('H*')}".hex2str : "#{IcAgent::IC_PUBKEY_ED_DER_HEAD}#{@sk.to_bytes.unpack1('H*')}".hex2str
+      der = if @key_type == 'secp256k1'
+              [IcAgent::IC_PUBKEY_SECP_DER_HERD].pack('H*') + @sk.data
+            else
+              [IcAgent::IC_PUBKEY_ED_DER_HEAD].pack('H*') + @sk.to_bytes
+            end
       b64 = Base64.strict_encode64(der)
       lines = ["-----BEGIN PRIVATE KEY-----\n"]
       lines.concat(b64.chars.each_slice(64).map(&:join).map { |line| "#{line}\n" })

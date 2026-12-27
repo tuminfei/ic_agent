@@ -9,8 +9,32 @@
 
 ## Installation
 
+This development branch targets CRuby 4.1.0 and requires Ruby 3.4.0 or later.
+Projects on older Rubies should retain their previous lock until their runtime
+is upgraded. The published gem may differ from this unreleased branch.
+
 ```
 gem install ic_agent
+```
+
+### Migration from 0.2.1
+
+The SDK no longer loads bitcoin-ruby, ctf-party or a global CBOR module.
+If your application used those indirectly, declare its own dependencies
+or use Ruby pack and unpack1 for hexadecimal data. Tagged SDK responses
+expose tag and value through IcAgent::CBOR::Tagged. The codec is limited
+to definite-length IC messages. It rejects indefinite lengths, floats,
+invalid UTF-8, duplicate keys, trailing data and nesting beyond 128 levels.
+Review [dependency changes](docs/dependencies-0.2.1.md) before upgrading.
+
+For a tagged response, use the SDK namespace and read the payload via
+`value`. This offline example uses the self-described CBOR tag and an empty map.
+
+```ruby
+require 'ic_agent'
+response = IcAgent::CBOR.decode(['d9d9f7a0'].pack('H*'))
+raise unless response.is_a?(IcAgent::CBOR::Tagged)
+raise unless response.tag == 55_799 && response.value == {}
 ```
 
 ### Features
@@ -177,55 +201,27 @@ ledger = IcAgent::Common::Ledger.new
 ledger.canister.name()
 ```
 
-## UNIT TEST
+## Development and offline tests
 
-```
-bundle exec rspec  
-```
+Use Bundler 4.1.4 on each Ruby line so the lock format and resolver match.
+Install dependencies with network access, then disconnect before running tests.
 
-## Docker
-
-1. update to latest image
-
-`docker pull tuminfei1981/ruby_ic_agent:latest`
-
-2. Run image:
-
-`docker run -it tuminfei1981/ruby_ic_agent:latest`
-
-This  will enter the container with a linux shell opened.
-
-```shell
-/usr/src/app # 
+```sh
+gem install bundler -v 4.1.4 --no-document
+BUNDLE_FROZEN=true bundle _4.1.4_ install
+bundle exec rake -T
+bundle exec rake verify
+bundle exec rake build
 ```
 
-3. Type `rspec` to run all tests
+For OS-level isolation use Docker. Only the build needs network access.
 
-```shell
-/usr/src/app # bundle exec rspec
-.............................
-
-Finished in 5.56 seconds (files took 0.12067 seconds to load)
-29 examples, 0 failures
-
+```sh
+docker build --no-cache -t ic-agent-dev .
+docker run --rm --network none ic-agent-dev
 ```
 
-4. Or, type `./bin/console` to enter the ruby interactive environment and run any ic_agent code
-
-```shell
-/usr/src/app # ./bin/console
-[1] pry(main)> p = IcAgent::Principal.new
-=> #<IcAgent::Principal:0x000000013a54a548 @bytes="", @hex="", @is_principal=true, @len=0>
-[2] pry(main)> p.to_s
-=> "aaaaa-aa"
-[3] pry(main)>
-```
-
-## Development
-
-After checking out the repo, run `bin/setup` to install dependencies. You can also run `bin/console` for an interactive prompt that will allow you to experiment.
-
-To install this gem onto your local machine, run `bundle exec rake install`. To release a new version, update the version number in `version.rb`, and then run `bundle exec rake release`, which will create a git tag for the version, push git commits and the created tag, and push the `.gem` file to [rubygems.org](https://rubygems.org).
+See [issue 20 evidence](docs/issue-20.md) for baseline replay and limitations.
 
 ## Contributing
 

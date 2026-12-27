@@ -1,7 +1,5 @@
-require 'cbor'
+require_relative 'cbor'
 require 'bls'
-require 'ctf_party'
-require 'bitcoin'
 
 module IcAgent
   class Request
@@ -114,7 +112,7 @@ module IcAgent
         'sender' => @identity.sender.bytes,
         'canister_id' => req_canister_id,
         'method_name' => method_name,
-        'arg' => arg.hex2str,
+        'arg' => [arg].pack('H*'),
         'ingress_expiry' => get_expiry_date
       }
 
@@ -126,7 +124,7 @@ module IcAgent
       if result.value['status'] == 'replied'
         arg = result.value['reply']['arg']
         if arg[0..3] == 'DIDL'
-          IcAgent::Candid.decode(arg.to_hex, return_type)
+          IcAgent::Candid.decode(arg.unpack1('H*'), return_type)
         else
           arg
         end
@@ -151,7 +149,7 @@ module IcAgent
         'sender' => @identity.sender.bytes,
         'canister_id' => req_canister_id,
         'method_name' => method_name,
-        'arg' => arg.hex2str,
+        'arg' => [arg].pack('H*'),
         'ingress_expiry' => get_expiry_date
       }
       req_id, data = Request.sign_request(req, @identity)
@@ -162,7 +160,7 @@ module IcAgent
         raise Exception, "Rejected: #{result.to_s}"
       elsif status == 'replied'
         if result[0..3] == 'DIDL'
-          IcAgent::Candid.decode(result.to_hex, return_type)
+          IcAgent::Candid.decode(result.unpack1('H*'), return_type)
         else
           # Some canisters don't use DIDL (e.g. they might encode using json instead)
           result
@@ -252,13 +250,13 @@ module IcAgent
     # The signature must be exactly 48 bytes (compressed G1 element)
     # The key must be exactly 96 bytes (compressed G2 element)
     def verify(cert, canister_id)
-      signature_hex = IcAgent::Certificate.signature(cert).str2hex
+      signature_hex = IcAgent::Certificate.signature(cert).unpack1('H*')
       tree = IcAgent::Certificate.tree(cert)
       delegation = IcAgent::Certificate.delegation(cert)
-      root_hash = IcAgent::Certificate.reconstruct(tree).str2hex
+      root_hash = IcAgent::Certificate.reconstruct(tree).unpack1('H*')
       msg = IcAgent::IC_STATE_ROOT_DOMAIN_SEPARATOR + root_hash
       der_key = check_delegation(delegation, canister_id, true)
-      public_key_hash = extract_der(der_key).str2hex
+      public_key_hash = extract_der(der_key).unpack1('H*')
 
       public_key = BLS::PointG2.from_hex(public_key_hash)
       signature = BLS::PointG1.from_hex(signature_hex)
@@ -309,7 +307,7 @@ module IcAgent
 
     # Extract the BLS public key from the DER buffer.
     def extract_der(der_buf)
-      bls_der_prefix = OpenSSL::BN.from_hex(IcAgent::BLS_DER_PREFIX).to_s(2)
+      bls_der_prefix = [IcAgent::BLS_DER_PREFIX].pack('H*')
       expected_length = bls_der_prefix.bytesize + IcAgent::BLS_KEY_LENGTH
       if der_buf.bytesize != expected_length
         raise TypeError, "BLS DER-encoded public key must be #{expected_length} bytes long"

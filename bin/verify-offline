@@ -1,0 +1,48 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require 'json'
+require 'tmpdir'
+require 'rbconfig'
+require 'digest'
+require_relative '../test/offline_results'
+
+Dir.chdir(File.expand_path('..', __dir__))
+ENV['BUNDLE_FROZEN'] = 'true'
+ENV['BUNDLE_GEMFILE'] = File.expand_path('Gemfile')
+ENV.delete('SPEC_OPTS')
+puts RUBY_DESCRIPTION
+puts "Gemfile.lock SHA256 #{Digest::SHA256.file('Gemfile.lock')}"
+$stdout.sync = true
+
+%w[upstream offline legacy_fixture offline_results cbor].each do |name|
+  abort "FAIL: #{name}" unless system(RbConfig.ruby, "test/#{name}_test.rb")
+end
+abort 'BLOCKED: Bundler unavailable' unless system('bundle', '-v')
+abort 'BLOCKED: provision the frozen bundle before replay' unless system('bundle', 'check')
+
+def replay(dir, seed, paths = [])
+  result = File.join(dir, "seed-#{seed}-#{paths.length}.json")
+  args = ['bundle', 'exec', 'rspec', '--require', './test/rspec_evidence.rb',
+          '--seed', seed.to_s, *paths]
+  puts args.join(' ')
+  # Never print example failures with raw runtime data in the automated report.
+  diagnostic = File.join(dir, 'failure.txt')
+  ok = system({ 'IC_AGENT_RESULT' => result, 'IC_AGENT_DIAGNOSTIC' => diagnostic },
+              *args, out: File::NULL, err: File::NULL)
+  warn File.read(diagnostic) if File.file?(diagnostic)
+  abort "FAIL: seed #{seed}, suite audit unavailable (inspect the focused run privately)" unless File.file?(result)
+  expected = paths.empty? ? (OfflineResults::BASELINE.keys | Dir['spec/**/*_spec.rb']) : paths
+  ids = OfflineResults.validate!(JSON.parse(File.read(result)), expected, seed)
+  abort "FAIL: RSpec returned nonzero for seed #{seed}" unless ok
+  puts "seed=#{seed} passed=#{ids.length} failed=0 pending=0 network_attempts=0 ids_sha256=#{Digest::SHA256.hexdigest(ids.join("\n"))}"
+  ids
+end
+
+Dir.mktmpdir('ic-agent-replay') do |dir|
+  focused = replay(dir, 17, OfflineResults::FOCUSED)
+  first = replay(dir, 17)
+  second = replay(dir, 91)
+  OfflineResults.compare!(focused, first, second)
+end
+puts 'PASS: focused contracts and matching offline suites'

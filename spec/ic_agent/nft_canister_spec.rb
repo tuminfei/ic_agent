@@ -2,10 +2,6 @@ require 'spec_helper'
 
 describe IcAgent::Canister do
   before(:all) do
-    iden = IcAgent::Identity.new
-    client = IcAgent::Client.new
-    @agent = IcAgent::Agent.new(iden, client)
-    @subnet_key = '308182301d060d2b0601040182dc7c0503010201060c2b0601040182dc7c05030201036100b31b406c9f6648695a88154ae2e4f5fe87883d4ad81c2844c5571b2d91d401cdd40836e763a7c18dccb84629b0d808f7142c3175bc8231dc09bd53637efd6f2568801385ec973d34e6eef9c8c8280a9f4a114163a43a8540941ba367f0c7cb28'
     @nft_canister_id = 'zri47-daaaa-aaaah-adjzq-cai'
     @nft_didl = <<~DIDL_DOC
       type User = 
@@ -275,8 +271,14 @@ describe IcAgent::Canister do
     expect(ic_type.type_param_name).to eql('HeaderField')
   end
 
-  it 'IcAgent::Canister call' do
-    nft = IcAgent::Canister.new(@agent, @nft_canister_id, @nft_didl)
+  it 'dispatches to the offline agent' do
+    agent = instance_double(IcAgent::Agent)
+    metadata = { 'nonfungible' => { 'metadata' => ['{"name":"The X Collection #0"}'.bytes] } }
+    expect(agent).to receive(:query_raw).with(@nft_canister_id, 'getTokens',
+      '4449444c0000', kind_of(Array), @nft_canister_id).and_return(
+        [{ 'value' => [[0, metadata], [1, metadata]] }]
+      )
+    nft = IcAgent::Canister.new(agent, @nft_canister_id, @nft_didl)
     res = nft.getTokens()
     expect(res[0].size).to be > 1
     metadata_str = IcAgent::Utils.decode_blob(res[0][0][1].values[0].values[0][0])
@@ -284,6 +286,3 @@ describe IcAgent::Canister do
     expect(metadata['name']).to eql('The X Collection #0')
   end
 end
-
-
-

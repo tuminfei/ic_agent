@@ -1,0 +1,93 @@
+name: Ruby offline checks
+on:
+  pull_request:
+    branches: [main, docs/ic-agent-1-0-plan, test/issue-20-offline]
+permissions:
+  contents: read
+jobs:
+  verify:
+    name: ${{ matrix.runner == 'ubuntu-24.04' && format('verify ({0})', matrix.ruby) || format('Linux ARM64 ({0})', matrix.ruby) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+        ruby: ['3.4', '4.0', '4.1.0']
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build development and consumer images
+        run: |
+          test "$(uname -m)" = "${{ matrix.runner == 'ubuntu-24.04' && 'x86_64' || 'aarch64' }}"
+          docker build --no-cache --build-arg RUBY_VERSION=${{ matrix.ruby }} -t sdk .
+          docker build --build-arg RUBY_VERSION=${{ matrix.ruby }} --target consumer -t consumer .
+          docker image inspect sdk consumer --format '{{.Id}}'
+      - name: Check package and reject Ruby 3.3
+        run: |
+          docker run --rm --network none sdk ruby test/package_check.rb ic_agent.gem
+          docker run --rm --network none sdk cat ic_agent.gem > ic_agent.gem
+          docker run --rm --network none -v "$PWD:/pkg:ro" ruby:3.3-bookworm sh /pkg/test/reject_old_ruby.sh
+      - name: Compare installs and audit offline regression
+        run: |
+          set -euo pipefail
+          run=(docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp -e HOME=/tmp)
+          "${run[@]}" sdk sh -ec 'ruby -v; uname -m; cat /etc/os-release; openssl version; bundle -v; bundle exec rake -T'
+          "${run[@]}" sdk bundle exec ruby test/install_check.rb > developer.txt
+          "${run[@]}" consumer > consumer.txt
+          grep '^fixture=' consumer.txt
+          diff -u developer.txt consumer.txt
+          "${run[@]}" sdk bash test/rake_groups.sh
+          "${run[@]}" sdk bundle exec rake verify
+  macos:
+    name: macOS ARM64 (${{ matrix.ruby }})
+    runs-on: macos-26
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        ruby: ['3.4', '4.0', '4.1.0']
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: ${{ matrix.ruby }}
+          bundler: '4.1.4'
+      - name: Install native extension build tools
+        run: HOMEBREW_NO_AUTO_UPDATE=1 brew install autoconf automake libtool pkgconf
+      - name: Compare clean install and frozen bundle in a network sandbox
+        run: bash bin/verify-macos
+  reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Compare IC wire data with the previous native CBOR library
+        run: |
+          docker build -f test/reference.Dockerfile -t native-reference .
+          docker run --rm --network none --read-only native-reference
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4'
+          bundler: none
+      - name: Compare RuboCop Lint findings with 0.2.1 and parse signatures
+        run: |
+          gem install rubocop -v 1.80.2 --no-document
+          gem install rbs -v 3.9.5 --no-document
+          ruby -rrbs -e 'RBS::Parser.parse_signature(File.read("sig/ic_agent.rbs"))'
+          mkdir "$RUNNER_TEMP/baseline"
+          git archive 4f29e81e4bca72b6ea8a3e70005a02597001db13 | tar -x -C "$RUNNER_TEMP/baseline"
+          ruby test/lint_delta.rb "$RUNNER_TEMP/baseline"

@@ -3,112 +3,141 @@ PATH
   specs:
     ic_agent (0.2.1)
       base32 (~> 0.3.4)
-      bitcoin-ruby (~> 0.0.20)
+      base64 (~> 0.2)
       bls12-381 (~> 0.3.0)
-      cbor (~> 0.5.9.6)
-      ctf-party (~> 2.3)
       ecdsa (~> 1.2)
       ed25519 (~> 1.3)
-      faraday (~> 2.7)
+      faraday (~> 2.7, >= 2.7.4)
       leb128 (~> 1.0)
+      logger (~> 1.6)
       rbsecp256k1 (~> 6.0)
       ruby-enum (~> 0.9.0)
       rubytree (~> 2.0)
-      treetop (~> 1.6)
+      treetop (~> 1.6, >= 1.6.12)
 
 GEM
   remote: https://rubygems.org/
   specs:
     base32 (0.3.4)
-    bitcoin-ruby (0.0.20)
-      eventmachine
-      ffi
-      scrypt
-    bls12-381 (0.3.0)
-      h2c (~> 0.2.0)
-    byebug (11.1.3)
-    cbor (0.5.9.6)
+    base64 (0.3.0)
+    bigdecimal (4.1.4)
+    bls12-381 (0.3.1)
+      bigdecimal
+      h2c (>= 0.2.1, < 0.3)
     coderay (1.1.3)
-    concurrent-ruby (1.2.2)
-    ctf-party (2.3.0)
-      docopt (~> 0.6)
-    diff-lcs (1.5.0)
-    docopt (0.6.1)
+    concurrent-ruby (1.3.8)
+    diff-lcs (1.6.2)
     ecdsa (1.2.0)
-    ed25519 (1.3.0)
-    eventmachine (1.2.7)
-    faraday (2.7.10)
-      faraday-net_http (>= 2.0, < 3.1)
-      ruby2_keywords (>= 0.0.4)
-    faraday-net_http (3.0.2)
-    ffi (1.15.5)
-    ffi-compiler (1.0.1)
-      ffi (>= 1.0.0)
-      rake
-    h2c (0.2.0)
+    ed25519 (1.4.0)
+    faraday (2.17.0)
+      faraday-net_http (>= 2.0, < 3.6)
+      json
+      logger
+    faraday-net_http (3.5.0)
+      net-http (~> 0.5)
+    h2c (0.2.1)
       ecdsa (~> 1.2.0)
-    i18n (1.14.1)
+    i18n (1.15.2)
       concurrent-ruby (~> 1.0)
-    json (2.6.3)
+    io-console (0.9.6)
+    json (3.3.2)
     leb128 (1.0.0)
-    method_source (1.0.0)
-    mini_portile2 (2.8.4)
-    pkg-config (1.5.2)
+    logger (1.7.0)
+    method_source (1.1.0)
+    mini_portile2 (2.8.9)
+    net-http (0.11.1)
+      net-protocol (>= 0.3.0)
+      uri (>= 0.11.1)
+    net-protocol (0.4.0)
+      timeout
+    pkg-config (1.6.8)
     polyglot (0.3.5)
-    pry (0.14.2)
+    pry (0.16.1)
       coderay (~> 1.1)
       method_source (~> 1.0)
-    rake (13.0.6)
-    rbsecp256k1 (6.0.0)
+      reline (>= 0.6.0)
+    rake (13.4.2)
+    rbsecp256k1 (6.0.2)
       mini_portile2 (~> 2.8)
       pkg-config (~> 1.5)
-      rubyzip (~> 2.3)
-    rspec (3.12.0)
-      rspec-core (~> 3.12.0)
-      rspec-expectations (~> 3.12.0)
-      rspec-mocks (~> 3.12.0)
-    rspec-core (3.12.2)
-      rspec-support (~> 3.12.0)
-    rspec-expectations (3.12.3)
+      rubyzip (~> 3.4)
+    reline (0.8.0)
+      io-console (~> 0.9)
+    rspec (3.13.2)
+      rspec-core (~> 3.13.0)
+      rspec-expectations (~> 3.13.0)
+      rspec-mocks (~> 3.13.0)
+    rspec-core (3.13.7)
+      rspec-support (~> 3.13.0)
+    rspec-expectations (3.13.6)
       diff-lcs (>= 1.2.0, < 2.0)
-      rspec-support (~> 3.12.0)
-    rspec-mocks (3.12.6)
+      rspec-support (~> 3.13.0)
+    rspec-mocks (3.13.9)
       diff-lcs (>= 1.2.0, < 2.0)
-      rspec-support (~> 3.12.0)
-    rspec-support (3.12.1)
+      rspec-support (~> 3.13.0)
+    rspec-support (3.13.8)
     ruby-enum (0.9.0)
       i18n
-    ruby2_keywords (0.0.5)
-    rubytree (2.0.2)
-      json (~> 2.0, > 2.3.1)
-    rubyzip (2.3.2)
-    scrypt (3.0.7)
-      ffi-compiler (>= 1.0, < 2.0)
-    treetop (1.6.12)
+    rubytree (2.2.3)
+      json (>= 2.21.2, < 4)
+    rubyzip (3.9.0)
+    timeout (0.6.1)
+    treetop (1.6.18)
       polyglot (~> 0.3)
+    uri (1.1.4)
 
 PLATFORMS
-  arm64-darwin-22
+  aarch64-linux
+  arm64-darwin
+  ruby
+  x86_64-linux
 
 DEPENDENCIES
-  base32 (~> 0.3.4)
-  bitcoin-ruby (~> 0.0.20)
-  bls12-381 (~> 0.3.0)
-  byebug (~> 11.1, >= 11.1.3)
-  cbor (~> 0.5.9.6)
-  ctf-party (~> 2.3)
-  ecdsa (~> 1.2)
-  ed25519 (~> 1.3)
-  faraday (~> 2.7, >= 2.7.4)
   ic_agent!
-  leb128 (~> 1.0)
   pry
   rake (~> 13.0)
-  rbsecp256k1 (~> 6.0)
-  rspec (~> 3.2)
-  ruby-enum (~> 0.9.0)
-  rubytree (~> 2.0)
-  treetop (~> 1.6, >= 1.6.12)
+  rspec (~> 3.13)
+
+CHECKSUMS
+  base32 (0.3.4) sha256=cb9810ab7c79862ed6ead254b3a44fa2535d088396cd412eef38bdc206055aba
+  base64 (0.3.0) sha256=27337aeabad6ffae05c265c450490628ef3ebd4b67be58257393227588f5a97b
+  bigdecimal (4.1.4) sha256=786b23cdc1f7d300c68400d618781cf8c812a5eceb657e7792774569a8cae593
+  bls12-381 (0.3.1) sha256=d1525cd319c53f14178d54f355dfe1b4c572fbf5625965c1afccdc425b9896dc
+  coderay (1.1.3) sha256=dc530018a4684512f8f38143cd2a096c9f02a1fc2459edcfe534787a7fc77d4b
+  concurrent-ruby (1.3.8) sha256=b2f1be836e968ccc78ccfce277ea79c72a88633f22306782c16ff23fb415d1e1
+  diff-lcs (1.6.2) sha256=9ae0d2cba7d4df3075fe8cd8602a8604993efc0dfa934cff568969efb1909962
+  ecdsa (1.2.0) sha256=b8f7c9541b6c587cbe37e705a1b76be6dc1e85336aa23ac3cf2f07b038bcec55
+  ed25519 (1.4.0) sha256=16e97f5198689a154247169f3453ef4cfd3f7a47481fde0ae33206cdfdcac506
+  faraday (2.17.0) sha256=03133b59bf91442cc161eca7300b5c923024d2f67100b651baf584ce3d6c081d
+  faraday-net_http (3.5.0) sha256=2e7094c34e38754ee048cc3df47376f8657005d9375f8473bce1c3b526a22e36
+  h2c (0.2.1) sha256=a53b7dfeb95660c97b615235ea1b29ec8e1856edc571845685682d94b6e8e227
+  i18n (1.15.2) sha256=00f9eb62412fe593b2a65a97daa75300d37abb8f7202ec748e94b6d46a9dd1b5
+  ic_agent (0.2.1)
+  io-console (0.9.6) sha256=1df4aee1622ab6666cd0a5ae5ad9ccc77bddd32d6c3a325fa452011ef1e4b9c1
+  json (3.3.2) sha256=c0bb984ea82012f44b89384d10769b0898030c1068acc5f1cd1b4f2d7ff17759
+  leb128 (1.0.0) sha256=26aaa2524761945b47379b610c2a1031a170bb51c63b39f266083e3a8e9eca18
+  logger (1.7.0) sha256=196edec7cc44b66cfb40f9755ce11b392f21f7967696af15d274dde7edff0203
+  method_source (1.1.0) sha256=181301c9c45b731b4769bc81e8860e72f9161ad7d66dd99103c9ab84f560f5c5
+  mini_portile2 (2.8.9) sha256=0cd7c7f824e010c072e33f68bc02d85a00aeb6fce05bb4819c03dfd3c140c289
+  net-http (0.11.1) sha256=2d9b4c8547220c22943efa35447b324a8f84151a98a15159ff62f608981aac48
+  net-protocol (0.4.0) sha256=f9f90c8c6f64794a45160bf422177a336db12809de3beeeaa26b88fcd2e8c853
+  pkg-config (1.6.8) sha256=7045fa6e185929fa7329f39c6fac934b0df70d643f3e0954c4a2e592355ea2e8
+  polyglot (0.3.5) sha256=59d66ef5e3c166431c39cb8b7c1d02af419051352f27912f6a43981b3def16af
+  pry (0.16.1) sha256=d92d82c86e7f2dc34beec6d2892d5cf5ea517eea22eed3ceabb38ee62a98accc
+  rake (13.4.2) sha256=cb825b2bd5f1f8e91ca37bddb4b9aaf345551b4731da62949be002fa89283701
+  rbsecp256k1 (6.0.2) sha256=a4288bfe6b4f897f75b956bf84c1c8e3ee1c1a92df3e038fbb6d700a0ba33dfb
+  reline (0.8.0) sha256=20788797551cb692dfb7a6b7e2b7e4de8560f31ba96c13582b359c5851f59837
+  rspec (3.13.2) sha256=206284a08ad798e61f86d7ca3e376718d52c0bc944626b2349266f239f820587
+  rspec-core (3.13.7) sha256=c64ff16d9788119805cbc6a3f4b6d87cc22417c2d25976a3330de136896b5469
+  rspec-expectations (3.13.6) sha256=bf538ca6d367ff5b0d85a87fdb5c0c6038f2cd1308a0eeba07476caa02d22f35
+  rspec-mocks (3.13.9) sha256=ea5c7ff3054a6098ca6039aacef80aec69d5a8a3ef80be8fc88337359b672a30
+  rspec-support (3.13.8) sha256=e4160030309b7e3e9d9863dfe720a35dfcc577162f5402cd68fc8c5258a0ffd6
+  ruby-enum (0.9.0) sha256=77a09954184714a9ca0baf2dde91a38b96a8f0f834f1984c7a1e52df2148dadf
+  rubytree (2.2.3) sha256=e007c42d04374b31e21ccee85d756cce0ced708131251a8d0f6c84dc9e1cbdf7
+  rubyzip (3.9.0) sha256=e5087dd0f4604ae37a55b09b6f9fdc88b276e7c8fe057137591693da5639bf90
+  timeout (0.6.1) sha256=78f57368a7e7bbadec56971f78a3f5ecbcfb59b7fcbb0a3ed6ddc08a5094accb
+  treetop (1.6.18) sha256=a3043f32f1c652aa2abdf3a3848edb2d2f69897257af2675516ac61355c183da
+  uri (1.1.4) sha256=06e7fcaad4d0798128e6e083cd41f73fcfcc2e287b69bbcdabd8a61b01dc5099
 
 BUNDLED WITH
-   2.4.10
+  4.1.4
