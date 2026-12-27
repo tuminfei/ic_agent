@@ -176,24 +176,23 @@ module IcAgent
       timeout = kwargs.fetch(:timeout, DEFAULT_POLL_TIMEOUT_SECS)
       deadline = monotonic + timeout
       # Preserve the legacy timeout: 0 contract (submit once without polling).
-      response = if timeout.zero?
-                   submit(eid, req_id, data)
-                 else
-                   within_deadline(deadline, req_id) { submit(eid, req_id, data) }
-                 end
-      terminal = synchronous_result(response, eid, req_id)
-      status, result, code = terminal || poll(eid, req_id, **kwargs.merge(timeout: [deadline - monotonic, 0].max))
-      case status
-      when 'rejected'
-        raise RejectError.new(request_id: req_id, reject_message: result, reject_code: code, source: :certified)
-      when 'replied'
-        decode_reply(result, return_type)
-      when 'done'
-        raise UnknownOutcomeError.new('Update result no longer available', request_id: req_id)
-      else
-        raise UnknownOutcomeError.new('Update polling deadline reached', request_id: req_id,
-                                      cause_class: TimeoutError)
+      run = lambda do
+        response = submit(eid, req_id, data)
+        terminal = synchronous_result(response, eid, req_id)
+        status, result, code = terminal || poll(eid, req_id, **kwargs.merge(timeout: [deadline - monotonic, 0].max))
+        case status
+        when 'rejected'
+          raise RejectError.new(request_id: req_id, reject_message: result, reject_code: code, source: :certified)
+        when 'replied'
+          decode_reply(result, return_type)
+        when 'done'
+          raise UnknownOutcomeError.new('Update result no longer available', request_id: req_id)
+        else
+          raise UnknownOutcomeError.new('Update polling deadline reached', request_id: req_id,
+                                        cause_class: TimeoutError)
+        end
       end
+      timeout.zero? ? run.call : within_deadline(deadline, req_id, &run)
     rescue TransportError => e
       raise UnknownOutcomeError.new('Update status unavailable', request_id: req_id,
                                     cause_class: e.cause_class || e.class), cause: nil
@@ -342,6 +341,12 @@ module IcAgent
       body = tagged_map(decode_cbor(response.body))
       case body['status']
       when 'non_replicated_rejection'
+        code = body['reject_code']
+        message = body['reject_message']
+        unless code.is_a?(Integer) && code.positive? && message.is_a?(String) && message.encoding == Encoding::UTF_8
+          raise ProtocolError, 'Invalid non-replicated rejection'
+        end
+
         raise RejectError.new(request_id: id, reject_message: body['reject_message'],
                               reject_code: body['reject_code'], source: :non_replicated)
       when 'replied'

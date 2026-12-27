@@ -61,6 +61,7 @@ RSpec.describe IcAgent::Standards do
   it 'models expected allowance, expiry, fees and failed debits' do
     now = 1
     balance = 100
+    credited = 0
     allowance = 0
     expiry = 0
     allow(agent).to receive(:query_raw) do |_, method, hex, _, _|
@@ -71,28 +72,36 @@ RSpec.describe IcAgent::Standards do
       arg = argument('ICRC-2', method, hex)
       case method
       when 'icrc2_approve'
-        next reply('Err' => 'AllowanceChanged') if arg['expected_allowance'] != [allowance]
+        expect(arg.fetch('spender')).to eq(recipient.to_h)
+        next reply('Err' => { 'AllowanceChanged' => { 'current_allowance' => allowance } }) if arg['expected_allowance'] != [allowance]
 
         allowance = arg['amount']
         expiry = arg['expires_at'].first
         balance -= 1
       when 'icrc2_transfer_from'
+        expect(arg).to include('from' => owner.to_h, 'to' => recipient.to_h)
         debit = arg['amount'] + 1
-        next reply('Err' => 'InsufficientAllowance') if now >= expiry || debit > allowance
+        next reply('Err' => { 'InsufficientAllowance' => { 'allowance' => now < expiry ? allowance : 0 } }) if now >= expiry || debit > allowance
 
         allowance -= debit
         balance -= debit
+        credited += arg.fetch('amount')
       end
       reply('Ok' => 1)
     end
     approve = { spender: recipient, amount: 12, expected_allowance: 0, expires_at: 10 }
     expect(ledger.approve(**approve)).to have_key('Ok')
+    expect([balance, credited, allowance]).to eq([99, 0, 12])
     expect(ledger.approve(**approve)).to have_key('Err')
+    expect([balance, credited, allowance]).to eq([99, 0, 12])
     expect(ledger.transfer_from(from: owner, to: recipient, amount: 9)).to have_key('Ok')
+    expect([balance, credited, allowance]).to eq([89, 9, 2])
     expect(ledger.allowance(owner: owner, spender: recipient)['allowance']).to eq(2)
     expect(ledger.transfer_from(from: owner, to: recipient, amount: 2)).to have_key('Err')
+    expect([balance, credited, allowance]).to eq([89, 9, 2])
     now = 10
     expect(ledger.transfer_from(from: owner, to: recipient, amount: 1)).to have_key('Err')
+    expect([balance, credited, allowance]).to eq([89, 9, 2])
     expect(ledger.allowance(owner: owner, spender: recipient)['allowance']).to eq(0)
     expect(balance).to eq(89)
   end
@@ -137,34 +146,75 @@ RSpec.describe IcAgent::Standards do
     expect(blocks.each_block(start: 0, length: 4).to_a).to eq([])
   end
 
-  it 'preserves NFT approval, transfer and revocation results by index' do
+  it 'keeps completed entries and a batch error without resubmitting the missing suffix' do
     nft = described_class::NFT.new(agent, id)
-    approved = false
-    owners = [owner.to_h, owner.to_h]
-    allow(agent).to receive(:query_raw).and_return(reply(owners.map { |item| [item] }))
-    expect(nft.owners([0, 1])).to eq([[owner.to_h], [owner.to_h]])
-    allow(agent).to receive(:update_raw) do |_, method, hex, _, _|
-      items = argument('ICRC-37', method, hex)
-      reply(items.map do |arg|
-        index = arg['token_id']
-        case method
-        when 'icrc37_approve_tokens' then approved = true
-        when 'icrc37_revoke_token_approvals' then approved = false
-        when 'icrc37_transfer_from'
-          next [{ 'Err' => { 'Unauthorized' => nil } }] unless approved && index.zero?
+    items = 4.times.map { |i| { token_id: i, to: recipient } }
+    error = { 'Err' => { 'GenericBatchError' => { 'error_code' => 7, 'message' => 'stopped' } } }
+    prefix = [[{ 'Ok' => 1 }], [], [error]]
+    expect(agent).to receive(:update_raw).once.and_return(reply(prefix))
+    expect(nft.transfer(items)).to eq(prefix + [[]])
+    expect(agent).to receive(:query_raw).and_return(reply([[], []]))
+    expect { nft.owners([0]) }.to raise_error(IcAgent::ProtocolError)
+  end
 
-          owners[index] = arg['to']
+  it 'refuses a stale ledger page that would silently truncate a requested range' do
+    blocks = described_class::Blocks.new(agent, id)
+    first = { 'log_length' => 2, 'blocks' => [{ 'id' => 0, 'block' => 0 }], 'archived_blocks' => [] }
+    stale = { 'log_length' => 1, 'blocks' => [], 'archived_blocks' => [] }
+    expect(agent).to receive(:query_raw).twice.and_return(reply(first), reply(stale))
+    expect { blocks.each_block(start: 0, length: 2, page_size: 1).to_a }.to raise_error(IcAgent::ProtocolError, /block 1/)
+  end
+
+  it 'preserves cycles withdrawal receipts and fee blocks on partial failure' do
+    cycles = described_class::CyclesLedger.new(agent, id)
+    results = [{ 'Ok' => 1 }] + [[], [3]].map do |fee|
+      { 'Err' => { 'FailedToWithdraw' => { 'fee_block' => fee, 'rejection_code' => { 'CanisterReject' => nil },
+                                          'rejection_reason' => 'declined' } } }
+    end
+    results.each do |result|
+      expect(agent).to receive(:update_raw).once do |_, method, hex, types, _|
+        expect(argument('cycles-ledger', method, hex)).to include('amount' => 100, 'to' => id)
+        data = IcAgent::Candid.encode([{ type: types.first, value: result }])
+        IcAgent::Candid.decode(data, types)
+      end
+      expect(cycles.withdraw(to: id, amount: 100)).to eq(result)
+    end
+  end
+
+  it 'distinguishes revocation from transfer and tracks approvals by owner, spender and token' do
+    nft = described_class::NFT.new(agent, id)
+    approvals = {}
+    owners = [owner.to_h, owner.to_h]
+    allow(agent).to receive(:query_raw) do |_, method, hex, _, _|
+      reply(argument('ICRC-7', method, hex).map { |token| [owners.fetch(token)] })
+    end
+    allow(agent).to receive(:update_raw) do |_, method, hex, _, _|
+      reply(argument('ICRC-37', method, hex).map do |arg|
+        token = arg.fetch('token_id')
+        key = [token, owners.fetch(token), recipient.to_h]
+        case method
+        when 'icrc37_approve_tokens'
+          expect(arg.fetch('approval_info').fetch('spender')).to eq(recipient.to_h)
+          approvals[key] = true
+        when 'icrc37_revoke_token_approvals'
+          expect(arg.fetch('spender')).to eq([recipient.to_h])
+          expect(approvals.delete(key)).to be(true)
+        when 'icrc37_transfer_from'
+          expect(arg.fetch('from')).to eq(owners.fetch(token))
+          next [{ 'Err' => { 'Unauthorized' => nil } }] unless approvals.delete(key)
+
+          owners[token] = arg.fetch('to')
         end
-        [{ 'Ok' => index }]
+        [{ 'Ok' => token }]
       end)
     end
     items = [0, 1].map { |token_id| { token_id: token_id, from: owner, to: recipient } }
+    expect(nft.owners([0, 1])).to eq([[owner.to_h], [owner.to_h]])
     expect(nft.transfer_from(items).first.first).to have_key('Err')
-    nft.approve([{ token_id: 0, spender: recipient, created_at_time: 1 }])
+    nft.approve([0, 1].map { |token_id| { token_id: token_id, spender: recipient, created_at_time: 1 } })
+    nft.revoke([{ token_id: 1, spender: recipient }])
     expect(nft.transfer_from(items).map { |v| v.first.keys.first }).to eq(%w[Ok Err])
-    nft.revoke([{ token_id: 0, spender: recipient }])
-    expect(nft.transfer_from(items).first.first).to have_key('Err')
-    expect(owners).to eq([recipient.to_h, owner.to_h])
+    expect(nft.owners([0, 1])).to eq([[recipient.to_h], [owner.to_h]])
   end
 
   it 'decodes missing governance data and rejects unsupported updates' do

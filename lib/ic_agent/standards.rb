@@ -166,6 +166,7 @@ module IcAgent
         limit = cursor + nat(length)
         raise ArgumentError, 'Invalid page size' unless nat(page_size).between?(1, 10_000)
 
+        pinned = false
         budget = nat(max_requests)
         while cursor < limit
           finish = [limit, cursor + page_size].min
@@ -188,7 +189,13 @@ module IcAgent
             input = Candid.encode([{ type: args.first, value: ranges }])
             page = @agent.query_raw(id, method, input, returns, id).first.fetch('value')
             if id == @id && method == 'icrc3_get_blocks'
-              limit = [limit, nat(page.fetch('log_length'))].min
+              log_length = nat(page.fetch('log_length'))
+              if pinned && log_length < limit
+                raise ProtocolError, "Ledger length regressed at block #{cursor}"
+              end
+
+              limit = [limit, log_length].min
+              pinned = true
               finish = [finish, limit].min
             end
             page.fetch('blocks').each do |item|
@@ -269,7 +276,14 @@ module IcAgent
       def batch(interface, method, items, &block)
         raise ArgumentError, 'Expected nonempty batch' unless items.is_a?(Array) && !items.empty?
 
-        checked_batch(items, invoke(interface, method, items.map(&block)))
+        results = invoke(interface, method, items.map(&block))
+        # ICRC-7 allows a prefix after a batch error. Never replay the suffix.
+        if results.is_a?(Array) && results.size < items.size &&
+           results.any? { |slot| slot.is_a?(Array) && slot.first&.dig('Err', 'GenericBatchError') }
+          return results + Array.new(items.size - results.size) { [] }
+        end
+
+        checked_batch(items, results)
       end
 
       def checked_batch(items, results)

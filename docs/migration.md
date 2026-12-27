@@ -131,3 +131,12 @@ A positive update timeout bounds submission and status reads. A timeout
 during a blocked call raises UnknownOutcomeError with the original request
 ID. A zero timeout retains the old submit-once, no-poll behavior. Never
 treat a deadline as evidence that the write was rejected.
+
+### Batch and history consistency
+
+For ICRC-7 and ICRC-37 mutations, a response prefix containing
+`GenericBatchError` preserves its successful and failed entries. Remaining
+indices get empty options. Reconcile before taking any further action.
+An incomplete owner query still raises ProtocolError. ICRC-3 traversal
+uses the first reported ledger length as a bound. A page contradicting
+the requested snapshot raises ProtocolError instead of ending early.

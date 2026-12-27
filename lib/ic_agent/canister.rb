@@ -28,6 +28,8 @@ module IcAgent
       ic_service_methods.each do |item|
         service_method = item.to_obj
         method_name = service_method['ic_service_method_name']
+        raise ValueError, 'Missing DID method name' if method_name.to_s.strip.empty?
+
         anno = service_method['ic_service_method_query']
         unless anno.nil? || anno.empty? || %w[query composite_query oneway].include?(anno)
           raise ValueError, 'Unknown DID method mode'
@@ -42,6 +44,8 @@ module IcAgent
         end
 
         rets_arr = rets.nil? ? [] : rets.split(',').map(&:strip)
+        raise ValueError, 'Oneway method has results' if anno == 'oneway' && !rets_arr.empty?
+
         rets_type_arr = []
         rets_arr.each do |ret|
           rets_type_arr << get_param_to_ic_type(parser, ret)
@@ -93,6 +97,8 @@ module IcAgent
         arg_child_item = args_name.split(' ')[1..] if args_name.include?(' ')
       else
         input_body = parser.ic_type_by_name(arg_opt)
+        raise ValueError, 'Undefined DID type' unless input_body
+
         input_body_obj = input_body.to_obj
         arg_child_item = input_body_obj['type_child_item_values']
         done_args << arg_opt
@@ -114,6 +120,8 @@ module IcAgent
     def build_param_tree(parser, type_name, current_node = nil, tree_root_node = nil)
       if current_node.nil?
         root_type = parser.ic_type_by_name(type_name)
+        raise ValueError, 'Undefined DID type' unless root_type
+
         refer_nodes = root_type.type_refer_items.nil? ? [] : root_type.type_refer_items
         root_node = Tree::TreeNode.new(type_name,
                                        { 'total_child': refer_nodes.size,
@@ -169,6 +177,8 @@ module IcAgent
           else
             # non self refer
             child_type = parser.ic_type_by_name(refer_node)
+            raise ValueError, 'Undefined DID type' unless child_type
+
             child_refer_nodes = child_type.type_refer_items
             if child_refer_nodes.size == 0
               # set ic type
@@ -259,6 +269,8 @@ module IcAgent
       decode_arg = base_arg
       unless base_arg.include?(' ') || IcAgent::Candid::ALL_TYPES.any? { |str| base_arg.include?(str) }
         arg_type = parser.ic_type_by_name(base_arg)
+        raise ValueError, 'Undefined DID type' unless arg_type
+
         decode_arg = arg_type.type_param_content
       end
       decode_arg

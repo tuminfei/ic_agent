@@ -4,11 +4,29 @@ use std::io::{self, Read};
 fn main() {
     let mut pem = String::new();
     io::stdin().read_to_string(&mut pem).unwrap();
+    let (ruby, pem) = pem.split_once('\n').unwrap();
+    let ruby = hex::decode(ruby).unwrap();
     let id: Box<dyn Identity> = match std::env::args().nth(1).as_deref() {
         Some("ed25519") => Box::new(BasicIdentity::from_pem(pem).expect("Ed25519 import")),
         Some("secp256k1") => Box::new(Secp256k1Identity::from_pem(pem).expect("EC import")),
         _ => panic!("Expected key type"),
     };
+    let der = id.public_key().unwrap();
+    let verify = |message: &[u8]| {
+        if der.len() == 44 {
+            use ed25519_consensus::{Signature, VerificationKey};
+            let key = VerificationKey::try_from(&der[12..]).unwrap();
+            key.verify(&Signature::try_from(ruby.as_slice()).unwrap(), message)
+                .is_ok()
+        } else {
+            use k256::ecdsa::{signature::Verifier, Signature, VerifyingKey};
+            let key = VerifyingKey::from_sec1_bytes(&der[23..]).unwrap();
+            key.verify(message, &Signature::from_slice(&ruby).unwrap())
+                .is_ok()
+        }
+    };
+    assert!(verify(b"ic-agent-ruby-fixture"));
+    assert!(!verify(b"ic-agent-ruby-modified"));
     let sig = id.sign_arbitrary(b"ic-agent-ruby-fixture").unwrap();
     println!("{}", id.sender().unwrap());
     println!("{}", hex::encode(sig.signature.unwrap()));

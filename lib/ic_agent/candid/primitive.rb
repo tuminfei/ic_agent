@@ -488,11 +488,19 @@ module IcAgent
 
     # Represents an IDL principal reference
     class PrincipalClass < PrimitiveType
+      def self.pack_bytes(bytes)
+        unless bytes.is_a?(Array) && bytes.size <= 29 && bytes.all? { |byte| byte.is_a?(Integer) && byte.between?(0, 255) }
+          raise ValueError, 'Invalid principal byte array'
+        end
+
+        bytes.pack('C*')
+      end
+
       def covariant(x)
         if x.is_a?(String)
           p = IcAgent::Principal.from_str(x)
         elsif x.is_a?(Array)
-          p = IcAgent::Principal.from_hex(x.pack('C*').unpack1('H*'))
+          p = IcAgent::Principal.from_hex(PrincipalClass.pack_bytes(x).unpack1('H*'))
         else
           raise ValueError, 'only support string or bytes format'
         end
@@ -504,7 +512,7 @@ module IcAgent
         if val.is_a?(String)
           buf = IcAgent::Principal.from_str(val).bytes
         elsif val.is_a?(Array)
-          buf = val.pack('C*')
+          buf = PrincipalClass.pack_bytes(val)
         else
           raise ValueError, 'Principal should be string or bytes.'
         end

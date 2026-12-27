@@ -1,7 +1,62 @@
 module IcAgent
   class Candid
+    # A zero-length vector has no values on which to run decode_value.
+    # Compare the wire fields structurally, recording recursive pairs once.
+    module WireTypes
+      module_function
+
+      def sequence?(wire, view, seen)
+        view.each_with_index.all? do |type, i|
+          wire[i] ? compatible?(wire[i], type, seen) : type.is_a?(OptClass) || type.is_a?(ReservedClass)
+        end
+      end
+
+      def compatible?(wire, view, seen = {})
+        wire = wire.get_type if wire.is_a?(RecClass)
+        view = view.get_type if view.is_a?(RecClass)
+        return true if view.is_a?(ReservedClass) || wire.is_a?(EmptyClass) || wire.equal?(view)
+        return false unless wire && view && wire.id == view.id
+
+        pair = [wire, view]
+        return true if seen[pair]
+
+        seen[pair] = true
+        case view
+        when FuncClass
+          wire.annotations == view.annotations &&
+            sequence?(view.arg_types, wire.arg_types, seen) && sequence?(wire.ret_types, view.ret_types, seen)
+        when ServiceClass
+          view.fields.all? do |method, type|
+            candidate = wire.fields[method.to_s] || wire.fields[method]
+            candidate && compatible?(candidate, type, seen)
+          end
+        when VecClass, OptClass
+          compatible?(wire.element_type, view.element_type, seen)
+        when RecordClass, VariantClass
+          required, available = view.is_a?(VariantClass) ? [wire, view] : [view, wire]
+          by_id = available.fields.transform_keys { |key| Utils.label_hash(key) }
+          required.fields.all? do |key, field|
+            other = by_id[Utils.label_hash(key)]
+            if view.is_a?(VariantClass)
+              other && compatible?(field, other, seen)
+            elsif other
+              compatible?(other, field, seen)
+            else
+              field.is_a?(OptClass)
+            end
+          end
+        else
+          true
+        end
+      end
+    end
+
     # Represents an IDL Array
     class VecClass < ConstructType
+      def element_type
+        @interior_type
+      end
+
       def initialize(type)
         super()
         @interior_type = type
@@ -31,7 +86,11 @@ module IcAgent
         length = IcAgent::Candid.leb128u_decode(b)
         b.count!(length)
         rets = []
-        wire_type = vec.instance_variable_get(:@interior_type)
+        wire_type = vec.element_type
+        if length.zero? && !WireTypes.compatible?(wire_type, @interior_type)
+          raise ValueError, 'Incompatible vector element type'
+        end
+
         length.times { rets << @interior_type.decode_value(b, wire_type) }
         rets
       end
@@ -51,6 +110,10 @@ module IcAgent
 
     # Represents an IDL Option
     class OptClass < ConstructType
+      def element_type
+        @type
+      end
+
       def initialize(type)
         super()
         @type = type
@@ -359,6 +422,11 @@ module IcAgent
 
       def initialize(arg_types, ret_types, annotations)
         super()
+        unless annotations.is_a?(Array) && annotations.size <= 1 && (annotations - %w[query oneway composite_query]).empty?
+          raise ValueError, 'Invalid function annotations'
+        end
+        raise ValueError, 'Oneway method has results' if annotations == ['oneway'] && !ret_types.empty?
+
         @arg_types = arg_types
         @ret_types = ret_types
         @annotations = annotations
@@ -366,7 +434,7 @@ module IcAgent
 
       def covariant(x)
         x.is_a?(Array) && x.length == 2 && x[0] &&
-          (x[0].is_a?(String) ? IcAgent::Principal.from_str(x[0]) : IcAgent::Principal.from_hex(x[0].pack('C*').unpack1('H*'))).is_a?(IcAgent::Principal) &&
+          (x[0].is_a?(String) ? IcAgent::Principal.from_str(x[0]) : IcAgent::Principal.from_hex(PrincipalClass.pack_bytes(x[0]).unpack1('H*'))).is_a?(IcAgent::Principal) &&
           x[1].is_a?(String)
       end
 
@@ -377,7 +445,7 @@ module IcAgent
         if principal.is_a?(String)
           buf = IcAgent::Principal.from_str(principal).bytes
         elsif principal.is_a?(Array)
-          buf = principal.pack('C*')
+          buf = PrincipalClass.pack_bytes(principal)
         else
           raise ArgumentError, 'Principal should be string or bytes.'
         end
@@ -456,6 +524,8 @@ module IcAgent
 
     # Represents an IDL Service reference
     class ServiceClass < ConstructType
+      attr_reader :fields
+
       def initialize(field)
         super()
         @fields = Hash[field.sort_by { |k, _| k.to_s.b }]
@@ -465,7 +535,7 @@ module IcAgent
         if x.is_a?(String)
           p = IcAgent::Principal.from_str(x)
         elsif x.is_a?(Array)
-          p = IcAgent::Principal.from_hex(x.pack('C*').unpack1('H*'))
+          p = IcAgent::Principal.from_hex(PrincipalClass.pack_bytes(x).unpack1('H*'))
         else
           raise ArgumentError, 'only support string or bytes format'
         end
@@ -477,7 +547,7 @@ module IcAgent
         if val.is_a?(String)
           buf = IcAgent::Principal.from_str(val).bytes
         elsif val.is_a?(Array)
-          buf = val.pack('C*')
+          buf = PrincipalClass.pack_bytes(val)
         else
           raise ArgumentError, 'Principal should be string or bytes.'
         end

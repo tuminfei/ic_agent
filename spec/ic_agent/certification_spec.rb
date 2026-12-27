@@ -42,6 +42,17 @@ RSpec.describe IcAgent::Certification do
     end
   end
 
+  it 'rejects signed parent certificates missing delegated ranges or the subnet key' do
+    subnet = 's'.b
+    child = secret + 1
+    ranges = IcAgent::CBOR.encode([["\x02".b, "\x04".b]])
+    [{ 'public_key' => public_der(child) }, { 'canister_ranges' => ranges }].each do |incomplete|
+      parent = signed(secret, { 'subnet' => { subnet => incomplete } })
+      cert = signed(child, {}, { 'subnet_id' => subnet, 'certificate' => IcAgent::CBOR.encode(parent) })
+      expect { verifier.verify!(cert, target) }.to raise_error(IcAgent::VerificationError, /Missing certified path/)
+    end
+  end
+
   %i[legacy shard].each do |format|
     it "checks #{format} ranges and binds the leaf to its subnet" do
       subnet = 's'.b
@@ -74,5 +85,16 @@ RSpec.describe IcAgent::Certification do
     expect { verifier.verify_query!(response, rid, cert, target) }.to raise_error(IcAgent::VerificationError)
     expect(verifier.certified_data!(cert, target, 'data')).to be(true)
     expect { verifier.certified_data!(cert, target, 'other') }.to raise_error(IcAgent::VerificationError)
+  end
+end
+
+RSpec.describe IcAgent::Certificate do
+  it 'limits uncertainty to the ordered interval containing pruned nodes' do
+    a = [2, 'b'.b, [3, 'B'.b]]
+    b = [2, 'd'.b, [3, 'D'.b]]
+    hidden = [4, 'x'.b * 32]
+    cert = IcAgent::CBOR::Tagged.new(55_799, { 'tree' => [1, a, [1, hidden, b]] })
+    expect(%w[a b c d e].map { |label| described_class.lookup_result([label], cert).first })
+      .to eq(%i[absent found unknown found absent])
   end
 end
