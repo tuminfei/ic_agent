@@ -77,7 +77,7 @@ RSpec.describe IcAgent::Error do
 
   it 'retains the update ID when reading its status fails' do
     sent = nil
-    expect(client).to receive(:call).once { |_, id, _| sent = id }
+    expect(client).to(receive(:call).once { |_, id, _| sent = id })
     expect(client).to receive(:read_state).once.and_return("\xff".b + secret)
     expect { agent.update_raw(*args) }.to raise_error(IcAgent::DecodeError) do |error|
       expect(error.request_id).to eq(sent)
