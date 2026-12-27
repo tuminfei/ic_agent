@@ -4,7 +4,8 @@ require 'ecdsa'
 require 'openssl'
 require 'ed25519'
 require 'rbsecp256k1'
-require 'base64'
+require_relative 'signing'
+require_relative 'delegate_identity'
 
 module IcAgent
   class Identity
@@ -17,14 +18,17 @@ module IcAgent
     # - type: The key type of the identity. Defaults to 'ed25519'.
     # - anonymous: A flag indicating whether the identity is anonymous. Defaults to false.
     def initialize(privkey = '', type = 'ed25519', anonymous = false)
-      privkey = [privkey].pack('H*')
+      unless anonymous || (privkey.is_a?(String) && (privkey.empty? || privkey.match?(/\A[0-9a-fA-F]{64}\z/)))
+        raise ArgumentError, 'Expected a 32-byte hexadecimal key'
+      end
+      privkey = [privkey].pack('H*') unless anonymous
       @anonymous = anonymous
       if @anonymous
         return
       end
       @key_type = type
       if type == 'secp256k1'
-        data = privkey.length > 0 ? privkey : Random.new.bytes(32)
+        data = privkey.length > 0 ? privkey : Secp256k1::Context.create.generate_key_pair.private_key.data
         @sk = Secp256k1::PrivateKey.from_data(data)
         @privkey = @sk.data.unpack1('H*')
         context = Secp256k1::Context.create
@@ -93,88 +97,45 @@ module IcAgent
     #
     # Returns: `true` if the signature is valid, otherwise `false`.
     def verify(msg, sig)
-      if @anonymous
-        false
+      !@anonymous && Signing.verify(@der_pubkey, msg, sig)
+    end
+
+    def self.anonymous
+      new('', 'ed25519', true)
+    end
+
+    def self.from_pem(pem, password: '')
+      key = OpenSSL::PKey.read(pem, password)
+      if key.is_a?(OpenSSL::PKey::EC) && key.group.curve_name == 'secp256k1' && key.private?
+        new(key.private_key.to_s(16).rjust(64, '0'), 'secp256k1')
+      elsif key.oid == 'ED25519'
+        inner = OpenSSL::ASN1.decode(key.private_to_der).value.fetch(2).value
+        new(OpenSSL::ASN1.decode(inner).value.unpack1('H*'))
       else
-        @vk.verify(sig, msg)
+        raise ArgumentError
       end
+    rescue StandardError
+      raise ArgumentError, 'Invalid or unsupported private key', cause: nil
     end
 
-    # Returns the PEM-encoded private key of the Identity.
-    #
-    # Returns: The PEM-encoded private key.
+    # PKCS#8 for both curves. Never place private material in inspection output.
     def to_pem
-      der = if @key_type == 'secp256k1'
-              [IcAgent::IC_PUBKEY_SECP_DER_HERD].pack('H*') + @sk.data
-            else
-              [IcAgent::IC_PUBKEY_ED_DER_HEAD].pack('H*') + @sk.to_bytes
-            end
-      b64 = Base64.strict_encode64(der)
-      lines = ["-----BEGIN PRIVATE KEY-----\n"]
-      lines.concat(b64.chars.each_slice(64).map(&:join).map { |line| "#{line}\n" })
-      lines << "-----END PRIVATE KEY-----\n"
-      lines.join
+      raise ArgumentError, 'Anonymous identity has no private key' if @anonymous
+
+      asn = OpenSSL::ASN1
+      if @key_type == 'ed25519'
+        algorithm = asn.Sequence([asn.ObjectId('ED25519')])
+        key = asn.Sequence([asn.Integer(0), algorithm, asn.OctetString(asn.OctetString(@sk.to_bytes).to_der)])
+      else
+        curve = OpenSSL::ASN1::ASN1Data.new([asn.ObjectId('secp256k1')], 0, :CONTEXT_SPECIFIC)
+        key = asn.Sequence([asn.Integer(1), asn.OctetString(@sk.data), curve])
+      end
+      OpenSSL::PKey.read(key.to_der).private_to_pem
     end
 
     def to_s
-      "(#{@key_type}, #{@privkey}, #{@pubkey})"
+      "#<IcAgent::Identity #{@key_type || 'anonymous'}>"
     end
-
-    alias inspect to_s
-  end
-
-  class DelegateIdentity
-    attr_reader :identity, :delegations, :der_pubkey
-
-    # Initializes a new instance of the DelegateIdentity class.
-    #
-    # Parameters:
-    # - identity: The Identity associated with the DelegateIdentity.
-    # - delegation: The delegation JSON object containing the delegated keys.
-    def initialize(identity, delegation)
-      @identity = identity
-      @delegations = delegation['delegations'].map { |d| d }
-      @der_pubkey = [delegation['publicKey']].pack('H*')
-    end
-
-    # Signs a message using the DelegateIdentity.
-    #
-    # Parameters:
-    # - msg: The message to sign.
-    #
-    # Returns: An array containing the DER-encoded public key and the signature.
-    def sign(msg)
-      @identity.sign(msg)
-    end
-
-    # Returns the sender Principal associated with the DelegateIdentity.
-    #
-    # Returns: The sender Principal.
-    def sender
-      Principal.self_authenticating(@der_pubkey)
-    end
-
-    # Creates a new DelegateIdentity instance from JSON representations of the Identity and delegation.
-    #
-    # Parameters:
-    # - ic_identity: The JSON representation of the Identity.
-    # - ic_delegation: The JSON representation of the delegation.
-    #
-    # Returns: The DelegateIdentity instance.
-    def self.from_json(ic_identity, ic_delegation)
-      parsed_ic_identity = JSON.parse(ic_identity)
-      parsed_ic_delegation = JSON.parse(ic_delegation)
-
-      DelegateIdentity.new(
-        Identity.new(parsed_ic_identity[1][0...64]),
-        parsed_ic_delegation
-      )
-    end
-
-    def to_s
-      "(#{@identity.to_s},\n#{@delegations.to_s})"
-    end
-
     alias inspect to_s
   end
 end

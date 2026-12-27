@@ -24,10 +24,12 @@ lib/ic_agent/common/cycles_wallet.rb
 lib/ic_agent/common/governance.rb
 lib/ic_agent/common/ledger.rb
 lib/ic_agent/common/management.rb
+lib/ic_agent/delegate_identity.rb
 lib/ic_agent/errors.rb
 lib/ic_agent/http_transport.rb
 lib/ic_agent/identity.rb
 lib/ic_agent/principal.rb
+lib/ic_agent/signing.rb
 lib/ic_agent/system_state.rb
 lib/ic_agent/utils.rb
 lib/ic_agent/version.rb

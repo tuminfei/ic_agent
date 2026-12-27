@@ -17,7 +17,7 @@ module IcAgent
           v = encode_list(item)
         end
         if item.is_a?(Integer)
-          v = LEB128.encode_signed(v)
+          v = LEB128.encode_unsigned(v).string
         end
         if item.is_a?(String)
           v = item
@@ -79,7 +79,7 @@ module IcAgent
 
       d.each do |k, v|
         v = encode_list(v) if v.is_a?(Array)
-        v = LEB128.encode_signed(v).string if v.is_a?(Integer)
+        v = LEB128.encode_unsigned(v).string if v.is_a?(Integer)
         k = k.hex unless k.is_a?(String)
         v = v.unpack1('H*') unless v.is_a?(String)
         h_k = Digest::SHA256.digest(k)
