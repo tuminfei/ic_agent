@@ -153,3 +153,25 @@ See [dependency decisions](dependencies-0.2.1.md) for the failure history.
 Require independent review of identity and CBOR changes, Linux ARM64 and
 macOS ARM64 evidence, and confirmation of required branch checks before
 closing #20. Do not infer cross-platform support from lockfile entries.
+
+## Stage gates and review
+
+PR 30 can be reviewed as the cumulative diff from 4f29e81. PR 28 contains
+the plan and PR 29 groups ICP-006/003/007 to reproduce the legacy baseline.
+If the combined change needs rollback, revert the integration commit as a
+unit. Reverting only the network guard could re-enable legacy network calls.
+No release or version tag follows from acceptance.
+
+The verify jobs cover three Ruby versions per architecture. Linux also runs
+test/rake_groups.sh to check all three Rake groups and to require exit 1
+for both an empty filter and a deliberate synthetic assertion failure.
+On native macOS use bash bin/verify-macos. The OS sandbox must reject a
+local bind before tests. The clean consumer has a separate gem home.
+RuboCop Lint compares file, cop and source line counts with 4f29e81.
+This is a code correctness gate and does not establish style compliance.
+
+Independent AI review of 067744a confirmed the baseline and identity
+vectors, flagged unsupported RSpec options, and requested invalid-tag and
+duplicate encoded-key checks. The follow-up enables fail_if_no_examples,
+adds the rejection cases, RBS and a migration example. Maintainer approval
+of the scoped CBOR support and grouped rollback remains separate.

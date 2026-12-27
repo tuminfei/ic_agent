@@ -38,6 +38,7 @@ jobs:
           "${run[@]}" consumer > consumer.txt
           grep '^fixture=' consumer.txt
           diff -u developer.txt consumer.txt
+          "${run[@]}" sdk bash test/rake_groups.sh
           "${run[@]}" sdk bundle exec rake verify
   macos:
     name: macOS ARM64 (${{ matrix.ruby }})
@@ -68,3 +69,23 @@ jobs:
         run: |
           docker build -f test/reference.Dockerfile -t native-reference .
           docker run --rm --network none --read-only native-reference
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4'
+          bundler: none
+      - name: Compare RuboCop Lint findings with 0.2.1 and parse signatures
+        run: |
+          gem install rubocop -v 1.80.2 --no-document
+          gem install rbs -v 3.9.5 --no-document
+          ruby -rrbs -e 'RBS::Parser.parse_signature(File.read("sig/ic_agent.rbs"))'
+          mkdir "$RUNNER_TEMP/baseline"
+          git archive 4f29e81e4bca72b6ea8a3e70005a02597001db13 | tar -x -C "$RUNNER_TEMP/baseline"
+          ruby test/lint_delta.rb "$RUNNER_TEMP/baseline"

@@ -35,10 +35,18 @@ module IcAgent
       when Array
         value.each_with_object(header(4, value.size)) { |item, out| out << encode(item, depth + 1) }
       when Hash
+        keys = {}
         value.each_with_object(header(5, value.size)) do |(key, item), out|
-          out << encode(key, depth + 1) << encode(item, depth + 1)
+          encoded_key = encode(key, depth + 1)
+          raise ArgumentError, 'Duplicate CBOR map key' if keys.key?(encoded_key)
+
+          keys[encoded_key] = true
+          out << encoded_key << encode(item, depth + 1)
         end
-      when Tagged then header(6, value.tag) + encode(value.value, depth + 1)
+      when Tagged
+        raise ArgumentError, 'Invalid CBOR tag' unless value.tag.is_a?(Integer) && value.tag >= 0
+
+        header(6, value.tag) + encode(value.value, depth + 1)
       when true then "\xf5".b
       when false then "\xf4".b
       when nil then "\xf6".b

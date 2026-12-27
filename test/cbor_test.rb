@@ -24,3 +24,11 @@ rescue IcAgent::CBOR::MalformedFormatError
   next
 end
 puts "PASS: #{vectors.size} CBOR vectors, byte/text distinction and malformed inputs"
+
+[codec::Tagged.new(-1, nil), codec::Tagged.new('1', nil), { a: 1, 'a' => 2 }].each do |value|
+  codec.encode(value)
+  abort 'Expected invalid CBOR input to fail'
+rescue ArgumentError
+  next
+end
+puts 'PASS: invalid tags and duplicate encoded keys rejected'

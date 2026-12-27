@@ -27,6 +27,16 @@ to definite-length IC messages. It rejects indefinite lengths, floats,
 invalid UTF-8, duplicate keys, trailing data and nesting beyond 128 levels.
 Review [dependency changes](docs/dependencies-0.2.1.md) before upgrading.
 
+For a tagged response, use the SDK namespace and read the payload via
+`value`. This offline example uses the self-described CBOR tag and an empty map.
+
+```ruby
+require 'ic_agent'
+response = IcAgent::CBOR.decode(['d9d9f7a0'].pack('H*'))
+raise unless response.is_a?(IcAgent::CBOR::Tagged)
+raise unless response.tag == 55_799 && response.value == {}
+```
+
 ### Features
 
 1. principal create and generate

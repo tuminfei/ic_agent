@@ -5,12 +5,12 @@ require 'bundler/gem_tasks'
 namespace :test do
   desc 'Run offline SDK unit tests'
   task :unit do
-    sh 'bundle exec rspec --fail-if-no-examples --seed 17 spec/ic_agent spec/version_spec.rb'
+    sh 'bundle exec rspec --seed 17 spec/ic_agent spec/version_spec.rb'
   end
 
   desc 'Replay the 0.2.1 public contracts'
   task :compatibility do
-    sh 'bundle exec rspec --fail-if-no-examples --seed 17 spec/compatibility'
+    sh 'bundle exec rspec --seed 17 spec/compatibility'
   end
 
   desc 'Check legacy byte vectors and installation fixtures'

@@ -3,6 +3,7 @@
 require_relative 'support/offline'
 
 RSpec.configure do |config|
+  config.fail_if_no_examples = true
   config.after(:suite) { Offline.verify! }
 end
 
