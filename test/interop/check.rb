@@ -21,10 +21,12 @@ require 'json'
   puts "PASS JS #{type}: sender, signature, request ID, bidirectional Candid"
 
   rust = ENV.fetch('IC_RUST_CHECK', File.join(__dir__, 'rust/target/debug/ic-agent-ruby-check'))
-  output, _, status = Open3.capture3(rust, type, stdin_data: identity.to_pem)
+  output, _, status = Open3.capture3(rust, type, arg, stdin_data: identity.to_pem)
   abort 'Rust failed' unless status.success?
-  sender, signature = output.lines.map(&:strip)
+  sender, signature, request_id, encoded = output.lines.map(&:strip)
   abort 'Rust principal mismatch' unless sender == identity.sender.to_s
   abort 'Rust signature mismatch' unless identity.verify(message, [signature].pack('H*'))
-  puts "PASS Rust #{type}: PKCS#8, sender, signature"
+  abort 'Rust request ID mismatch' unless request_id == result.fetch('requestId')
+  abort 'Rust Candid mismatch' unless IcAgent::Candid.decode(encoded).first['value'] == '测试'
+  puts "PASS Rust #{type}: PKCS#8, sender, signature, request ID, bidirectional Candid"
 end

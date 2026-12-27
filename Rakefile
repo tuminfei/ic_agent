@@ -42,3 +42,16 @@ namespace :test do
     end
   end
 end
+
+namespace :test do
+  desc 'Measure offline release coverage including unloaded Ruby files'
+  task :coverage do
+    ruby 'test/coverage.rb'
+  end
+
+  desc 'Check installed Steep consumer contracts and the negative fixture'
+  task :types do
+    ruby "test/types/inventory.rb"
+    Bundler.with_unbundled_env { sh 'bash test/types/check.sh' }
+  end
+end

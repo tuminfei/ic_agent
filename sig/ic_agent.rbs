@@ -200,3 +200,181 @@ module IcAgent
     end
   end
 end
+
+module IcAgent
+  class Principal
+    attr_reader bytes: String
+    attr_reader hex: String
+    attr_reader len: Integer
+    attr_reader is_principal: bool
+    def initialize: (?bytes: String) -> void
+    def self.management_canister: () -> instance
+    def self.self_authenticating: (String) -> instance
+    def self.anonymous: () -> instance
+    def self.from_hex: (String) -> instance
+    def self.from_str: (String) -> instance
+    def to_str: () -> String
+    def to_s: () -> String
+    def to_account_id: (?Integer) -> AccountIdentifier
+    def compare_to: (Principal) -> String
+    def lt_eq: (Principal) -> bool
+    def gt_eq: (Principal) -> bool
+  end
+  class AccountIdentifier
+    attr_reader bytes: String
+    def initialize: (String) -> void
+    def self.generate: (Principal, ?Integer) -> instance
+    def to_s: () -> String
+    def to_str: () -> String
+  end
+  module Utils
+    def self.to_request_id: (Hash[String, untyped]) -> String
+    def self.representation_hash: (untyped) -> String
+    def self.idl_hash: (String) -> Integer
+    def self.label_hash: (String) -> Integer
+    def self.decode_blob: (Array[Integer]) -> String
+    def self.encode_list: (Array[untyped]) -> String
+  end
+end
+
+module IcAgent
+  class Agent
+    attr_accessor identity: Identity | ExternalIdentity | DelegateIdentity
+    attr_accessor client: Client
+    attr_accessor ingress_expiry: Integer
+    attr_accessor root_key: String
+    attr_accessor nonce_factory: untyped
+    def get_principal: () -> Principal
+    def get_expiry_date: () -> Integer
+    def poll: (untyped, String, ?Numeric, ?Numeric, ?delay: Numeric, ?timeout: Numeric) -> Array[untyped]
+    def query_endpoint: (untyped, String) -> untyped
+    def call_endpoint: (untyped, String, String) -> String
+    def read_state_endpoint: (untyped, String) -> String
+    def verify: (CBOR::Tagged, untyped) -> bool
+    def extract_der: (String) -> String
+  end
+  class Certification
+    def self.decode: (String) -> CBOR::Tagged
+    def extract_der: (String) -> String
+  end
+  class Certificate
+    def self.lookup: (Array[String], CBOR::Tagged) -> String?
+    def self.lookup_result: (Array[String], CBOR::Tagged) -> [Symbol, untyped]
+    def self.lookup_path: (Array[String], Array[untyped]) -> untyped
+    def self.subtree: (Array[String], Array[untyped]) -> Array[untyped]?
+    def self.tree: (CBOR::Tagged) -> Array[untyped]
+    def self.signature: (CBOR::Tagged) -> String
+    def self.delegation: (CBOR::Tagged) -> Hash[String, untyped]?
+    def self.domain_sep: (String) -> String
+    def self.reconstruct: (Array[untyped]) -> String
+    def self.flatten_forks: (Array[untyped]) -> Array[untyped]
+    def self.find_label: (String, Array[untyped]) -> untyped
+  end
+  class Request
+    def self.sign_request: (Hash[String, untyped], Identity | DelegateIdentity | ExternalIdentity, ?effective_id: untyped) -> [String, String]
+  end
+  class SyetemState
+    def self.time: (Agent, String) -> Integer
+    def self.subnet_public_key: (Agent, String, String) -> String
+    def self.subnet_canister_ranges: (Agent, String, String) -> Array[Array[Principal]]
+    def self.decode_ranges: (String) -> Array[Array[Principal]]
+    def self.canister_module_hash: (Agent, String) -> String
+    def self.canister_controllers: (Agent, String) -> Array[Principal]
+  end
+  class SystemState = SyetemState
+  module Route
+    def self.endpoint: (Principal | String | Subnet, Symbol) -> String
+    def self.validate!: (untyped, String, String, Symbol) -> void
+  end
+  module Signing
+    def self.verify: (String, String, String) -> bool
+  end
+  module CBOR
+    def self.header: (Integer, Integer) -> String
+  end
+  class Candid
+    def self.leb128u_decode: (untyped) -> Integer
+    def self.leb128i_decode: (untyped) -> Integer
+    def self.read_leb: (untyped) -> untyped
+    def self.safe_read: (untyped, Integer) -> String
+    def self.safe_read_byte: (untyped) -> String
+    def self.leb128_string_hex: (Integer) -> String
+    def self.unicode_to_hex: (String) -> String
+    def self.build_type: (untyped, untyped, untyped) -> untyped
+    def self.read_type_table: (untyped) -> untyped
+    def self.get_type: (untyped, untyped, Integer) -> untyped
+    class BaseTypes
+      def self.null: () -> untyped
+      def self.bool: () -> untyped
+      def self.nat: () -> untyped
+      def self.int: () -> untyped
+      def self.nat8: () -> untyped
+      def self.nat16: () -> untyped
+      def self.nat32: () -> untyped
+      def self.nat64: () -> untyped
+      def self.int8: () -> untyped
+      def self.int16: () -> untyped
+      def self.int32: () -> untyped
+      def self.int64: () -> untyped
+      def self.float32: () -> untyped
+      def self.float64: () -> untyped
+      def self.text: () -> untyped
+      def self.reserved: () -> untyped
+      def self.empty: () -> untyped
+      def self.principal: () -> untyped
+      def self.tuple: (*untyped) -> untyped
+      def self.vec: (untyped) -> untyped
+      def self.opt: (untyped) -> untyped
+      def self.record: (Hash[String, untyped]) -> untyped
+      def self.variant: (Hash[String, untyped]) -> untyped
+      def self.rec: () -> untyped
+      def self.func: (Array[untyped], Array[untyped], Array[String]) -> untyped
+      def self.service: (Hash[String, untyped]) -> untyped
+    end
+  end
+end
+
+module IcAgent
+  class Identity
+    def inspect: () -> String
+    def to_s: () -> String
+  end
+  class ExternalIdentity
+    def inspect: () -> String
+    def to_s: () -> String
+  end
+  class DelegateIdentity
+    def inspect: () -> String
+    def to_s: () -> String
+  end
+  module Common
+    class Management
+      attr_accessor identity: Identity
+      attr_accessor client: Client
+      attr_accessor agent: Agent
+      attr_accessor canister: Canister
+      def initialize: (?Identity?) -> void
+    end
+    class Governance
+      attr_accessor identity: Identity
+      attr_accessor client: Client
+      attr_accessor agent: Agent
+      attr_accessor canister: Canister
+      def initialize: (?Identity?) -> void
+    end
+    class Ledger
+      attr_accessor identity: Identity
+      attr_accessor client: Client
+      attr_accessor agent: Agent
+      attr_accessor canister: Canister
+      def initialize: (?Identity?) -> void
+    end
+    class CyclesWallet
+      attr_accessor identity: Identity
+      attr_accessor client: Client
+      attr_accessor agent: Agent
+      attr_accessor canister: Canister
+      def initialize: (?Identity?, String) -> void
+    end
+  end
+end

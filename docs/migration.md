@@ -106,3 +106,12 @@ running `cargo run --locked --manifest-path test/interop/rust/Cargo.toml --bin i
 Compare stdout byte-for-byte with the matching lib/ic_agent/interfaces JSON.
 The offline ledger and NFT tests use simulated state. Only the PocketIC test
 exercises real local management and Counter calls.
+
+### Account identifier change
+
+For integer subaccounts from 10 onward, the old helper packed each decimal
+digit separately. The candidate hashes the 32-byte big-endian integer.
+The resulting account identifier may change. Record both old and new
+addresses and verify balances and ownership before directing any funds.
+Changing the helper does not move the balance. Values outside the unsigned
+256-bit range now raise ArgumentError. ICRC Account takes raw bytes instead.

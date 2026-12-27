@@ -213,12 +213,9 @@ module IcAgent
       def decode_value(b, t)
         check_type(t)
         byte = IcAgent::Candid.safe_read_byte(b)
-        str_io = StringIO.new
-        str_io.putc(byte.hex)
-        if LEB128.decode_signed(str_io) == 1
-          true
-        elsif LEB128.decode_signed(str_io) == 0
-          false
+        case byte
+        when '01' then true
+        when '00' then false
         else
           raise ValueError, 'Boolean value out of range'
         end
@@ -243,7 +240,7 @@ module IcAgent
         true
       end
 
-      def encode_value
+      def encode_value(_value = nil)
         ''
       end
 
@@ -385,9 +382,9 @@ module IcAgent
 
       def encode_value(val)
         if @bits == 32
-          [val].pack('f')
+          [val].pack('e')
         elsif @bits == 64
-          [val].pack('d')
+          [val].pack('E')
         else
           raise ValueError, 'The length of float have to be 32 bits or 64 bits '
         end
@@ -406,9 +403,9 @@ module IcAgent
         check_type(t)
         by = IcAgent::Candid.safe_read(b, @bits / 8)
         if @bits == 32
-          [by].pack('H*').unpack('f')[0]
+          [by].pack('H*').unpack('e')[0]
         elsif @bits == 64
-          [by].pack('H*').unpack('d')[0]
+          [by].pack('H*').unpack('E')[0]
         else
           raise ValueError, 'The length of float have to be 32 bits or 64 bits '
         end
@@ -440,7 +437,7 @@ module IcAgent
       def covariant(x)
         min_val = -1 * 2**(@bits - 1)
         max_val = -1 + 2**(@bits - 1)
-        if x >= min_val && x <= max_val
+        if x.is_a?(Integer) && x >= min_val && x <= max_val
           true
         else
           false
@@ -452,11 +449,11 @@ module IcAgent
         when 8
           buf = [val].pack('c') # signed char -> Int8
         when 16
-          buf = [val].pack('s') # short -> Int16
+          buf = [val].pack('s<') # short -> Int16
         when 32
-          buf = [val].pack('l') # int -> Int32
+          buf = [val].pack('l<') # int -> Int32
         when 64
-          buf = [val].pack('q') # long long -> Int64
+          buf = [val].pack('q<') # long long -> Int64
         else
           raise ArgumentError, 'bits only support 8, 16, 32, 64'
         end
@@ -475,11 +472,11 @@ module IcAgent
         when 8
           [by].pack('H*').unpack('c')[0] # signed char -> Int8
         when 16
-          [by].pack('H*').unpack('s')[0] # short -> Int16
+          [by].pack('H*').unpack('s<')[0] # short -> Int16
         when 32
-          [by].pack('H*').unpack('l')[0] # int -> Int32
+          [by].pack('H*').unpack('l<')[0] # int -> Int32
         when 64
-          [by].pack('H*').unpack('q')[0] # long long -> Int64
+          [by].pack('H*').unpack('q<')[0] # long long -> Int64
         else
           raise ArgumentError, 'bits only support 8, 16, 32, 64'
         end
@@ -515,7 +512,7 @@ module IcAgent
 
       def covariant(x)
         max_val = -1 + 2**@bits
-        x >= 0 && x <= max_val
+        x.is_a?(Integer) && x >= 0 && x <= max_val
       end
 
       def encode_value(val)
@@ -523,11 +520,11 @@ module IcAgent
         when 8
           buf = [val].pack('C') # unsigned char -> Nat8
         when 16
-          buf = [val].pack('S') # unsigned short -> Nat16
+          buf = [val].pack('S<') # unsigned short -> Nat16
         when 32
-          buf = [val].pack('L') # unsigned int -> Nat32
+          buf = [val].pack('L<') # unsigned int -> Nat32
         when 64
-          buf = [val].pack('Q') # unsigned long long -> Nat64
+          buf = [val].pack('Q<') # unsigned long long -> Nat64
         else
           raise ArgumentError, 'bits only support 8, 16, 32, 64'
         end
@@ -546,11 +543,11 @@ module IcAgent
         when 8
           return [by].pack('H*').unpack('C').first # unsigned char -> Nat8
         when 16
-          return [by].pack('H*').unpack('S').first # unsigned short -> Nat16
+          return [by].pack('H*').unpack('S<').first # unsigned short -> Nat16
         when 32
-          return [by].pack('H*').unpack('L').first # unsigned int -> Nat32
+          return [by].pack('H*').unpack('L<').first # unsigned int -> Nat32
         when 64
-          return [by].pack('H*').unpack('Q').first # unsigned long long -> Nat64
+          return [by].pack('H*').unpack('Q<').first # unsigned long long -> Nat64
         else
           raise ArgumentError, 'bits only support 8, 16, 32, 64'
         end
@@ -994,7 +991,7 @@ module IcAgent
 
       def covariant(x)
         x.is_a?(Array) && x.length == 2 && x[0] &&
-          (x[0].is_a?(String) ? IcAgent::Principal.from_str(x[0]) : IcAgent::Principal.from_hex(x[0].unpack('H*').first)).is_a?(IcAgent::Principal) &&
+          (x[0].is_a?(String) ? IcAgent::Principal.from_str(x[0]) : IcAgent::Principal.from_hex(x[0].pack('C*').unpack1('H*'))).is_a?(IcAgent::Principal) &&
           x[1].is_a?(String)
       end
 
@@ -1004,15 +1001,15 @@ module IcAgent
         tag = [1].pack('C')
         if principal.is_a?(String)
           buf = IcAgent::Principal.from_str(principal).bytes
-        elsif principal.is_a?(String)
-          buf = principal
+        elsif principal.is_a?(Array)
+          buf = principal.pack('C*')
         else
           raise ArgumentError, 'Principal should be string or bytes.'
         end
         l = LEB128.encode_unsigned(buf.length).string
         canister = tag + l + buf
 
-        method = method_name.encode
+        method = method_name.encode('UTF-8').b
         method_len = LEB128.encode_unsigned(method.bytesize).string
         tag + canister + method_len + method
       end
@@ -1102,7 +1099,7 @@ module IcAgent
         if val.is_a?(String)
           buf = IcAgent::Principal.from_str(val).bytes
         elsif val.is_a?(Array)
-          buf = val
+          buf = val.pack('C*')
         else
           raise ArgumentError, 'Principal should be string or bytes.'
         end
@@ -1233,7 +1230,7 @@ module IcAgent
         when 'nat64'
           return FixedNatClass.new(64)
         else
-          puts "Method #{method_name} is not defined"
+          super
         end
       end
 

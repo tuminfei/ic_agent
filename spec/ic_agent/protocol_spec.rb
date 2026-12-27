@@ -79,3 +79,52 @@ RSpec.describe 'IC synchronous calls' do
     expect { agent.query_raw(*args, nil, subnet) }.to raise_error(IcAgent::ProtocolError)
   end
 end
+
+RSpec.describe 'Protocol error boundaries' do
+  let(:client) { instance_double(IcAgent::Client) }
+  let(:agent) { IcAgent::Agent.new(IcAgent::Identity.anonymous, client) }
+  let(:target) { '2vxsx-fae' }
+  let(:id) { 'i'.b * 32 }
+
+  def tagged(value)
+    IcAgent::CBOR.encode(IcAgent::CBOR::Tagged.new(55_799, value))
+  end
+
+  it 'fails closed for missing signatures, bad proofs and invalid verification settings' do
+    expect { IcAgent::Agent.new(nil, client, verify_query_signatures: nil) }.to raise_error(ArgumentError)
+    allow(client).to receive(:query).and_return(tagged({}), tagged('signatures' => []), IcAgent::CBOR.encode({}))
+    expect { agent.query_raw(target, 'read', '') }.to raise_error(IcAgent::VerificationError, /Missing/)
+    expect(agent).to receive(:read_state_raw).once.and_return(nil)
+    expect { agent.query_raw(target, 'read', '') }.to raise_error(IcAgent::VerificationError)
+    expect { agent.query_raw(target, 'read', '') }.to raise_error(IcAgent::ProtocolError)
+  end
+
+  it 'retains the request id when submission disconnects and lets the caller resume' do
+    expect(client).to receive(:submit).once.and_raise(IcAgent::TransportError)
+    expect { agent.submit(target, id, '') }.to raise_error(IcAgent::UnknownOutcomeError) do |error|
+      expect(error.request_id).to eq(id)
+    end
+    expect(agent).to receive(:request_status_raw).with(target, id).and_return(['done', nil], ['invalid', nil])
+    expect(agent.wait(target, id)).to eq(['done', nil])
+    expect { agent.wait(target, id) }.to raise_error(IcAgent::ProtocolError)
+  end
+
+  it 'rejects invalid DER, invalid credentials and incomplete hash tree paths' do
+    expect { agent.extract_der('invalid') }.to raise_error(IcAgent::VerificationError)
+    expect { agent.verify(nil, target) }.to raise_error(IcAgent::VerificationError)
+    expect { IcAgent::Identity.from_pem('invalid') }.to raise_error(ArgumentError)
+    expect { IcAgent::Identity.new('invalid') }.to raise_error(ArgumentError)
+    expect { IcAgent::Request.sign_request({ 'sender' => 'other' }, IcAgent::Identity.anonymous) }
+      .to raise_error(IcAgent::VerificationError)
+    root = IcAgent::Certificate.reconstruct([0])
+    expect(root.bytesize).to eq(32)
+    expect(IcAgent::Certificate.reconstruct([4, root])).to eq(root)
+    expect(IcAgent::Certificate.flatten_forks([0])).to be_empty
+  end
+
+  it 'checks nested request arrays, integer labels and unsupported fields' do
+    sha = Digest::SHA256
+    expect(IcAgent::Utils.encode_list([1, ['a']])).to eq(sha.digest("\x01") + sha.digest(sha.digest('a')))
+    expect { IcAgent::Utils.to_request_id('payload' => nil) }.to raise_error(IcAgent::ValueError)
+  end
+end

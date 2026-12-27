@@ -4,7 +4,7 @@
 
 `ic_agent` provides basic modules to interact with canisters on the DFINITY Internet Computer.
 
-[![Gem Version](https://badge.fury.io/rb/ic_agent.svg)](https://badge.fury.io/rb/ic_agent)[![MIT License](http://img.shields.io/badge/license-MIT-blue.svg?style=flat)](LICENSE)
+[![Gem Version](https://badge.fury.io/rb/ic_agent.svg)](https://badge.fury.io/rb/ic_agent)[![MIT License](http://img.shields.io/badge/license-MIT-blue.svg?style=flat)](LICENSE.txt)
 
 
 ## Installation
@@ -37,169 +37,32 @@ raise unless response.is_a?(IcAgent::CBOR::Tagged)
 raise unless response.tag == 55_799 && response.value == {}
 ```
 
-### Features
+### Offline quick start
 
-1. principal create and generate
-2. candid types encode & decode
-3. support secp256k1 & ed25519 identity
-4. canister DID file parsing
-5. canister class, initialized with canister id and DID file
-6. common canister interfaces: ledger, management, nns, cycles wallet
-7. BLS Verify
+Install the candidate gem in an isolated consumer and run [the complete
+example](examples/offline.rb). It validates a principal, constructs a 32-byte
+subaccount, round trips Candid bytes and resolves a packaged ICRC-1 query
+without opening a connection.
 
-### Modules & Usage
-
-#### 1. Principal
-
-Create an instance:
-
-```ruby
-require "lib/ic_agent/principal"
-p = IcAgent::Principal.new # default is management canister id `aaaaa-aa`
-p1 = IcAgent::Principal.new(bytes: '') # create an instance from bytes
-p2 = IcAgent::Principal.anonymous() # create anonymous principal
-p3 = IcAgent::Principal.self_authenticating(pubkey) # create a principal from public key
-p4 = IcAgent::Principal.from_str('aaaaa-aa') # create an instance from string
-p5 = IcAgent::Principal.from_hex('xxx') # create an instance from hex
+```sh
+ruby examples/offline.rb
+# owner=2vxsx-fae empty_args=4449444c0000 operation=query_raw
 ```
 
-Class methods:
+| API | Contract |
+| --- | --- |
+| Principal.from_str | Parses a textual principal. Use to_str for text and bytes for a binary string. |
+| Identity.new | Creates a disposable Ed25519 signer. Use Identity.anonymous for anonymous calls. Never print a private key or signed request. |
+| Candid.encode / decode | Hexadecimal strings. Use encode_bytes and decode_bytes for binary data. |
+| Agent.query_raw | Query signatures are checked by default. Query authentication alone is insufficient for certified application data. |
+| Agent.update_raw | Uses synchronous or polled certified responses. Reconcile UnknownOutcomeError by request_id before any further write. |
+| Actor | Pass an explicit DID. Use invoke for methods with reserved Ruby names. |
+| Standards | Use integer amounts and inspect ledger variants and NFT results per item. |
 
-```ruby
-p.bytes # principal bytes
-p.len # byte array length
-p.to_str() # convert to string
-```
-
-#### 2. Identity
-
-Create an instance:
-
-```ruby
-require "lib/ic_agent/identity"
-i = IcAgent::Identity.new # create an identity instance, key is randomly generated
-i1 = IcAgent::Identity.new(privkey = '833fe62409237b9d62ec77587520911e9a759cec1d19755b7da901b96dca3d42') # create an instance from private key
-i2 = IcAgent::Identity.new(privkey = '833fe62409237b9d62ec77587520911e9a759cec1d19755b7da901b96dca3d42', type = 'secp256k1')
-```
-
-Sign a message and Verify:
-
-```ruby
-msg = "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f"
-sig = i.sign(msg) # sig = (der_encoded_pubkey, signature)
-ver = i.verify(msg, sig[1])
-```
-
-#### 3. Client
-
-Create an instance:
-
-```ruby
-client = IcAgent::Client.new(url = "https://ic0.app")
-client.status
-```
-
-#### 4. Candid
-
-Encode parameters:
-
-```ruby
-# params is an array, return value is encoded bytes
-params = [{'type': IcAgent::Candid::BaseTypes.nat, 'value': 10}]
-data = IcAgent::Candid.encode(params)
-
-params = [{'type': IcAgent::Candid::BaseTypes.null, 'value': nil}]
-data = IcAgent::Candid.encode(params)
-```
-
-Decode parameters:
-
-```ruby
-# data is bytes, return value is an parameter array
-params =  IcAgent::Candid.decode(data)
-```
-
-#### 5. Agent
-
-Create an instance:
-
-```ruby
-# Identity and Client are dependencies of Agent
-iden = IcAgent::Identity.new
-client = IcAgent::Client.new
-agent = IcAgent::Agent.new(iden, client)
-```
-
-Query call:
-
-```ruby
-# query the name of token canister `gvbup-jyaaa-aaaah-qcdwa-cai`
-name = agent.query_raw("gvbup-jyaaa-aaaah-qcdwa-cai", "name", IcAgent::Candid.encode([]))
-```
-
-Update call:
-
-```ruby
-# transfer 100 token to blackhole address `aaaaa-aa`
-params = [
-  { 'type': IcAgent::Candid::BaseTypes.principal, 'value': 'aaaaa-aa' },
-  { 'type': IcAgent::Candid::BaseTypes.nat, 'value': 10000000000 }
-]
-result = agent.update_raw("gvbup-jyaaa-aaaah-qcdwa-cai", "transfer", IcAgent::Candid.encode(params))
-```
-
-#### 6. Read System State
-
-Create an instance:
-
-```ruby
-# Identity and Client are dependencies of Agent
-iden = IcAgent::Identity.new
-client = IcAgent::Client.new
-agent = IcAgent::Agent.new(iden, client)
-
-time = IcAgent::SyetemState.time(agent, "gvbup-jyaaa-aaaah-qcdwa-cai")
-
-subnet_public_key = IcAgent::SyetemState.subnet_public_key(agent, "gvbup-jyaaa-aaaah-qcdwa-cai", "pjljw-kztyl-46ud4-ofrj6-nzkhm-3n4nt-wi3jt-ypmav-ijqkt-gjf66-uae")
-```
-
-#### 7. Canister
-
-Create a canister instance with candid interface file and canister id, and call canister method with canister instance:
-
-```ruby
-agent = IcAgent::Agent.new(iden, client)
-gov_canister_id = 'rrkah-fqaaa-aaaaa-aaaaq-cai'
-gov_didl = <<~DIDL_DOC
-      // type
-      type AccountIdentifier = record { hash : vec nat8 };
-      type Action = variant {
-        RegisterKnownNeuron : KnownNeuron;
-        ManageNeuron : ManageNeuron;
-        ExecuteNnsFunction : ExecuteNnsFunction;
-        RewardNodeProvider : RewardNodeProvider;
-        SetDefaultFollowees : SetDefaultFollowees;
-        RewardNodeProviders : RewardNodeProviders;
-        ManageNetworkEconomics : NetworkEconomics;
-        ApproveGenesisKyc : ApproveGenesisKyc;
-        AddOrRemoveNodeProvider : AddOrRemoveNodeProvider;
-        Motion : Motion;
-      };
-      ......
-DIDL_DOC
-
-gov_canister = IcAgent::Canister.new(agent, gov_canister_id, gov_didl)
-res = gov_canister.get_neuron_ids()
-```
-
-#### 8. canister: ledger, management, cycles wallet ..
-
-canister common tools:
-
-```ruby
-ledger = IcAgent::Common::Ledger.new
-ledger.canister.name()
-```
+Read [the migration guide](docs/migration.md) for the 0.2.1 adapters,
+subaccount address change, routing rules and verification policy. The
+[local integration harness](test/pocketic/README.md) exercises signed calls
+against disposable loopback instances.
 
 ## Migrating Agent error handling (ICP-008)
 

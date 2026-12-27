@@ -1323,6 +1323,9 @@ dependencies = [
  "candid_parser",
  "hex",
  "ic-agent",
+ "serde",
+ "serde_bytes",
+ "serde_cbor_2",
  "serde_json",
 ]
 

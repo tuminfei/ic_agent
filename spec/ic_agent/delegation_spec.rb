@@ -13,6 +13,15 @@ RSpec.describe IcAgent::DelegateIdentity do
   end
   let(:delegated) { described_class.new(leaf, chain, clock: -> { 126 }) }
 
+  it 'signs a read_state envelope with the delegated root and effective route' do
+    request = { 'sender' => delegated.sender.bytes, 'request_type' => 'read_state' }
+    id, bytes = IcAgent::Request.sign_request(request, delegated, effective_id: '2vxsx-fae')
+    envelope = IcAgent::CBOR.decode(bytes)
+    expect(envelope.fetch('sender_pubkey')).to eq(root.der_pubkey)
+    expect(envelope.fetch('sender_delegation').size).to eq(1)
+    expect(leaf.verify(IcAgent::IC_REQUEST_DOMAIN_SEPARATOR + id, envelope.fetch('sender_sig'))).to be(true)
+  end
+
   it 'checks key binding, target and permissions before signing' do
     expect(delegated.sender.to_s).to eq(root.sender.to_s)
     expect(leaf.verify('m', delegated.sign('m', target: target, request_type: 'query').last)).to be(true)

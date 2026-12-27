@@ -12,4 +12,27 @@ fn main() {
     let sig = id.sign_arbitrary(b"ic-agent-ruby-fixture").unwrap();
     println!("{}", id.sender().unwrap());
     println!("{}", hex::encode(sig.signature.unwrap()));
+    let arg = hex::decode(std::env::args().nth(2).unwrap()).unwrap();
+    assert_eq!(candid::decode_one::<String>(&arg).unwrap(), "测试");
+    let req = Query {
+        request_type: "query",
+        sender: id.sender().unwrap().as_slice().to_vec(),
+        ingress_expiry: 127,
+        arg,
+    };
+    println!(
+        "{}",
+        hex::encode(ic_agent::to_request_id(&req).unwrap().as_slice())
+    );
+    println!("{}", hex::encode(candid::encode_one("测试").unwrap()));
+}
+
+#[derive(serde::Serialize)]
+struct Query {
+    request_type: &'static str,
+    #[serde(with = "serde_bytes")]
+    sender: Vec<u8>,
+    ingress_expiry: u64,
+    #[serde(with = "serde_bytes")]
+    arg: Vec<u8>,
 }

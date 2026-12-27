@@ -87,7 +87,7 @@ module IcAgent
                 raise ValueError, 'Negative request integer' if value.negative?
 
                 LEB128.encode_unsigned(value).string
-              when String then value.b
+              when String then value
               else raise ValueError, 'Unsupported request field'
               end
       Digest::SHA256.digest(bytes)
