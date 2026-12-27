@@ -5,6 +5,12 @@ module IcAgent
     module WireTypes
       module_function
 
+      def sequence?(wire, view, seen)
+        view.each_with_index.all? do |type, i|
+          wire[i] ? compatible?(wire[i], type, seen) : type.is_a?(OptClass) || type.is_a?(ReservedClass)
+        end
+      end
+
       def compatible?(wire, view, seen = {})
         wire = wire.get_type if wire.is_a?(RecClass)
         view = view.get_type if view.is_a?(RecClass)
@@ -16,6 +22,14 @@ module IcAgent
 
         seen[pair] = true
         case view
+        when FuncClass
+          wire.annotations == view.annotations &&
+            sequence?(view.arg_types, wire.arg_types, seen) && sequence?(wire.ret_types, view.ret_types, seen)
+        when ServiceClass
+          view.fields.all? do |method, type|
+            candidate = wire.fields[method.to_s] || wire.fields[method]
+            candidate && compatible?(candidate, type, seen)
+          end
         when VecClass, OptClass
           compatible?(wire.element_type, view.element_type, seen)
         when RecordClass, VariantClass
@@ -510,6 +524,8 @@ module IcAgent
 
     # Represents an IDL Service reference
     class ServiceClass < ConstructType
+      attr_reader :fields
+
       def initialize(field)
         super()
         @fields = Hash[field.sort_by { |k, _| k.to_s.b }]
