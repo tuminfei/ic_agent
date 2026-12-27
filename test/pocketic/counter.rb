@@ -23,3 +23,13 @@ rescue IcAgent::RejectError => e
   abort 'Invalid rejection' unless e.source == :certified && e.reject_code.is_a?(Integer)
 end
 puts 'PASS PocketIC Counter 0 -> 1, signed queries and certified rejection'
+
+service = IcAgent::Standards::Management.new(agent)
+options = %w[amount settings specified_id sender_canister_version].to_h { |key| [key, []] }
+created = service.call('provisional_create_canister_with_cycles', options, subnet: ARGV.fetch(2))
+target = { 'canister_id' => created.fetch('canister_id') }
+abort 'Not running' unless service.call('canister_status', target).fetch('status').key?('running')
+service.call('stop_canister', target)
+abort 'Not stopped' unless service.call('canister_status', target).fetch('status').key?('stopped')
+service.call('delete_canister', target)
+puts 'PASS PocketIC Management create/status/stop/delete'

@@ -1,0 +1,38 @@
+{
+  "ICRC-1.did": {
+    "url": "https://raw.githubusercontent.com/dfinity/ICRC-1/5d670e54d9a58fbf472bf0a25f33743d60cfd0e6/standards/ICRC-1/ICRC-1.did",
+    "sha256": "bcefc2af41745128fb295a895cc63aa0f1931918472afca4007d5adce65734f4"
+  },
+  "ICRC-2.did": {
+    "url": "https://raw.githubusercontent.com/dfinity/ICRC-1/5d670e54d9a58fbf472bf0a25f33743d60cfd0e6/standards/ICRC-2/ICRC-2.did",
+    "sha256": "f436b04176b81f7c86948a200a4474b5d8be45e0bed05005434a6085db4fa6a5"
+  },
+  "ICRC-3.did": {
+    "url": "https://raw.githubusercontent.com/dfinity/ICRC-1/5d670e54d9a58fbf472bf0a25f33743d60cfd0e6/standards/ICRC-3/ICRC-3.did",
+    "sha256": "3eeb7377000569cf9f3dd26e5e81d25af664f0e3d2aae92cfa295afd4c9163e5"
+  },
+  "ICRC-7.did": {
+    "url": "https://raw.githubusercontent.com/dfinity/ICRC/9b85dbb6301477fd3997b7a16a5a3edac6ebfd94/ICRCs/ICRC-7/ICRC-7.did",
+    "sha256": "f89c3f9ffdf25ec9206624142202595aaee9dca18b7218d25759f60d823663db"
+  },
+  "ICRC-37.did": {
+    "url": "https://raw.githubusercontent.com/dfinity/ICRC/9b85dbb6301477fd3997b7a16a5a3edac6ebfd94/ICRCs/ICRC-37/ICRC-37.did",
+    "sha256": "d7eb0257aec548c93b6362ff61f203c64c33c2be4ec259d54132dbe9c6ce40b6"
+  },
+  "cycles-ledger.did": {
+    "url": "https://raw.githubusercontent.com/dfinity/cycles-ledger/ef6f6d5fa6491bdf62359835b78267d2f93bcfc8/cycles-ledger/cycles-ledger.did",
+    "sha256": "af8f846f268d1ca34f51d1c9b00ed77f90c11e8c3aa288fd915eae5aea28457f"
+  },
+  "governance.did": {
+    "url": "https://raw.githubusercontent.com/dfinity/ic/d068ce09863ba096a10d2adde01d6205cb68e13d/rs/nns/governance/canister/governance.did",
+    "sha256": "00d059434adb6ea0497b74ac815ce99396e435cbbe4b28b67fd0f14e21ad5ddd"
+  },
+  "ic.did": {
+    "url": "https://raw.githubusercontent.com/dfinity/ic/d068ce09863ba096a10d2adde01d6205cb68e13d/packages/ic-management-canister-types/tests/ic.did",
+    "sha256": "1e2a1287fd9c07a8939fdf70a28b3be71765f2babbb15cd40b3f7f5c20a8e27f"
+  },
+  "ledger.did": {
+    "url": "https://raw.githubusercontent.com/dfinity/ic/d068ce09863ba096a10d2adde01d6205cb68e13d/rs/ledger_suite/icp/ledger.did",
+    "sha256": "18c2fe7ea500c88df92eddd83a69a3e44c07a289465e06941b07c0dffc7099df"
+  }
+}

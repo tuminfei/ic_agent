@@ -15,7 +15,7 @@ module IcAgent
       def add(obj, buf)
         idx = @typs.length
         @idx[obj.name] = idx
-        @typs.append(buf)
+        @typs.append(buf.b)
       end
 
       def merge(obj, knot)
@@ -39,7 +39,7 @@ module IcAgent
           end
         end
 
-        length = LEB128.encode_unsigned(l).string
+        length = LEB128.encode_unsigned(l).string.b
         buf = @typs.join('')
         return "#{length}#{buf}"
       end

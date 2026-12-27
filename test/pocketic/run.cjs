@@ -12,7 +12,7 @@ async function run() {
       const canisterId = await pic.createCanister();
       await pic.installCode({canisterId, wasm: readFileSync(join(__dirname, 'counter.wasm'))});
       const port = await pic.makeLive({httpGateway: {ipAddr: '127.0.0.1'}});
-      const result = spawnSync('bundle', ['exec', 'ruby', join(__dirname, 'counter.rb'), String(port), canisterId.toText()],
+      const result = spawnSync('bundle', ['exec', 'ruby', join(__dirname, 'counter.rb'), String(port), canisterId.toText(), (await pic.getTopology())[0].id.toText()],
         {stdio: 'inherit', timeout: 90000});
       if (result.status !== 0) throw Error('Counter contract failed');
     } finally {

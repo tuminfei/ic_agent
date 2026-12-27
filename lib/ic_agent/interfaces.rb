@@ -1,0 +1,68 @@
+# frozen_string_literal: true
+
+require 'json'
+
+module IcAgent
+  # Only package-owned descriptors are loadable. No remote DID resolution.
+  class Interface
+    SOURCES = %w[ICRC-1 ICRC-2 ICRC-3 ICRC-7 ICRC-37 cycles-ledger governance ledger ic].freeze
+
+    def initialize(name)
+      raise ArgumentError, 'Unknown interface' unless SOURCES.include?(name)
+
+      schema = JSON.parse(File.read(File.join(__dir__, 'interfaces', "#{name}.json")))
+      @definitions = schema.fetch('types')
+      @methods = schema.fetch('methods')
+    end
+
+    def signature(name)
+      _, args, returns, query = @methods.fetch(name.to_s)
+      refs = {}
+      [query ? :query_raw : :update_raw, args.map { |a| build(a, refs) }, returns.map { |r| build(r, refs) }]
+    end
+
+    def invoke(agent, id, name, *values, route: id, read_only: false)
+      operation, types, returns = signature(name)
+      raise ArgumentError, 'Unexpected argument count' unless values.length == types.length
+      raise ProtocolError, 'Expected query method' if read_only && operation != :query_raw
+
+      args = types.zip(values).map { |type, value| { type: type, value: value } }
+      result = agent.public_send(operation, id, name.to_s, Candid.encode(args), returns, route)
+      raise ProtocolError, 'Unexpected response shape' unless result.is_a?(Array) && result.size == returns.size
+
+      items = result.map { |item| item.fetch('value') }
+      items.length <= 1 ? items.first : items
+    end
+
+    private
+
+    def build(node, refs)
+      types = Candid::BaseTypes
+      return types.public_send(node) if Candid::SINGLE_TYPES.include?(node)
+
+      kind, value, results, query = node
+      case kind
+      when 'ref'
+        if refs.key?(value)
+          refs[value] ||= types.rec
+          return refs[value]
+        end
+        refs[value] = nil
+        concrete = build(@definitions.fetch(value), refs)
+        refs[value]&.fill(concrete)
+        refs[value] = concrete
+      when 'vec', 'opt' then types.public_send(kind, build(value, refs))
+      when 'record', 'variant'
+        fields = value.transform_values { |field| build(field, refs) }
+        if kind == 'record' && !fields.empty? && fields.size.times.all? { |i| fields.key?("_#{i}_") }
+          types.tuple(*Array.new(fields.size) { |i| fields.fetch("_#{i}_") })
+        else
+          types.public_send(kind, fields)
+        end
+      when 'func'
+        types.func(value.map { |a| build(a, refs) }, results.map { |r| build(r, refs) }, query ? ['query'] : [])
+      else raise ValueError, 'Unsupported interface type'
+      end
+    end
+  end
+end
