@@ -12,6 +12,18 @@ RSpec.describe IcAgent::Candid do
     end
   end
 
+  it 'checks function modes and service method signatures inside empty vectors' do
+    query = t.func([t.nat], [], ['query'])
+    other = t.func([t.text], [], ['query'])
+    update = t.func([t.nat], [], [])
+    [[query, update], [query, other], [t.service('run' => query), t.service('run' => other)]].each do |wire, view|
+      data = described_class.encode([{ type: t.vec(wire), value: [] }])
+      expect { described_class.decode(data, t.vec(view)) }.to raise_error(IcAgent::ValueError)
+    end
+    expect { IcAgent::Actor.new(nil, 'a', "service : {\n  same : (text) -> (nat) oneway;\n}") }
+      .to raise_error(IcAgent::ValueError)
+  end
+
   it 'refuses lossy byte arrays for every form of principal' do
     [[260], [-1], [0.2], [0] * 30].each do |bytes|
       [t.principal, t.service({}), t.func([], [], [])].each do |type|

@@ -44,6 +44,8 @@ module IcAgent
         end
 
         rets_arr = rets.nil? ? [] : rets.split(',').map(&:strip)
+        raise ValueError, 'Oneway method has results' if anno == 'oneway' && !rets_arr.empty?
+
         rets_type_arr = []
         rets_arr.each do |ret|
           rets_type_arr << get_param_to_ic_type(parser, ret)
