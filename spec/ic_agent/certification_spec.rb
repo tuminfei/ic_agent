@@ -42,6 +42,17 @@ RSpec.describe IcAgent::Certification do
     end
   end
 
+  it 'rejects signed parent certificates missing delegated ranges or the subnet key' do
+    subnet = 's'.b
+    child = secret + 1
+    ranges = IcAgent::CBOR.encode([["\x02".b, "\x04".b]])
+    [{ 'public_key' => public_der(child) }, { 'canister_ranges' => ranges }].each do |incomplete|
+      parent = signed(secret, { 'subnet' => { subnet => incomplete } })
+      cert = signed(child, {}, { 'subnet_id' => subnet, 'certificate' => IcAgent::CBOR.encode(parent) })
+      expect { verifier.verify!(cert, target) }.to raise_error(IcAgent::VerificationError, /Missing certified path/)
+    end
+  end
+
   %i[legacy shard].each do |format|
     it "checks #{format} ranges and binds the leaf to its subnet" do
       subnet = 's'.b
