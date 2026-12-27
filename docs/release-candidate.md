@@ -1,9 +1,10 @@
 # Epic 19 candidate evidence
 
-Candidate 1.0.0.rc1 is unpublished. No-Go until the final matrix, migration
-review, independent signing, certification and asset reviews, and maintainer
-decision are recorded. Do not push a version tag to test packaging. The
-existing Docker publish workflow also reacts to version tags.
+Historical evidence for 1.0.0.rc1 at 211c16b. The RC was never published.
+The final [1.0.0 evidence](https://github.com/tuminfei/ic_agent/pull/36)
+and [Epic decision](https://github.com/tuminfei/ic_agent/issues/19) supersede
+these counts and the local RC digest. The Docker publication workflow
+excludes the SDK-only v1.0.0 tag.
 
 ## Local reproduction
 

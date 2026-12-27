@@ -22,11 +22,32 @@ rust = ENV.fetch('IC_RUST_PROOF', File.join(__dir__, 'rust/target/debug/proof'))
     false
   end
   abort "Ruby mismatch #{name}" unless actual == (name == :fresh)
-  input = JSON.generate([root, IcAgent::CBOR.encode(cert)].map { |s| s.unpack1('H*') })
+  input = JSON.generate([root.unpack1('H*'), IcAgent::CBOR.encode(cert).unpack1('H*'), nil])
   [['node', js], [rust]].each do |cmd|
     output, err, status = Open3.capture3(*cmd, stdin_data: input)
     abort err unless status.success?
     abort "#{cmd.first} mismatch #{name}" unless output.strip == actual.to_s
   end
   puts "PASS Ruby, JS, Rust certificate #{name} = #{actual}"
+end
+
+fixture = JSON.parse(File.read(File.join(__dir__, 'certificates.json')))
+clock = fixture.fetch('time_ns')
+root_hex = fixture.fetch('root')
+checker = IcAgent::Certification.new([root_hex].pack('H*'), clock: -> { clock })
+{ 'fresh' => true, 'expired' => false, 'changed' => false }.each do |name, expected|
+  bytes = fixture.fetch('samples').fetch(name)
+  cert = IcAgent::CBOR.decode([bytes].pack('H*'))
+  actual = begin
+    checker.verify!(cert, 'aaaaa-aa')
+  rescue IcAgent::VerificationError
+    false
+  end
+  abort "Archived Ruby mismatch #{name}" unless actual == expected
+
+  [['node', js], [rust]].each do |cmd|
+    output, _, status = Open3.capture3(*cmd, stdin_data: JSON.generate([root_hex, bytes, clock]))
+    abort "Archived #{cmd.first} mismatch #{name}" unless status.success? && output.strip == expected.to_s
+  end
+  puts "PASS archived Ruby, JS, Rust #{name} = #{expected}"
 end

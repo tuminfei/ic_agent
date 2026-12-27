@@ -45,7 +45,7 @@ jobs:
         run: |
           docker run --rm --network none sdk bundle exec ruby test/coverage.rb
           docker run --rm --network none sdk bundle exec ruby test/types/inventory.rb
-          docker run --rm --network none -v "$PWD:/sources:ro" consumer ruby /sources/test/consumer.rb /sources/spec/fixtures/legacy/0.2.1.json 1.0.0.rc1
+          docker run --rm --network none -v "$PWD:/sources:ro" consumer ruby /sources/test/consumer.rb /sources/spec/fixtures/legacy/0.2.1.json 1.0.0
           docker run --rm --network none -v "$PWD/examples:/examples:ro" consumer ruby /examples/offline.rb
   macos:
     name: macOS ARM64 (${{ matrix.ruby }})

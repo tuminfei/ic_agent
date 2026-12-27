@@ -1,6 +1,6 @@
 # Changes
 
-## 1.0.0.rc1 (unreleased)
+## 1.0.0
 
 - Requires Ruby 3.4 or newer. Removes implicit global CBOR and bitcoin-ruby dependencies.
 - Adds explicit request outcome errors, signed query and certified update checks, delegation validation, PKCS#8 import and export, and external signers.

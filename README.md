@@ -9,12 +9,18 @@
 
 ## Installation
 
-This development branch targets CRuby 4.1.0 and requires Ruby 3.4.0 or later.
-Projects on older Rubies should retain their previous lock until their runtime
-is upgraded. The published gem may differ from this unreleased branch.
+Version 1.0.0 requires Ruby 3.4.0 or later. CI exercises CRuby 3.4, 4.0
+and 4.1. Projects on older Rubies should keep their previous lock until
+their runtime is upgraded.
 
-```
-gem install ic_agent
+Download the gem and checksum from the [GitHub release](https://github.com/tuminfei/ic_agent/releases/tag/v1.0.0).
+Verify the download in the directory containing both files and install
+the local package with network access for its dependencies.
+
+```sh
+shasum -a 256 -c ic_agent-1.0.0.gem.sha256
+gem install ./ic_agent-1.0.0.gem
+ruby -ric_agent -e 'puts IcAgent::VERSION'
 ```
 
 ### Migration from 0.2.1
@@ -96,7 +102,7 @@ end
 Do not resubmit after a lost response or a polling error. A decoding or
 verification error after submission also carries the update ID. An ID may
 be absent before signing. Invalid polling options raise ArgumentError before
-submission. Ruby support is unchanged by this migration.
+submission. The minimum supported Ruby is 3.4.
 
 ## Binary HTTP transport (ICP-009)
 
