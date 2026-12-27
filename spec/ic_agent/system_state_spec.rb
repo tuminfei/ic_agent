@@ -45,3 +45,26 @@ describe IcAgent::SyetemState do
     expect(described_class.canister_controllers(agent, canister).map(&:to_s)).to eq([owner])
   end
 end
+
+RSpec.describe 'Subnet range proofs' do
+  let(:agent) { instance_double(IcAgent::Agent) }
+
+  def ranges(tree)
+    id = '2vxsx-fae'
+    bytes = "\x04".b
+    cert = ->(t) { IcAgent::CBOR::Tagged.new(55_799, { 'tree' => t }) }
+    expect(agent).to receive(:read_state_raw).with(id, [['subnet', bytes, 'canister_ranges']]).and_return(cert.call([0]))
+    expect(agent).to receive(:read_state_raw) do |route, paths|
+      expect(IcAgent::Route.endpoint(route, :read_state)).to eq('/api/v3/subnet/2vxsx-fae/read_state')
+      expect(paths).to eq([['canister_ranges', bytes]])
+      cert.call([2, 'canister_ranges'.b, [2, bytes, tree]])
+    end
+    IcAgent::SystemState.subnet_canister_ranges(agent, id, id)
+  end
+
+  it 'reads both shards and rejects incomplete proofs' do
+    shards = %w[a c].map { |s| [2, s.b, [3, IcAgent::CBOR.encode([[s.b, s.succ.b]])]] }
+    expect(ranges([1, *shards]).flatten.map(&:bytes)).to eq(%w[a b c d])
+    expect { ranges([1, shards.first, [4, 'x'.b * 32]]) }.to raise_error(IcAgent::VerificationError)
+  end
+end

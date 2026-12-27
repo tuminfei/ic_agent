@@ -60,7 +60,14 @@ module IcAgent
         tree = find_label(label.b, candidates)
         next if tree
 
-        return candidates.any? { |entry| entry[0] == NodeId::PRUNED } ? [:unknown, nil] : [:absent, nil]
+        # Only a pruned interval straddling the requested label can hide it.
+        unknown = false
+        candidates.each do |kind, value|
+          break if kind == NodeId::LABELED && value > label.b
+
+          unknown = kind == NodeId::PRUNED
+        end
+        return [unknown ? :unknown : :absent, nil]
       end
       tree[0] == NodeId::LEAF ? [:found, tree[1]] : [:unknown, nil]
     end

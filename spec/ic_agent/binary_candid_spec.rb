@@ -38,3 +38,19 @@ RSpec.describe 'Candid record projection' do
     expect(IcAgent::Candid.decode(encoded, view).first['value']).to eq('b' => 'value', 'c' => [])
   end
 end
+
+RSpec.describe 'Candid reference types' do
+  it 'rejects dangling function arguments, unknown annotations and non-function service methods' do
+    %w[016a0101000000 016a0000010400 01690101617d00].each do |hex|
+      expect { IcAgent::Candid.decode('4449444c' + hex) }.to raise_error(IcAgent::ValueError)
+    end
+  end
+
+  it 'round trips composite query references with UTF-8 method names' do
+    types = IcAgent::Candid::BaseTypes
+    func = types.func([types.nat], [types.bool], ['composite_query'])
+    value = ['2vxsx-fae', '读取']
+    wire = IcAgent::Candid.encode([{ type: func, value: value }])
+    expect(IcAgent::Candid.decode(wire).first['value']).to eq(value)
+  end
+end

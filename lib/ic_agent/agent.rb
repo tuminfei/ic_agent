@@ -175,20 +175,24 @@ module IcAgent
       polling_options(**kwargs)
       timeout = kwargs.fetch(:timeout, DEFAULT_POLL_TIMEOUT_SECS)
       deadline = monotonic + timeout
-      response = submit(eid, req_id, data)
-      terminal = synchronous_result(response, eid, req_id)
-      status, result, code = terminal || poll(eid, req_id, **kwargs.merge(timeout: [deadline - monotonic, 0].max))
-      case status
-      when 'rejected'
-        raise RejectError.new(request_id: req_id, reject_message: result, reject_code: code, source: :certified)
-      when 'replied'
-        decode_reply(result, return_type)
-      when 'done'
-        raise UnknownOutcomeError.new('Update result no longer available', request_id: req_id)
-      else
-        raise UnknownOutcomeError.new('Update polling deadline reached', request_id: req_id,
-                                      cause_class: TimeoutError)
+      # Preserve the legacy timeout: 0 contract (submit once without polling).
+      run = lambda do
+        response = submit(eid, req_id, data)
+        terminal = synchronous_result(response, eid, req_id)
+        status, result, code = terminal || poll(eid, req_id, **kwargs.merge(timeout: [deadline - monotonic, 0].max))
+        case status
+        when 'rejected'
+          raise RejectError.new(request_id: req_id, reject_message: result, reject_code: code, source: :certified)
+        when 'replied'
+          decode_reply(result, return_type)
+        when 'done'
+          raise UnknownOutcomeError.new('Update result no longer available', request_id: req_id)
+        else
+          raise UnknownOutcomeError.new('Update polling deadline reached', request_id: req_id,
+                                        cause_class: TimeoutError)
+        end
       end
+      timeout.zero? ? run.call : within_deadline(deadline, req_id, &run)
     rescue TransportError => e
       raise UnknownOutcomeError.new('Update status unavailable', request_id: req_id,
                                     cause_class: e.cause_class || e.class), cause: nil
@@ -257,7 +261,7 @@ module IcAgent
       deadline = monotonic + timeout
       status = nil
       while monotonic < deadline
-        status, cert = request_status_raw(canister_id, req_id)
+        status, cert = within_deadline(deadline, req_id) { request_status_raw(canister_id, req_id) }
         return terminal_result(status, cert, req_id) if %w[replied rejected done].include?(status)
         unless status.nil? || %w[unknown received processing].include?(status)
           raise ProtocolError.new('Invalid update status', request_id: req_id)
@@ -295,6 +299,16 @@ module IcAgent
 
     private
 
+    def within_deadline(deadline, request_id)
+      remaining = deadline - monotonic
+      raise Timeout::Error unless remaining.positive?
+
+      Timeout.timeout(remaining) { yield }
+    rescue Timeout::Error
+      raise UnknownOutcomeError.new('Update deadline reached', request_id: request_id,
+                                    cause_class: TimeoutError), cause: nil
+    end
+
     def monotonic
       Process.clock_gettime(Process::CLOCK_MONOTONIC)
     end
@@ -327,6 +341,12 @@ module IcAgent
       body = tagged_map(decode_cbor(response.body))
       case body['status']
       when 'non_replicated_rejection'
+        code = body['reject_code']
+        message = body['reject_message']
+        unless code.is_a?(Integer) && code.positive? && message.is_a?(String) && message.encoding == Encoding::UTF_8
+          raise ProtocolError, 'Invalid non-replicated rejection'
+        end
+
         raise RejectError.new(request_id: id, reject_message: body['reject_message'],
                               reject_code: body['reject_code'], source: :non_replicated)
       when 'replied'

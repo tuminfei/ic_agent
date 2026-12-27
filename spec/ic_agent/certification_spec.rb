@@ -76,3 +76,14 @@ RSpec.describe IcAgent::Certification do
     expect { verifier.certified_data!(cert, target, 'other') }.to raise_error(IcAgent::VerificationError)
   end
 end
+
+RSpec.describe IcAgent::Certificate do
+  it 'limits uncertainty to the ordered interval containing pruned nodes' do
+    a = [2, 'b'.b, [3, 'B'.b]]
+    b = [2, 'd'.b, [3, 'D'.b]]
+    hidden = [4, 'x'.b * 32]
+    cert = IcAgent::CBOR::Tagged.new(55_799, { 'tree' => [1, a, [1, hidden, b]] })
+    expect(%w[a b c d e].map { |label| described_class.lookup_result([label], cert).first })
+      .to eq(%i[absent found unknown found absent])
+  end
+end
