@@ -1,25 +1,22 @@
 require 'spec_helper'
 
 describe IcAgent::Common::Ledger do
-  before(:all) do
-    @ledger = IcAgent::Common::Ledger.new
-  end
+  let(:agent) { instance_double(IcAgent::Agent) }
+  let(:ledger) { described_class.new.canister }
 
-  it 'IcAgent::Common::Ledger name call' do
-    name = @ledger.canister.name
-    expect(name[0]).to include('_1224700491_' => 'Internet Computer')
-  end
+  before { allow(IcAgent::Agent).to receive(:new).and_return(agent) }
 
-  it 'IcAgent::Common::Ledger symbol call' do
-    symbol = @ledger.canister.symbol
-    expect(symbol[0]).to include('_4007505752_' => 'ICP')
-  end
-
-  it 'IcAgent::Common::Ledger transfer_fee call' do
-    transfer_fee = @ledger.canister.transfer_fee({})
-    expect(transfer_fee[0].values[0]).to include("_5035232_"=>10000)
+  {
+    'name' => { '_1224700491_' => 'Internet Computer' },
+    'symbol' => { '_4007505752_' => 'ICP' },
+    'transfer_fee' => { 'transfer_fee' => { '_5035232_' => 10_000 } }
+  }.each do |method, value|
+    it "dispatches #{method} to the ledger" do
+      id = described_class::CANISTER_ID
+      expect(agent).to receive(:query_raw).with(id, method, kind_of(String), kind_of(Array), id)
+        .and_return([{ 'value' => value }])
+      args = method == 'transfer_fee' ? [{}] : []
+      expect(ledger.public_send(method, *args)).to eq([value])
+    end
   end
 end
-
-
-

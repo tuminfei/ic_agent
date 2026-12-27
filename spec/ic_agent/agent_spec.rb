@@ -1,42 +1,45 @@
 require 'spec_helper'
-require 'byebug'
 
 describe IcAgent::Agent do
-  it 'IcAgent::Agent call' do
-    iden = IcAgent::Identity.new(privkey = '833fe62409237b9d62ec77587520911e9a759cec1d19755b7da901b96dca3d42')
-    client = IcAgent::Client.new
-    agent = IcAgent::Agent.new(iden, client)
+  let(:client) { instance_double(IcAgent::Client) }
+  let(:id) { 'gvbup-jyaaa-aaaah-qcdwa-cai' }
+  let(:identity) { IcAgent::Identity.new('', 'ed25519', true) }
+  let(:agent) { described_class.new(identity, client) }
 
-    name = agent.query_raw('gvbup-jyaaa-aaaah-qcdwa-cai', 'name', IcAgent::Candid.encode([]))
-    expect(name).to include('type' => 'text', 'value' => 'XTC Test')
+  it 'decodes a tagged query reply through the real CBOR and Candid codecs' do
+    bytes = ['4449444c000171085854432054657374'].pack('H*')
+    reply = { 'status' => 'replied', 'reply' => { 'arg' => bytes } }
+    expect(client).to receive(:query).with(id, kind_of(String)).and_return(
+      "\xd9\xd9\xf7".b + CBOR.encode(reply)
+    )
+    expect(agent.query_raw(id, 'name', '4449444c0000')).to eq(
+      [{ 'type' => 'text', 'value' => 'XTC Test' }]
+    )
   end
 
-  it 'IcAgent::Agent call' do
-    iden = IcAgent::Identity.new(privkey = '833fe62409237b9d62ec77587520911e9a759cec1d19755b7da901b96dca3d42')
-    client = IcAgent::Client.new
-    agent = IcAgent::Agent.new(iden, client)
-
+  it 'submits transfer only to a double and polls the same request id' do
     params = [
-      { 'type': IcAgent::Candid::BaseTypes.principal, 'value': 'aaaaa-aa' },
-      { 'type': IcAgent::Candid::BaseTypes.nat, 'value': 10000000000 }
+      { type: IcAgent::Candid::BaseTypes.principal, value: 'aaaaa-aa' },
+      { type: IcAgent::Candid::BaseTypes.nat, value: 10_000_000_000 }
     ]
-    result = agent.update_raw('gvbup-jyaaa-aaaah-qcdwa-cai', 'transfer', IcAgent::Candid.encode(params))
-
-    expect(result.size).to eql(1)
-    expect(result[0]).to include('type' => 'rec_0')
+    request_id = nil
+    expect(client).to receive(:call).once do |target, rid, data|
+      expect(target).to eq(id)
+      expect(CBOR.decode(data).fetch('content').fetch('method_name')).to eq('transfer')
+      request_id = rid
+    end
+    expect(agent).to receive(:poll).once do |target, rid|
+      expect([target, rid]).to eq([id, request_id])
+      ['replied', 'local receipt'.b]
+    end
+    expect(agent.update_raw(id, 'transfer', IcAgent::Candid.encode(params))).to eq('local receipt')
   end
 
-  it 'IcAgent::Agent read_state_raw and bls verify certificate' do
-    iden = IcAgent::Identity.new
-    client = IcAgent::Client.new
-    agent = IcAgent::Agent.new(iden, client)
-    canister_id = 'gvbup-jyaaa-aaaah-qcdwa-cai'
-
-    cert = agent.read_state_raw(canister_id, [['time']])
-    verify = agent.verify(cert, canister_id)
-    expect(verify).to eql(true)
+  it 'routes a state response through verification and propagates rejection' do
+    cert = "\xd9\xd9\xf7".b + CBOR.encode({ 'tree' => [0] })
+    body = "\xd9\xd9\xf7".b + CBOR.encode({ 'certificate' => cert })
+    expect(client).to receive(:read_state).with(id, kind_of(String)).and_return(body)
+    expect(agent).to receive(:verify).with(kind_of(CBOR::Tagged), id).and_return(false)
+    expect(agent.read_state_raw(id, [['time']])).to be(false)
   end
 end
-
-
-
