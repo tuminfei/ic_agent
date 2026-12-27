@@ -13,3 +13,4 @@
 .DS_Store
 /test/interop/js/node_modules/
 /test/interop/rust/target/
+/test/pocketic/node_modules/

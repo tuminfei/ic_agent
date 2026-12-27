@@ -1,0 +1,6 @@
+{
+  "dependencies": {
+    "@dfinity/pic": "0.25.0",
+    "@icp-sdk/core": "6.1.5"
+  }
+}
