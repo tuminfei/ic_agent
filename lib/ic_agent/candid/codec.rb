@@ -66,7 +66,7 @@ module IcAgent
       elsif ty == TypeIds::Record
         fields = {}
         entry[1].each do |hash, t|
-          name = "_#{hash.to_s}_"
+          name = "_#{hash}_"
           if t >= raw_table.length
             raise ValueError, 'type index out of range'
           end
@@ -84,7 +84,7 @@ module IcAgent
       elsif ty == TypeIds::Variant
         fields = {}
         entry[1].each do |hash, t|
-          name = "_#{hash.to_s}_"
+          name = "_#{hash}_"
           if t >= raw_table.length
             raise ValueError, 'type index out of range'
           end
@@ -258,11 +258,11 @@ module IcAgent
       vals = ''
       args.each_with_index do |arg, i|
         t = arg_types[i]
-        unless t.covariant(args[i])
-          raise TypeError, "Invalid #{t.display} argument: #{args[i]}"
+        unless t.covariant(arg)
+          raise TypeError, "Invalid #{t.display} argument: #{arg}"
         end
 
-        vals += unicode_to_hex(t.encode_value(args[i]))
+        vals += unicode_to_hex(t.encode_value(arg))
       end
 
       return pre + table + length + typs + vals
