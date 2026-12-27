@@ -31,7 +31,7 @@ module IcAgent
       path = ['subnet', Principal.from_str(subnet_id).bytes, 'public_key']
       cert = agent.read_state_raw(canister_id, [path])
       pubkey = Certificate.lookup(path, cert)
-      pubkey.str2hex
+      pubkey.unpack1('H*')
     end
 
     # Retrieves the canister ranges of a subnet from a canister's state.
@@ -60,7 +60,7 @@ module IcAgent
       path = ['canister', Principal.from_str(canister_id).bytes, 'module_hash']
       cert = agent.read_state_raw(canister_id, [path])
       module_hash = Certificate.lookup(path, cert)
-      module_hash.str2hex
+      module_hash.unpack1('H*')
     end
 
     # Retrieves the controllers of a canister from a canister's state.

@@ -30,7 +30,6 @@ Gem::Specification.new do |spec|
   spec.add_dependency 'bitcoin-ruby', '~> 0.0.20'
   spec.add_dependency 'bls12-381', '~> 0.3.0'
   spec.add_dependency 'cbor', '~> 0.5.9.6'
-  spec.add_dependency 'ctf-party', '~> 2.3'
   spec.add_dependency 'ecdsa', '~> 1.2'
   spec.add_dependency 'ed25519', '~> 1.3'
   spec.add_dependency 'faraday', '~> 2.7', '>= 2.7.4'

@@ -25,6 +25,11 @@ jobs:
           docker build --build-arg RUBY_VERSION=${{ matrix.ruby }} -t sdk .
           docker build --build-arg RUBY_VERSION=${{ matrix.ruby }} --target consumer -t consumer .
           docker image inspect sdk consumer --format '{{.Id}}'
+      - name: Check package and reject Ruby 3.3
+        run: |
+          docker run --rm --network none sdk ruby test/package_check.rb ic_agent.gem
+          docker run --rm --network none sdk cat ic_agent.gem > ic_agent.gem
+          docker run --rm --network none -v "$PWD:/pkg:ro" ruby:3.3-bookworm sh /pkg/test/reject_old_ruby.sh
       - name: Compare installs and audit offline regression
         run: |
           set -euo pipefail

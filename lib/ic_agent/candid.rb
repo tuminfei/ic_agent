@@ -1,5 +1,4 @@
 require 'leb128'
-require 'ctf_party'
 require 'securerandom'
 require 'digest'
 require 'stringio'
@@ -337,7 +336,7 @@ module IcAgent
         check_type(t)
         length = IcAgent::Candid.leb128u_decode(b).to_i
         buf = IcAgent::Candid.safe_read(b, length)
-        buf.hex2str
+        [buf].pack('H*')
       end
 
       def name
@@ -448,9 +447,9 @@ module IcAgent
         check_type(t)
         by = IcAgent::Candid.safe_read(b, @bits / 8)
         if @bits == 32
-          by.hex2str.unpack('f')[0]
+          [by].pack('H*').unpack('f')[0]
         elsif @bits == 64
-          by.hex2str.unpack('d')[0]
+          [by].pack('H*').unpack('d')[0]
         else
           raise ValueError, 'The length of float have to be 32 bits or 64 bits '
         end
@@ -515,13 +514,13 @@ module IcAgent
         by = IcAgent::Candid.safe_read(b, @bits / 8)
         case @bits
         when 8
-          by.hex2str.unpack('c')[0] # signed char -> Int8
+          [by].pack('H*').unpack('c')[0] # signed char -> Int8
         when 16
-          by.hex2str.unpack('s')[0] # short -> Int16
+          [by].pack('H*').unpack('s')[0] # short -> Int16
         when 32
-          by.hex2str.unpack('l')[0] # int -> Int32
+          [by].pack('H*').unpack('l')[0] # int -> Int32
         when 64
-          by.hex2str.unpack('q')[0] # long long -> Int64
+          [by].pack('H*').unpack('q')[0] # long long -> Int64
         else
           raise ArgumentError, 'bits only support 8, 16, 32, 64'
         end
@@ -586,13 +585,13 @@ module IcAgent
         by = IcAgent::Candid.safe_read(b, @bits / 8)
         case @bits
         when 8
-          return by.hex2str.unpack('C').first # unsigned char -> Nat8
+          return [by].pack('H*').unpack('C').first # unsigned char -> Nat8
         when 16
-          return by.hex2str.unpack('S').first # unsigned short -> Nat16
+          return [by].pack('H*').unpack('S').first # unsigned short -> Nat16
         when 32
-          return by.hex2str.unpack('L').first # unsigned int -> Nat32
+          return [by].pack('H*').unpack('L').first # unsigned int -> Nat32
         when 64
-          return by.hex2str.unpack('Q').first # unsigned long long -> Nat64
+          return [by].pack('H*').unpack('Q').first # unsigned long long -> Nat64
         else
           raise ArgumentError, 'bits only support 8, 16, 32, 64'
         end
@@ -1155,7 +1154,7 @@ module IcAgent
         canister = IcAgent::Principal.from_hex(IcAgent::Candid.safe_read(b, length)).to_str
         mLen = IcAgent::Candid.leb128u_decode(b)
         buf =  IcAgent::Candid.safe_read(b, mLen)
-        method = buf.hex2str
+        method = [buf].pack('H*')
 
         [canister, method]
       end
@@ -1647,7 +1646,7 @@ module IcAgent
         raise ValueError, 'Message length smaller than prefix number'
       end
 
-      prefix_buffer = safe_read(pipe, PREFIX.length).hex2str
+      prefix_buffer = [safe_read(pipe, PREFIX.length)].pack('H*')
 
       if prefix_buffer != PREFIX
         raise ValueError, "Wrong prefix:#{prefix_buffer}expected prefix: DIDL"

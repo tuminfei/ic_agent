@@ -1,6 +1,5 @@
 require 'cbor'
 require 'bls'
-require 'ctf_party'
 require 'bitcoin'
 
 module IcAgent
@@ -114,7 +113,7 @@ module IcAgent
         'sender' => @identity.sender.bytes,
         'canister_id' => req_canister_id,
         'method_name' => method_name,
-        'arg' => arg.hex2str,
+        'arg' => [arg].pack('H*'),
         'ingress_expiry' => get_expiry_date
       }
 
@@ -151,7 +150,7 @@ module IcAgent
         'sender' => @identity.sender.bytes,
         'canister_id' => req_canister_id,
         'method_name' => method_name,
-        'arg' => arg.hex2str,
+        'arg' => [arg].pack('H*'),
         'ingress_expiry' => get_expiry_date
       }
       req_id, data = Request.sign_request(req, @identity)
@@ -252,13 +251,13 @@ module IcAgent
     # The signature must be exactly 48 bytes (compressed G1 element)
     # The key must be exactly 96 bytes (compressed G2 element)
     def verify(cert, canister_id)
-      signature_hex = IcAgent::Certificate.signature(cert).str2hex
+      signature_hex = IcAgent::Certificate.signature(cert).unpack1('H*')
       tree = IcAgent::Certificate.tree(cert)
       delegation = IcAgent::Certificate.delegation(cert)
-      root_hash = IcAgent::Certificate.reconstruct(tree).str2hex
+      root_hash = IcAgent::Certificate.reconstruct(tree).unpack1('H*')
       msg = IcAgent::IC_STATE_ROOT_DOMAIN_SEPARATOR + root_hash
       der_key = check_delegation(delegation, canister_id, true)
-      public_key_hash = extract_der(der_key).str2hex
+      public_key_hash = extract_der(der_key).unpack1('H*')
 
       public_key = BLS::PointG2.from_hex(public_key_hash)
       signature = BLS::PointG1.from_hex(signature_hex)
