@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+# Never include the host Git metadata, credentials or unrelated local files.
+context=$(mktemp -d)
+trap 'rm -rf "$context"' EXIT
+mkdir -p "$context"/{bin,docs/protocol}
+cp Gemfile Gemfile.lock ic_agent.gemspec Rakefile .rspec "$context/"
+cp bin/verify-offline bin/upstream-report "$context/bin/"
+cp docs/protocol/upstream.json "$context/docs/protocol/"
+cp -R lib spec test "$context/"
+rm -rf "$context/spec/reports"
+if find "$context" -type l | grep -q .; then
+  echo 'Unexpected symlink in baseline input' >&2
+  exit 1
+fi
+docker build --iidfile "$context/image-id" -f "$context/test/baseline.Dockerfile" "$context"
+docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges \
+  --read-only --tmpfs /tmp:rw,nosuid,nodev -e HOME=/tmp "$(cat "$context/image-id")"

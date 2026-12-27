@@ -1,0 +1,12 @@
+{
+  "commit": "4f29e81e4bca72b6ea8a3e70005a02597001db13",
+  "principals": {"aaaaa-aa": "", "2vxsx-fae": "04"},
+  "clock_seconds": 1700000000,
+  "expiry_ns": 1700000300000000000,
+  "candid": [
+    ["null", null, "4449444c00017f"],
+    ["text", "TEST_STR", "4449444c00017108544553545f535452"],
+    ["nat", 10, "4449444c00017d0a"]
+  ],
+  "state": {"path": ["time"], "leaf_hex": "2a", "value": 42}
+}

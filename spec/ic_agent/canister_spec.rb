@@ -2,10 +2,6 @@ require 'spec_helper'
 
 describe IcAgent::Canister do
   before(:all) do
-    iden = IcAgent::Identity.new
-    client = IcAgent::Client.new
-    @agent = IcAgent::Agent.new(iden, client)
-    @subnet_key = '308182301d060d2b0601040182dc7c0503010201060c2b0601040182dc7c05030201036100b31b406c9f6648695a88154ae2e4f5fe87883d4ad81c2844c5571b2d91d401cdd40836e763a7c18dccb84629b0d808f7142c3175bc8231dc09bd53637efd6f2568801385ec973d34e6eef9c8c8280a9f4a114163a43a8540941ba367f0c7cb28'
     @gov_canister_id = 'rrkah-fqaaa-aaaaa-aaaaq-cai'
     @gov_didl = <<~DIDL_DOC
       // type
@@ -351,12 +347,12 @@ describe IcAgent::Canister do
     expect(ic_type.type_param_name).to eql('Tally')
   end
 
-  it 'IcAgent::Canister call' do
-    gov = IcAgent::Canister.new(@agent, @gov_canister_id, @gov_didl)
+  it 'dispatches to the offline agent' do
+    agent = instance_double(IcAgent::Agent)
+    expect(agent).to receive(:query_raw).with(@gov_canister_id, 'get_neuron_ids',
+      '4449444c0000', kind_of(Array), @gov_canister_id).and_return([{ 'value' => 42 }])
+    gov = IcAgent::Canister.new(agent, @gov_canister_id, @gov_didl)
     res = gov.get_neuron_ids()
-    expect(res.size).to eql(1)
+    expect(res).to eq([42])
   end
 end
-
-
-

@@ -1,0 +1,20 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require 'json'
+
+abort 'Usage: ruby bin/upstream-report observations.json' unless ARGV.size == 1
+sources = JSON.parse(File.read(File.expand_path('../docs/protocol/upstream.json', __dir__)))
+observations = JSON.parse(File.read(ARGV.first))
+abort 'Expected a JSON array' unless observations.is_a?(Array)
+
+items = observations.map do |row|
+  key = row.fetch('source')
+  version = row.fetch('revision')
+  abort 'Invalid revision' unless version.is_a?(String) && version.match?(/\A[0-9A-Za-z._+-]+\z/)
+  current, url, area, tests, priority = sources.fetch(key)
+  next if current == version
+
+  "- [ ] #{priority} [#{key}](#{url}) #{current || 'unconfirmed'} -> #{version} | #{area} | #{tests}"
+end
+puts items.compact.uniq.sort

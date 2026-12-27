@@ -41,3 +41,12 @@ The baseline is 0.2.1 at 4f29e81. Target versions and commands are plans until v
   impact and remaining risks in the PR. Update RBS, examples and docs with public changes.
 - Mark a task complete only after its evidence is reviewed. Do not publish packages,
   deploy, tag, push or merge without task authorization.
+
+## Issue 20 handoff
+
+Read [the evidence log](docs/issue-20.md) before choosing the next item.
+ICP-006 owns [weekly triage](docs/protocol/README.md) and the
+[decision template](docs/decisions/template.md). Recheck the actual PR and issue
+before changing status. A local check does not count as independent review.
+Run `ruby test/upstream_test.rb` without Bundler to verify report generation.
+Keep upstream retrieval outside SDK tests. Do not apply recommendations automatically.
