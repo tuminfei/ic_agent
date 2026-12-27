@@ -138,3 +138,18 @@ Both full runs reported the same sorted-ID SHA-256
 `d9c860d4468957fea44af5bd9034f01692ac4e3e35157c3ce7a9ffaceafd263b`.
 No independent review or native macOS result is implied. See the
 [dependency inventory](dependencies-0.2.1.md) before preparing ICP-002.
+
+## PR 30 upgrade verification
+
+[PR 30](https://github.com/tuminfei/ic_agent/pull/30) builds Linux images
+for Ruby 3.4, 4.0 and 4.1.0. The developer stage uses frozen Bundler 4.1.4.
+The consumer stage installs the local gem into a fresh image from RubyGems
+dependencies, without Gemfile or checkout. The two offline processes must
+produce the same fixed digest. Check the image IDs and package manifest,
+the separate Ruby 3.3 rejection and both seed summaries in each job.
+The Ruby 3.4 reference job compares native and replacement CBOR bytes.
+See [dependency decisions](dependencies-0.2.1.md) for the failure history.
+
+Require independent review of identity and CBOR changes, Linux ARM64 and
+macOS ARM64 evidence, and confirmation of required branch checks before
+closing #20. Do not infer cross-platform support from lockfile entries.

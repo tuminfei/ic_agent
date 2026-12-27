@@ -17,6 +17,16 @@ is upgraded. The published gem may differ from this unreleased branch.
 gem install ic_agent
 ```
 
+### Migration from 0.2.1
+
+The SDK no longer loads bitcoin-ruby, ctf-party or a global CBOR module.
+If your application used those indirectly, declare its own dependencies
+or use Ruby pack and unpack1 for hexadecimal data. Tagged SDK responses
+expose tag and value through IcAgent::CBOR::Tagged. The codec is limited
+to definite-length IC messages. It rejects indefinite lengths, floats,
+invalid UTF-8, duplicate keys, trailing data and nesting beyond 128 levels.
+Review [dependency changes](docs/dependencies-0.2.1.md) before upgrading.
+
 ### Features
 
 1. principal create and generate
@@ -183,12 +193,12 @@ ledger.canister.name()
 
 ## Development and offline tests
 
-Use Bundler 4.0.3 on each Ruby line so the lock format and resolver match.
+Use Bundler 4.1.4 on each Ruby line so the lock format and resolver match.
 Install dependencies with network access, then disconnect before running tests.
 
 ```sh
-gem install bundler -v 4.0.3 --no-document
-BUNDLE_FROZEN=true bundle _4.0.3_ install
+gem install bundler -v 4.1.4 --no-document
+BUNDLE_FROZEN=true bundle _4.1.4_ install
 bundle exec rake -T
 bundle exec rake verify
 bundle exec rake build

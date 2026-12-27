@@ -51,3 +51,24 @@ The public API still accepts hex. Applications relying on global String
 extensions supplied transitively by ctf-party must replace those calls.
 Check the legacy PEM, request ID, Candid, sender and status vectors before
 approval. Byte conversion changes touching identities and DER need focused review.
+
+[Second run](https://github.com/tuminfei/ic_agent/actions/runs/52115882640)
+resolved the lock. On Ruby 4.1.0 the C extensions for cbor 0.5.9.9 and
+eventmachine 1.2.7 (via bitcoin-ruby 0.0.20) could not compile. Ruby 3.4.13
+and 4.0.10 produced matching developer and consumer digests before the
+focused Candid regression failed. test/install_check.rb pins that digest.
+
+| Removed runtime dependency | Replacement | Review boundary |
+|---|---|---|
+| bitcoin-ruby | OpenSSL::KDF.pbkdf2_hmac with unchanged input, empty passphrase, SHA512, 2048 rounds and first 32 of 64 bytes | Check the legacy mnemonic fixture. No new normalization or validation. |
+| cbor | IcAgent::CBOR for definite-length IC data, with UTF-8 and binary strings kept distinct | Compare a synthetic query, reply, tree and scalar boundaries with the previous native codec. Verify tagged values and malformed inputs. |
+| ctf-party | Ruby pack and unpack1 | Confirm Candid and identity vectors, including PEM and request IDs. |
+
+The frozen lock uses the 4.1 resolver output above with the removed libraries
+and their exclusive transitive dependencies pruned. The legacy comparison
+uses cbor 0.5.9.9 only on Ruby 3.4, outside the application bundle.
+
+[First frozen run](https://github.com/tuminfei/ic_agent/actions/runs/52116468497)
+showed Bundler 4.0.3 accessing Pathname::SEPARATOR_PAT on Ruby 4.1.0
+when installing the local path gem. Align Bundler with the Ruby 4.1
+image's RubyGems 4.1.4 rather than patching Pathname.

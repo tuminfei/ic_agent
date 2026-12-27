@@ -4,7 +4,7 @@ WORKDIR /sdk
 RUN apt-get update && apt-get install -y --no-install-recommends autoconf automake libtool pkg-config libffi-dev && rm -rf /var/lib/apt/lists/*
 
 FROM base AS package
-RUN gem install bundler -v 4.0.3 --no-document
+RUN gem install bundler -v 4.1.4 --no-document
 COPY Gemfile ic_agent.gemspec README.md LICENSE.txt ./
 COPY lib/ lib/
 COPY sig/ sig/
@@ -20,7 +20,7 @@ CMD ["ruby", "install_check.rb", "--installed"]
 
 FROM package AS development
 ENV BUNDLE_FROZEN=true
-RUN bundle _4.0.3_ install --jobs 3 --retry 2
+RUN bundle _4.1.4_ install --jobs 3 --retry 2
 COPY Rakefile .rspec ./
 COPY spec/ spec/
 COPY test/ test/

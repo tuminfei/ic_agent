@@ -36,3 +36,14 @@ jobs:
           grep '^fixture=' consumer.txt
           diff -u developer.txt consumer.txt
           "${run[@]}" sdk bundle exec rake verify
+  reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compare IC wire data with the previous native CBOR library
+        run: |
+          docker build -f test/reference.Dockerfile -t native-reference .
+          docker run --rm --network none --read-only native-reference
