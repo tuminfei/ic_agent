@@ -1,6 +1,39 @@
 module IcAgent
   VERSION: String
 
+  class Error < StandardError
+    attr_reader request_id: String?
+    attr_reader cause_class: Class?
+    def initialize: (?String? message, ?request_id: String?, ?cause_class: Class?) -> void
+    def with_request_id: (String id) -> instance
+  end
+
+  class ValueError < Error
+  end
+  class TypeError < Error
+  end
+  class BaseException < Error
+  end
+  class AgentError < Error
+  end
+  class ProtocolError < ValueError
+  end
+  class DecodeError < ProtocolError
+  end
+  class TransportError < AgentError
+  end
+  class TimeoutError < TransportError
+  end
+  class VerificationError < AgentError
+  end
+  class UnknownOutcomeError < AgentError
+  end
+  class RejectError < AgentError
+    attr_reader reject_code: Integer?
+    attr_reader reject_message: String?
+    def initialize: (request_id: String, ?reject_code: Integer?, ?reject_message: String?) -> void
+  end
+
   module CBOR
     class Tagged < Struct[untyped]
       def self.new: (Integer tag, untyped value) -> instance

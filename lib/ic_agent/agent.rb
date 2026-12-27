@@ -1,3 +1,5 @@
+require_relative 'errors'
+require 'timeout'
 require_relative 'cbor'
 require 'bls'
 
@@ -66,15 +68,7 @@ module IcAgent
     # @param data [Hash] The data to be sent in the query request.
     # @return [Object] The decoded response from the canister.
     def query_endpoint(canister_id, data)
-      ret = @client.query(canister_id, data)
-      decode_ret = nil
-      begin
-        decode_ret = CBOR.decode(ret)
-      rescue CBOR::MalformedFormatError
-        decode_ret = ret
-        # print logger
-      end
-      decode_ret
+      decode_cbor(transport { @client.query(canister_id, data) })
     end
 
     # Calls a method on a canister and returns the request ID.
@@ -84,8 +78,11 @@ module IcAgent
     # @param data [Hash] The data to be sent in the call request.
     # @return [String] The request ID.
     def call_endpoint(canister_id, request_id, data)
-      @client.call(canister_id, request_id, data)
+      transport { @client.call(canister_id, request_id, data) }
       request_id
+    rescue TransportError => e
+      raise UnknownOutcomeError.new('Update submission outcome unknown', request_id: request_id,
+                                    cause_class: e.cause_class || e.class), cause: nil
     end
 
     # Reads the state of a canister.
@@ -94,7 +91,7 @@ module IcAgent
     # @param data [Hash] The data to be sent in the read state request.
     # @return [Object] The response from the canister.
     def read_state_endpoint(canister_id, data)
-      @client.read_state(canister_id, data)
+      transport { @client.read_state(canister_id, data) }
     end
 
     # Sends a raw query request to a canister and handles the response.
@@ -116,21 +113,25 @@ module IcAgent
         'ingress_expiry' => get_expiry_date
       }
 
-      _, data = Request.sign_request(req, @identity)
-      query_canister_id = effective_canister_id.nil? ? canister_id : effective_canister_id
-      result = query_endpoint(query_canister_id, data)
-      raise Exception, "Malformed result: #{result}" unless result.is_a?(CBOR::Tagged) && result.value.key?('status')
+      req_id, data = Request.sign_request(req, @identity)
+      result = query_endpoint(effective_canister_id || canister_id, data)
+      response = tagged_map(result)
+      case response['status']
+      when 'replied'
+        reply = response['reply']
+        raise ProtocolError, 'Missing query reply' unless reply.is_a?(Hash)
 
-      if result.value['status'] == 'replied'
-        arg = result.value['reply']['arg']
-        if arg[0..3] == 'DIDL'
-          IcAgent::Candid.decode(arg.unpack1('H*'), return_type)
-        else
-          arg
-        end
-      elsif result.value['status'] == 'rejected'
-        raise Exception, "Canister reject the call: #{result['reject_message']}"
+        decode_reply(reply['arg'], return_type)
+      when 'rejected'
+        raise RejectError.new(request_id: req_id, reject_code: response['reject_code'],
+                              reject_message: response['reject_message'])
+      else
+        raise ProtocolError, 'Invalid query status'
       end
+    rescue Error => e
+      raise unless req_id
+
+      raise e.with_request_id(req_id), cause: nil
     end
 
     # Sends a raw update request to a canister and handles the response.
@@ -154,20 +155,27 @@ module IcAgent
       }
       req_id, data = Request.sign_request(req, @identity)
       eid = effective_canister_id.nil? ? canister_id : effective_canister_id
-      _ = call_endpoint(eid, req_id, data)
+      polling_options(**kwargs)
+      call_endpoint(eid, req_id, data)
       status, result = poll(eid, req_id, **kwargs)
-      if status == 'rejected'
-        raise Exception, "Rejected: #{result.to_s}"
-      elsif status == 'replied'
-        if result[0..3] == 'DIDL'
-          IcAgent::Candid.decode(result.unpack1('H*'), return_type)
-        else
-          # Some canisters don't use DIDL (e.g. they might encode using json instead)
-          result
-        end
+      case status
+      when 'rejected'
+        raise RejectError.new(request_id: req_id, reject_message: result)
+      when 'replied'
+        decode_reply(result, return_type)
+      when 'done'
+        raise UnknownOutcomeError.new('Update result no longer available', request_id: req_id)
       else
-        raise Exception, "Timeout to poll result, current status: #{status.to_s}"
+        raise UnknownOutcomeError.new('Update polling deadline reached', request_id: req_id,
+                                      cause_class: TimeoutError)
       end
+    rescue TransportError => e
+      raise UnknownOutcomeError.new('Update status unavailable', request_id: req_id,
+                                    cause_class: e.cause_class || e.class), cause: nil
+    rescue Error => e
+      raise unless req_id
+
+      raise e.with_request_id(req_id), cause: nil
     end
 
     # Sends a raw read state request to a canister and handles the response.
@@ -183,26 +191,20 @@ module IcAgent
         'paths' => paths,
         'ingress_expiry' => get_expiry_date
       }
-      _, data = Request.sign_request(req, @identity)
+      req_id, data = Request.sign_request(req, @identity)
       ret = read_state_endpoint(canister_id, data)
-      if ret == 'Invalid path requested.'
-        raise ValueError, 'Invalid path requested!'
-      elsif ret == 'Could not parse body as read request: invalid type: byte array, expected a sequence'
-        raise ValueError, 'Could not parse body as read request: invalid type: byte array, expected a sequence'
+      if ['Invalid path requested.', 'Could not parse body as read request: invalid type: byte array, expected a sequence'].include?(ret)
+        raise ProtocolError, 'Invalid read_state request'
       end
 
-      begin
-        d = CBOR.decode(ret)
-      rescue StandardError
-        raise ValueError, "Unable to decode cbor value: #{ret}"
-      end
-      cert = CBOR.decode(d.value['certificate'])
+      cert = decode_cbor(tagged_map(decode_cbor(ret))['certificate'])
+      tagged_map(cert)
+      verify_certificate(cert, canister_id) if bls_verify
+      cert
+    rescue Error => e
+      raise unless req_id
 
-      if bls_verify
-        verify(cert, canister_id) ? cert : false
-      else
-        cert
-      end
+      raise e.with_request_id(req_id), cause: nil
     end
 
     # Retrieves the status and certificate of a request from a canister.
@@ -215,6 +217,8 @@ module IcAgent
       cert = read_state_raw(canister_id, paths)
       status = IcAgent::Certificate.lookup(['request_status', req_id, 'status'], cert)
       [status, cert]
+    rescue Error => e
+      raise e.with_request_id(req_id), cause: nil
     end
 
     # Polls a canister for the status of a request.
@@ -223,7 +227,8 @@ module IcAgent
     # @param req_id [String] The ID of the request.
     # @param delay [Integer] The delay between each poll attempt (in seconds).
     # @param timeout [Integer] The maximum timeout for polling.
-    def poll(canister_id, req_id, delay = 1, timeout = IcAgent::DEFAULT_POLL_TIMEOUT_SECS)
+    def poll(canister_id, req_id, delay = 1, timeout = IcAgent::DEFAULT_POLL_TIMEOUT_SECS, **options)
+      delay, timeout = polling_options(**{ delay: delay, timeout: timeout }.merge(options))
       status = nil
       cert = nil
       (timeout / delay).to_i.times do
@@ -242,7 +247,7 @@ module IcAgent
         msg = IcAgent::Certificate.lookup(path, cert)
         [status, msg]
       else
-        [status, _]
+        [status, nil]
       end
     end
 
@@ -270,7 +275,7 @@ module IcAgent
       begin
         cert = CBOR.decode(delegation['certificate'])
       rescue CBOR::MalformedFormatError => e
-        raise TypeError, "certificate CBOR::MalformedFormatError: #{delegation['certificate']}"
+        raise DecodeError.new('Invalid delegation certificate', cause_class: e.class), cause: nil
       end
 
       path = ['subnet', delegation['subnet_id'], 'canister_ranges']
@@ -288,10 +293,12 @@ module IcAgent
         end
 
         if !disable_range_check && !principal_is_within_ranges(effective_canister_id, ranges)
-          raise AgentError 'certificate CERTIFICATE_NOT_AUTHORIZED'
+          raise VerificationError, 'Certificate not authorized'
         end
-      rescue Exception => e
-        raise AgentError "certificate INVALID_CBOR_DATA, canister_range: #{canister_range.to_s}"
+      rescue VerificationError
+        raise
+      rescue StandardError => e
+        raise VerificationError.new('Invalid canister ranges', cause_class: e.class), cause: nil
       end
 
       path = ['subnet', delegation['subnet_id'], 'public_key']
@@ -315,10 +322,64 @@ module IcAgent
 
       prefix = der_buf.byteslice(0, bls_der_prefix.bytesize)
       if prefix != bls_der_prefix
-        raise TypeError, "BLS DER-encoded public key is invalid. Expect the following prefix: #{bls_der_prefix}, but get #{prefix}"
+        raise TypeError, 'Invalid BLS DER prefix'
       end
 
       der_buf.byteslice(bls_der_prefix.bytesize..-1)
+    end
+
+    private
+
+    def polling_options(delay: 1, timeout: IcAgent::DEFAULT_POLL_TIMEOUT_SECS)
+      unless [delay, timeout].all? { |n| n.is_a?(Numeric) && n.real? && n.finite? } && delay.positive? && timeout >= 0
+        raise ArgumentError, 'Invalid polling options'
+      end
+
+      [delay, timeout]
+    end
+
+    def transport
+      yield
+    rescue Faraday::TimeoutError, Timeout::Error => e
+      raise TimeoutError.new('Transport timed out', cause_class: e.class), cause: nil
+    rescue Faraday::Error, IOError, SystemCallError, SocketError => e
+      raise TransportError.new('Transport failed', cause_class: e.class), cause: nil
+    end
+
+    def decode_cbor(bytes)
+      raise ProtocolError, 'Expected CBOR bytes' unless bytes.is_a?(String)
+
+      CBOR.decode(bytes)
+    rescue CBOR::MalformedFormatError => e
+      raise DecodeError.new('Invalid CBOR response', cause_class: e.class), cause: nil
+    end
+
+    def tagged_map(value)
+      unless value.is_a?(CBOR::Tagged) && value.value.is_a?(Hash)
+        raise ProtocolError, 'Expected a tagged response map'
+      end
+
+      value.value
+    end
+
+    def decode_reply(bytes, return_type)
+      raise ProtocolError, 'Missing reply bytes' unless bytes.is_a?(String)
+      return bytes unless bytes.start_with?('DIDL')
+
+      begin
+        Candid.decode(bytes.unpack1('H*'), return_type)
+      rescue StandardError => e
+        raise DecodeError.new('Invalid Candid reply', cause_class: e.class), cause: nil
+      end
+    end
+
+    def verify_certificate(cert, canister_id)
+      valid = begin
+        verify(cert, canister_id)
+      rescue StandardError => e
+        raise VerificationError.new('Certificate verification failed', cause_class: e.class), cause: nil
+      end
+      raise VerificationError, 'Certificate verification failed' unless valid
     end
   end
 end

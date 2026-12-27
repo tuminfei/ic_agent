@@ -201,6 +201,40 @@ ledger = IcAgent::Common::Ledger.new
 ledger.canister.name()
 ```
 
+## Migrating Agent error handling (ICP-008)
+
+Rescue `IcAgent::Error` for SDK failures. The old `ValueError`, `TypeError`,
+`AgentError` and `BaseException` names under `IcAgent` now inherit from it.
+Existing positional calls and successful return values are unchanged.
+
+| Agent failure | Rescue |
+|---|---|
+| Read transport failure or timeout | `TransportError` or its subclass `TimeoutError` |
+| Invalid reply shape or status | `ProtocolError` |
+| Malformed CBOR or Candid reply | `DecodeError` (a `ProtocolError`) |
+| Query or update rejection | `RejectError` with explicit `reject_message` and optional `reject_code` |
+| Failed certificate check, previously also returned false | `VerificationError` |
+| Lost update response, poll timeout or done without a reply | `UnknownOutcomeError` |
+
+These classes live under `IcAgent`. Malformed queries no longer return raw
+CBOR. Error messages omit remote contents. The underlying failure class is
+available as `cause_class` when wrapping a failure. Raw causes may contain
+sensitive data and are suppressed. Treat rejection text as untrusted data.
+
+```ruby
+begin
+  agent.update_raw(canister_id, method_name, arg_hex, timeout: 30)
+rescue IcAgent::UnknownOutcomeError => error
+  # Keep this binary ID to reconcile through the same effective route.
+  pending_id = error.request_id
+end
+```
+
+Do not resubmit after a lost response or a polling error. A decoding or
+verification error after submission also carries the update ID. An ID may
+be absent before signing. Invalid polling options raise ArgumentError before
+submission. Ruby support is unchanged by this migration.
+
 ## Development and offline tests
 
 Use Bundler 4.1.4 on each Ruby line so the lock format and resolver match.
