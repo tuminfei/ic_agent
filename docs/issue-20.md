@@ -116,3 +116,22 @@ regenerate expected outputs from a newer SDK to get past this gate.
   Provider data, old network availability and disabled verification are not
   compatibility guarantees. A failed verification returning false is a legacy
   observation to revisit under ICP-008/012.
+
+## Remote replay following the local blocker
+
+[PR 29](https://github.com/tuminfei/ic_agent/pull/29) at bd62c4d is stacked
+on PR 28. [Job 161145010014](https://github.com/tuminfei/ic_agent/actions/runs/52114544243/job/161145010014)
+passed on Linux x86_64 on 2026-12-27. The BLOCKED entries above refer to the
+original local machine. The remote run used Ruby 2.7.7 and Bundler 2.4.10,
+with only the disposable lock's platform changed.
+
+| Run | Passed | Failed | Pending | Outbound attempts |
+|---|---:|---:|---:|---:|
+| Focused seed 17 | 11 | 0 | 0 | 0 |
+| Full seed 17 | 55 | 0 | 0 | 0 |
+| Full seed 91 | 55 | 0 | 0 | 0 |
+
+Both full runs reported the same sorted-ID SHA-256
+`d9c860d4468957fea44af5bd9034f01692ac4e3e35157c3ce7a9ffaceafd263b`.
+No independent review or native macOS result is implied. See the
+[dependency inventory](dependencies-0.2.1.md) before preparing ICP-002.
