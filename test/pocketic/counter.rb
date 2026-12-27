@@ -29,6 +29,15 @@ options = %w[amount settings specified_id sender_canister_version].to_h { |key| 
 created = service.call('provisional_create_canister_with_cycles', options, subnet: ARGV.fetch(2))
 target = { 'canister_id' => created.fetch('canister_id') }
 abort 'Not running' unless service.call('canister_status', target).fetch('status').key?('running')
+other = IcAgent::Agent.new(IcAgent::Identity.new, client, nil, 240, root)
+begin
+  IcAgent::Standards::Management.new(other).call('stop_canister', target)
+  abort 'Unauthorized stop succeeded'
+rescue IcAgent::RejectError => e
+  abort 'Missing controller rejection' unless e.reject_code.is_a?(Integer)
+end
+abort 'Unauthorized caller changed state' unless service.call('canister_status', target).fetch('status').key?('running')
+puts 'PASS PocketIC unauthorized controller rejected without state change'
 service.call('stop_canister', target)
 abort 'Not stopped' unless service.call('canister_status', target).fetch('status').key?('stopped')
 service.call('delete_canister', target)

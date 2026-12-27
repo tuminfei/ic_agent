@@ -17,6 +17,8 @@ namespace :test do
   task :conformance do
     ruby 'test/legacy_fixture_test.rb'
     ruby 'test/cbor_test.rb'
+    ruby 'test/governance_test.rb'
+    ruby 'test/archive_test.rb'
     ruby 'test/install_check.rb'
   end
 end
