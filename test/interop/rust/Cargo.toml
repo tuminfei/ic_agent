@@ -1,0 +1,11 @@
+[package]
+name = "ic-agent-ruby-check"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+ic-agent = "=0.51.0"
+hex = "0.4"
+candid = "0.10"
+serde_json = "1"

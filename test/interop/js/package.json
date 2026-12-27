@@ -1,0 +1,5 @@
+{
+  "dependencies": {
+    "@icp-sdk/core": "6.1.5"
+  }
+}
