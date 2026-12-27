@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+test "$(uname -m)" = arm64
+ruby -e 'abort "Expected native ARM Ruby" unless RUBY_PLATFORM.start_with?("arm64-darwin")'
+sw_vers
+ruby -v
+bundle -v
+ruby -ropenssl -e 'puts OpenSSL::OPENSSL_LIBRARY_VERSION'
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+BUNDLE_FROZEN=true bundle install --jobs 3 --retry 2
+gem build ic_agent.gemspec --output "$work/ic_agent.gem"
+cp test/install_check.rb "$work/"
+(
+  cd "$work"
+  export GEM_HOME="$work/gems" GEM_PATH="$work/gems"
+  gem install ./ic_agent.gem --no-document
+)
+
+# Deny network access to the test process and its descendants only.
+offline=(/usr/bin/sandbox-exec -p '(version 1)(allow default)(deny network*)')
+"${offline[@]}" ruby -rsocket -e '
+  begin
+    TCPServer.new("127.0.0.1", 0).close
+    abort "Missing network sandbox"
+  rescue Errno::EPERM, Errno::EACCES
+    puts "PASS: OS network sandbox"
+  end
+'
+"${offline[@]}" ruby test/package_check.rb "$work/ic_agent.gem"
+"${offline[@]}" bundle exec rake -T
+"${offline[@]}" bundle exec ruby test/install_check.rb > "$work/developer.txt"
+(
+  cd "$work"
+  export GEM_HOME="$work/gems" GEM_PATH="$work/gems"
+  "${offline[@]}" ruby install_check.rb --installed > consumer.txt
+  grep '^fixture=' consumer.txt
+  diff -u developer.txt consumer.txt
+)
+"${offline[@]}" bundle exec rake verify

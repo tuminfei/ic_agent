@@ -6,18 +6,21 @@ permissions:
   contents: read
 jobs:
   verify:
-    runs-on: ubuntu-24.04
+    name: ${{ matrix.runner == 'ubuntu-24.04' && format('verify ({0})', matrix.ruby) || format('Linux ARM64 ({0})', matrix.ruby) }}
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
         ruby: ['3.4', '4.0', '4.1.0']
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: Build development and consumer images
         run: |
+          test "$(uname -m)" = "${{ matrix.runner == 'ubuntu-24.04' && 'x86_64' || 'aarch64' }}"
           docker build --no-cache --build-arg RUBY_VERSION=${{ matrix.ruby }} -t sdk .
           docker build --build-arg RUBY_VERSION=${{ matrix.ruby }} --target consumer -t consumer .
           docker image inspect sdk consumer --format '{{.Id}}'
@@ -36,11 +39,29 @@ jobs:
           grep '^fixture=' consumer.txt
           diff -u developer.txt consumer.txt
           "${run[@]}" sdk bundle exec rake verify
+  macos:
+    name: macOS ARM64 (${{ matrix.ruby }})
+    runs-on: macos-15
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        ruby: ['3.4', '4.0', '4.1.0']
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: ${{ matrix.ruby }}
+          bundler: '4.1.4'
+      - name: Compare clean install and frozen bundle in a network sandbox
+        run: bash bin/verify-macos
   reference:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: Compare IC wire data with the previous native CBOR library
