@@ -72,7 +72,6 @@ module IcAgent
     def status(timeout: DEFAULT_TIMEOUT_QUERY)
       endpoint = '/api/v2/status'
       ret = @conn.get(endpoint, timeout: timeout)
-      puts "client.status: #{ret.body.force_encoding('ISO-8859-1').encode('UTF-8')}"
       ret.body
     end
   end

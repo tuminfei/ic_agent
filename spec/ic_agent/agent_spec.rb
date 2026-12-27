@@ -40,6 +40,6 @@ describe IcAgent::Agent do
     body = "\xd9\xd9\xf7".b + IcAgent::CBOR.encode({ 'certificate' => cert })
     expect(client).to receive(:read_state).with(id, kind_of(String)).and_return(body)
     expect(agent).to receive(:verify).with(kind_of(IcAgent::CBOR::Tagged), id).and_return(false)
-    expect(agent.read_state_raw(id, [['time']])).to be(false)
+    expect { agent.read_state_raw(id, [['time']]) }.to raise_error(IcAgent::VerificationError)
   end
 end
