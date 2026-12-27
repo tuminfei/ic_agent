@@ -175,3 +175,19 @@ vectors, flagged unsupported RSpec options, and requested invalid-tag and
 duplicate encoded-key checks. The follow-up enables fail_if_no_examples,
 adds the rejection cases, RBS and a migration example. Maintainer approval
 of the scoped CBOR support and grouped rollback remains separate.
+
+## Branch rules and native checks, 2026-12-27
+
+[Rule 30632253](https://github.com/tuminfei/ic_agent/settings/rules/30632253)
+is active for refs/heads/main with no bypass entries. The merge panel on
+[PR 30](https://github.com/tuminfei/ic_agent/pull/30) marked verify (3.4),
+verify (4.0) and verify (4.1.0) as Required, all from GitHub Actions.
+Required checks alone do not establish stage acceptance.
+
+[Run 52118763169](https://github.com/tuminfei/ic_agent/actions/runs/52118763169)
+at 343953d passed six Linux jobs, the native CBOR reference and Lint/RBS.
+Each Linux job reported 48 unit and 7 compatibility examples, both negative
+controls exited 1, and the two offline runs matched the legacy 55 IDs.
+The macos-15 runners were still queued at the time of this check. The next
+run targets macos-26 and retains the native CPU assertion, OS network
+sandbox, clean gem home and frozen bundle. Use one commit for final evidence.

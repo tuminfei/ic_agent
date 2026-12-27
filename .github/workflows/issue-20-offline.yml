@@ -42,7 +42,7 @@ jobs:
           "${run[@]}" sdk bundle exec rake verify
   macos:
     name: macOS ARM64 (${{ matrix.ruby }})
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 30
     strategy:
       fail-fast: false
