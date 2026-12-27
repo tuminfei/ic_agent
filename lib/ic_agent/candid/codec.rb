@@ -44,25 +44,9 @@ module IcAgent
     def self.build_type(raw_table, table, entry)
       ty = entry[0]
       if ty == TypeIds::Vec
-        if ty >= raw_table.length
-          raise ValueError, 'type index out of range'
-        end
-
-        t = get_type(raw_table, table, entry[1])
-        if t.nil?
-          t = table[t]
-        end
-        return BaseTypes::vec(t)
+        return BaseTypes.vec(get_type(raw_table, table, entry[1]))
       elsif ty == TypeIds::Opt
-        if ty >= raw_table.length
-          raise ValueError, 'type index out of range'
-        end
-
-        t = get_type(raw_table, table, entry[1])
-        if t.nil?
-          t = table[t]
-        end
-        return BaseTypes::opt(t)
+        return BaseTypes.opt(get_type(raw_table, table, entry[1]))
       elsif ty == TypeIds::Record
         fields = {}
         entry[1].each do |hash, t|
@@ -94,9 +78,17 @@ module IcAgent
         end
         return BaseTypes::variant(fields)
       elsif ty == TypeIds::Func
-        return BaseTypes::func([], [], [])
+        args, results, annotations = entry[1]
+        resolve = ->(t) { get_type(raw_table, table, t) }
+        return BaseTypes.func(args.map(&resolve), results.map(&resolve), annotations)
       elsif ty == TypeIds::Service
-        return BaseTypes::service({})
+        fields = entry[1].transform_values do |index|
+          unless index >= 0 && raw_table.dig(index, 0) == TypeIds::Func
+            raise ValueError, 'Expected function type in service'
+          end
+          table.fetch(index)
+        end
+        return BaseTypes.service(fields)
       else
         raise ValueError, "Illegal op_code: #{ty}"
       end
@@ -137,24 +129,35 @@ module IcAgent
 
           type_table << [ty, fields]
         elsif ty == TypeIds::Func
-          2.times do
-            fun_len = leb128u_decode(pipe)
-            fun_len.times { leb128i_decode(pipe) }
+          lists = Array.new(2) do
+            size = leb128u_decode(pipe)
+            pipe.count!(size)
+            Array.new(size) { leb128i_decode(pipe) }
           end
+          count = leb128u_decode(pipe)
+          raise ValueError, 'Invalid function annotations' if count > 1
 
-          ann_len = leb128u_decode(pipe)
-          safe_read(pipe, ann_len)
-          type_table << [ty, nil]
+          annotations = Array.new(count) do
+            { '01' => 'query', '02' => 'oneway', '03' => 'composite_query' }.fetch(safe_read_byte(pipe)) do
+              raise ValueError, 'Unknown function annotation'
+            end
+          end
+          raise ValueError, 'Oneway method has results' if annotations == ['oneway'] && !lists.last.empty?
+
+          type_table << [ty, [*lists, annotations]]
         elsif ty == TypeIds::Service
-          serv_len = leb128u_decode(pipe)
+          size = leb128u_decode(pipe)
+          pipe.count!(size)
+          methods = {}
+          previous = nil
+          size.times do
+            name = [safe_read(pipe, leb128u_decode(pipe))].pack('H*').force_encoding('UTF-8')
+            raise ValueError, 'Invalid service method' unless name.valid_encoding? && (!previous || previous < name)
 
-          serv_len.times do
-            l = leb128u_decode(pipe)
-            safe_read(pipe, l)
-            leb128i_decode(pipe)
+            previous = name
+            methods[name] = leb128i_decode(pipe)
           end
-
-          type_table << [ty, nil]
+          type_table << [ty, methods]
         else
           raise ValueError, "Illegal op_code: #{ty}"
         end
@@ -226,111 +229,7 @@ module IcAgent
       return table[t]
     end
 
-    # @param [Object] params = [{type, value}]
-    # @return data = b'DIDL' + len(params) + encoded types + encoded values
-    def self.encode(params)
-      arg_types = []
-      args = []
-      params.each do |p|
-        arg_types << p[:type]
-        args << p[:value]
-      end
-
-      if arg_types.length != args.length
-        raise ValueError, 'Wrong number of message arguments'
-      end
-
-      typetable = TypeTable.new
-
-      arg_types.each do |item|
-        item.build_type_table(typetable)
-      end
-
-      pre = unicode_to_hex(PREFIX)
-      table = unicode_to_hex(typetable.encode())
-      length = leb128_string_hex(args.length)
-
-      typs = ''
-      arg_types.each do |t|
-        typs += unicode_to_hex(t.encode_type(typetable))
-      end
-
-      vals = ''
-      args.each_with_index do |arg, i|
-        t = arg_types[i]
-        unless t.covariant(arg)
-          raise TypeError, "Invalid #{t.display} argument: #{arg}"
-        end
-
-        vals += unicode_to_hex(t.encode_value(arg))
-      end
-
-      return pre + table + length + typs + vals
-    end
-
-    # @param [Object] data: decode a bytes value
-    # @param [nil] ret_types
-    # def decode(retTypes, data):
-    def self.decode(data, ret_types = nil)
-      raise ValueError, 'Candid input limit' if data.bytesize > 32 * 1024 * 1024
-      raise ValueError, 'Invalid Candid hex' unless data.bytesize.even? && data.ascii_only? && data.match?(/\A[0-9a-fA-F]*\z/)
-
-      pipe = Pipe.new(data.downcase)
-      if data.length < PREFIX.length
-        raise ValueError, 'Message length smaller than prefix number'
-      end
-
-      prefix_buffer = [safe_read(pipe, PREFIX.length)].pack('H*')
-
-      if prefix_buffer != PREFIX
-        raise ValueError, "Wrong prefix:#{prefix_buffer}expected prefix: DIDL"
-      end
-
-      raw_table, raw_types = read_type_table(pipe)
-
-      if ret_types
-        if ret_types.class != Array
-          ret_types = [ret_types]
-        end
-        if raw_types.length < ret_types.length
-          raise ValueError, 'Wrong number of return value'
-        end
-      end
-
-      table = []
-      raw_table.length.times do
-        table.append(BaseTypes.rec)
-      end
-
-      raw_table.each_with_index do |entry, i|
-        t = build_type(raw_table, table, entry)
-        table[i].fill(t)
-      end
-
-      types = []
-      raw_types.each do |t|
-        types.append(get_type(raw_table, table, t))
-      end
-
-      outputs = []
-      types.each_with_index do |t, i|
-        expected = ret_types&.fetch(i, nil) || t
-        value = expected.decode_value(pipe, t)
-        outputs << { 'type' => expected.name, 'value' => value } if !ret_types || i < ret_types.length
-      end
-      raise ValueError, 'Trailing Candid bytes' unless pipe.end?
-
-      outputs
-    end
-
-    def self.encode_bytes(params)
-      [encode(params)].pack('H*')
-    end
-
-    def self.decode_bytes(bytes, ret_types = nil)
-      raise ValueError, 'Candid input limit' if bytes.bytesize > 16 * 1024 * 1024
-
-      decode(bytes.unpack1('H*'), ret_types)
-    end
+    require_relative 'encoder'
+    require_relative 'decoder'
   end
 end
