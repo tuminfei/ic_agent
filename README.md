@@ -1,26 +1,88 @@
-# IcAgent
+# ic_agent
 
-## Ruby Agent Library for the Internet Computer
+A Ruby client for the Internet Computer (IC). Encode Candid arguments, bind
+a canister's DID to an Actor, sign requests and verify certified responses.
 
-`ic_agent` provides basic modules to interact with canisters on the DFINITY Internet Computer.
+[Installation](#installation) · [Offline quick start](#offline-quick-start) ·
+[IC compatibility](#ic-compatibility) · [Migration](docs/migration.md) ·
+[Tests](#development-and-offline-tests) · [MIT license](LICENSE.txt)
 
-[![Gem Version](https://badge.fury.io/rb/ic_agent.svg)](https://badge.fury.io/rb/ic_agent)[![MIT License](http://img.shields.io/badge/license-MIT-blue.svg?style=flat)](LICENSE.txt)
+## IC compatibility
 
+For **ic_agent 1.0.0, 1.0.1 and 1.1.0**, check the endpoints your gateway exposes.
+The SDK uses several versions of the [IC HTTPS interface](https://docs.internetcomputer.org/references/ic-interface-spec/https-interface/).
+A successful status request alone does not establish query or update support.
+No minimum replica build or dfx version has been established.
+
+| Operation | HTTP interface | SDK behavior |
+| --- | --- | --- |
+| Network status | GET `/api/v2/status` | `Client#status` returns CBOR bytes. This endpoint does not set the trust root. |
+| Query | POST `/api/v3/canister/<id>/query` | `Agent#query_raw` checks node signatures by default. |
+| Read state and poll | POST `/api/v3/canister/<id>/read_state` | `Agent#read_state_raw` verifies the certificate by default. `Agent#wait` uses the original request ID. |
+| Update | POST `/api/v4/canister/<id>/call` | `Agent#update_raw` checks synchronous evidence or polls after HTTP 202. There is no automatic downgrade or write retry. |
+
+Here `<id>` is the effective routing principal. For subnet routes, use
+`IcAgent::Subnet.new(id)`. The corresponding paths use `/subnet/<id>/`
+with the same API versions. The Agent permits subnet queries for
+`list_canisters` and subnet updates for `create_canister` and
+`provisional_create_canister_with_cycles` on the management canister.
+Use provisional creation only on local networks.
+
+The Agent defaults to the pinned mainnet root. For a local replica, pass
+its trusted DER root explicitly as the fifth Agent argument. Never replace
+the mainnet root with a key returned by a gateway. A signed node reply
+does not prove a canister's certified application data. See the
+[verification and routing policy](docs/migration.md#certified-protocol).
+
+### Canister interfaces
+
+| Interface | Supported operations |
+| --- | --- |
+| Candid and DID | Binary and hex codecs, recursive types and instance-local Actor methods |
+| ICRC-1 and ICRC-2 | Metadata, balances, fees, transfers, approvals, allowances and delegated transfers |
+| ICRC-3 | Block iteration and archive callbacks |
+| ICRC-7 and ICRC-37 | NFT ownership, transfers, approvals, revocation and delegated transfers |
+| Management and cycles | Selected lifecycle and settings calls, Cycles Ledger withdrawals and legacy Wallet adapters |
+| ICP Ledger and NNS Governance | Legacy account identifiers and selected read-only governance queries |
+
+Check the [pinned DID revisions and hashes](docs/protocol/interfaces.json)
+and [method coverage](docs/migration.md#icp-019-through-icp-025) before
+targeting a canister. Ledger and NFT state changes are exercised with
+simulated state. No mainnet writes are part of this test suite.
+
+### Tested environments
+
+| Component | Version and scope |
+| --- | --- |
+| CRuby | 3.4, 4.0 and 4.1.0 on Linux x86_64, Linux ARM64 and macOS ARM64 |
+| [PocketIC](test/pocketic/README.md) | Server 16.0.0 with `@dfinity/pic` 0.25.0. Two disposable instances exercise signed queries, updates, rejection and management calls. |
+| [Reference SDKs](test/interop/README.md) | Rust `ic-agent` 0.51.0 and JavaScript `@icp-sdk/core` 6.1.5 for selected signatures, principals, request IDs, Candid and certificate samples |
+| dfx | 0.30.1 supplied the Motoko compiler for the checked-in Counter fixture. Using the gem does not require dfx. |
 
 ## Installation
 
-This branch requires Ruby 3.4.0 or later. CI exercises CRuby 3.4, 4.0
-and 4.1. Projects on older Rubies should keep their previous lock until
-their runtime is upgraded.
+| SDK version | What changes |
+| --- | --- |
+| 1.0.0 | GitHub release with the IC routes above, Candid byte adapters and signed queries |
+| 1.0.1 | Updates BLS and enum dependencies and adds native build diagnostics |
+| 1.1.0 | Uses a binary Candid cursor internally and separates request, response and polling logic. The public hex API remains available. |
+
+Use Ruby 3.4.0 or later. For native build prerequisites, see
+[building from source](#building-a-candidate-from-source) below. Check the
+[GitHub releases](https://github.com/tuminfei/ic_agent/releases) and
+[RubyGems listing](https://rubygems.org/gems/ic_agent) separately before
+selecting a version. A branch version may be unreleased.
 
 For the released 1.0.0, download the gem and checksum from the [GitHub release](https://github.com/tuminfei/ic_agent/releases/tag/v1.0.0).
 Verify the download in the directory containing both files and install
-the local package with network access for its dependencies.
+the local package with network access for its dependencies. The download
+command uses GitHub CLI. Skip it if you already have both files.
 
 ```sh
+gh release download v1.0.0 --repo tuminfei/ic_agent --pattern 'ic_agent-1.0.0.gem*'
 shasum -a 256 -c ic_agent-1.0.0.gem.sha256
 gem install ./ic_agent-1.0.0.gem
-ruby -ric_agent -e 'puts IcAgent::VERSION'
+ruby -e 'gem "ic_agent", "= 1.0.0"; require "ic_agent"; puts IcAgent::VERSION'
 ```
 
 ### Building a candidate from source
@@ -58,8 +120,9 @@ if using the system library. Install the exact candidate from pkg and run
 The SDK no longer loads bitcoin-ruby, ctf-party or a global CBOR module.
 If your application used those indirectly, declare its own dependencies
 or use Ruby pack and unpack1 for hexadecimal data. Tagged SDK responses
-expose tag and value through IcAgent::CBOR::Tagged. The codec is limited
-to definite-length IC messages. It rejects indefinite lengths, floats,
+expose tag and value through IcAgent::CBOR::Tagged. The decoder accepts
+definite-length IC messages and streaming maps in IC responses.
+It rejects other indefinite lengths, floats,
 invalid UTF-8, duplicate keys, trailing data and nesting beyond 128 levels.
 Review [dependency changes](docs/dependencies-0.2.1.md) before upgrading.
 
@@ -73,10 +136,24 @@ raise unless response.is_a?(IcAgent::CBOR::Tagged)
 raise unless response.tag == 55_799 && response.value == {}
 ```
 
-### Offline quick start
+**Before moving funds**, verify both addresses and balances if you used
+integer subaccounts from 10 onward in 0.2.1. See the
+[account identifier change](docs/migration.md#account-identifier-change).
 
-Install the candidate gem in an isolated consumer and run [the complete
-example](examples/offline.rb). It validates a principal, constructs a 32-byte
+## Offline quick start
+
+Run this example with the installed gem. It makes no network requests.
+
+```ruby
+require 'ic_agent'
+
+text = IcAgent::Candid::BaseTypes.text
+bytes = IcAgent::Candid.encode_bytes([{ type: text, value: 'hello' }])
+puts IcAgent::Candid.decode_bytes(bytes, text).first.fetch('value')
+# hello
+```
+
+From a checkout, run [the complete example](examples/offline.rb). It validates a principal, constructs a 32-byte
 subaccount, round trips Candid bytes and resolves a packaged ICRC-1 query
 without opening a connection.
 
@@ -121,14 +198,17 @@ available as `cause_class` when wrapping a failure. Raw causes may contain
 sensitive data and are suppressed. Treat rejection text as untrusted data.
 
 ```ruby
+# Given an Agent, a target canister, a method and hex Candid arguments.
 begin
   agent.update_raw(canister_id, method_name, arg_hex, timeout: 30)
 rescue IcAgent::UnknownOutcomeError => error
   # Keep this binary ID to reconcile through the same effective route.
-  pending_id = error.request_id
+  pending_id = error.request_id  # Persist this ID and the effective route.
 end
 ```
 
+Resume with `agent.wait(effective_id, pending_id, timeout: 30)` on the
+original route. Check the returned status before using the result.
 Do not resubmit after a lost response or a polling error. A decoding or
 verification error after submission also carries the update ID. An ID may
 be absent before signing. Invalid polling options raise ArgumentError before
@@ -158,24 +238,38 @@ documented in docs/migration.md. Use a loopback URL for local tests.
 ## Development and offline tests
 
 Use Bundler 4.1.4 on each Ruby line so the lock format and resolver match.
-Install dependencies with network access, then disconnect before running tests.
+Install development dependencies with network access. Install Steep 2.2.0
+outside the frozen bundle for the positive and negative type checks.
 
 ```sh
 gem install bundler -v 4.1.4 --no-document
 BUNDLE_FROZEN=true bundle _4.1.4_ install
+gem install steep -v 2.2.0 --no-document
 bundle exec rake -T
+# Disconnect external networking before running these checks.
+ruby test/offline_test.rb
+bash test/rake_groups.sh
 bundle exec rake verify
+bundle exec rake test:coverage
+bundle exec rake test:types
 bundle exec rake build
+ruby test/package_check.rb "pkg/ic_agent-$(ruby -r./lib/ic_agent/version -e 'print IcAgent::VERSION').gem"
 ```
 
-For OS-level isolation use Docker. Only the build needs network access.
+Run the [cross-SDK replay](test/interop/README.md) after provisioning the
+locked Node and Rust dependencies. Run `bundle exec rake test:integration`
+separately with the [PocketIC setup](test/pocketic/README.md) and loopback
+enabled. The default suite runs offline with seeds 17 and 91.
+
+For an isolated default suite use Docker. Only the build needs network access.
 
 ```sh
 docker build --no-cache -t ic-agent-dev .
 docker run --rm --network none ic-agent-dev
 ```
 
-See [issue 20 evidence](docs/issue-20.md) for baseline replay and limitations.
+See the [1.x test plan](docs/roadmap-1.x.md) and
+[baseline evidence](docs/issue-20.md) for acceptance criteria and limitations.
 
 ## Contributing
 
