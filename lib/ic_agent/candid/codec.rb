@@ -14,7 +14,7 @@ module IcAgent
       loop do
         raise ValueError, 'Candid integer limit' if bytes.bytesize >= 1024
 
-        byte = safe_read_byte(pipe).hex
+        byte = pipe.byte
         bytes << byte
         break if byte < 128
       end
@@ -138,7 +138,7 @@ module IcAgent
           raise ValueError, 'Invalid function annotations' if count > 1
 
           annotations = Array.new(count) do
-            { '01' => 'query', '02' => 'oneway', '03' => 'composite_query' }.fetch(safe_read_byte(pipe)) do
+            { 1 => 'query', 2 => 'oneway', 3 => 'composite_query' }.fetch(pipe.byte) do
               raise ValueError, 'Unknown function annotation'
             end
           end
@@ -151,7 +151,7 @@ module IcAgent
           methods = {}
           previous = nil
           size.times do
-            name = [safe_read(pipe, leb128u_decode(pipe))].pack('H*').force_encoding('UTF-8')
+            name = pipe.read_bytes(leb128u_decode(pipe)).force_encoding('UTF-8')
             raise ValueError, 'Invalid service method' unless name.valid_encoding? && (!previous || previous < name)
 
             previous = name

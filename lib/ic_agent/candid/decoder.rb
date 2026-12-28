@@ -4,16 +4,15 @@ module IcAgent
       raise ValueError, 'Candid input limit' if data.bytesize > 32 * 1024 * 1024
       raise ValueError, 'Invalid Candid hex' unless data.bytesize.even? && data.ascii_only? && data.match?(/\A[0-9a-fA-F]*\z/)
 
-      pipe = Pipe.new(data.downcase)
-      if data.length < PREFIX.length
-        raise ValueError, 'Message length smaller than prefix number'
-      end
+      decode_bytes([data].pack('H*'), ret_types)
+    end
 
-      prefix_buffer = [safe_read(pipe, PREFIX.length)].pack('H*')
+    def self.decode_bytes(bytes, ret_types = nil)
+      raise ValueError, 'Candid input limit' if bytes.bytesize > 16 * 1024 * 1024
+      raise ValueError, 'Message length smaller than prefix number' if bytes.bytesize < 2
 
-      if prefix_buffer != PREFIX
-        raise ValueError, "Wrong prefix:#{prefix_buffer}expected prefix: DIDL"
-      end
+      pipe = Pipe.new(bytes, binary: true)
+      raise ValueError, 'Expected DIDL prefix' unless pipe.read_bytes(PREFIX.bytesize) == PREFIX
 
       raw_table, raw_types = read_type_table(pipe)
 
@@ -50,12 +49,6 @@ module IcAgent
       raise ValueError, 'Trailing Candid bytes' unless pipe.end?
 
       outputs
-    end
-
-    def self.decode_bytes(bytes, ret_types = nil)
-      raise ValueError, 'Candid input limit' if bytes.bytesize > 16 * 1024 * 1024
-
-      decode(bytes.unpack1('H*'), ret_types)
     end
   end
 end

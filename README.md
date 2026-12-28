@@ -59,7 +59,7 @@ The SDK no longer loads bitcoin-ruby, ctf-party or a global CBOR module.
 If your application used those indirectly, declare its own dependencies
 or use Ruby pack and unpack1 for hexadecimal data. Tagged SDK responses
 expose tag and value through IcAgent::CBOR::Tagged. The codec is limited
-to definite-length IC messages. It rejects indefinite lengths, floats,
+to definite-length IC messages. It accepts streaming maps for IC responses and rejects other indefinite lengths, floats,
 invalid UTF-8, duplicate keys, trailing data and nesting beyond 128 levels.
 Review [dependency changes](docs/dependencies-0.2.1.md) before upgrading.
 

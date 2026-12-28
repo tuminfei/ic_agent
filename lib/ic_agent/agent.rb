@@ -1,6 +1,9 @@
 require_relative 'route'
 require_relative 'errors'
 require 'timeout'
+require_relative 'protocol/requests'
+require_relative 'protocol/updates'
+require_relative 'protocol/responses'
 require_relative 'cbor'
 require_relative 'certification'
 
@@ -35,6 +38,10 @@ module IcAgent
   end
 
   class Agent
+    include Protocol::Requests
+    include Protocol::Responses
+    include Protocol::Updates
+
     attr_accessor :identity, :client, :ingress_expiry, :root_key, :nonce_factory
 
     # Initializes a new IC agent.
@@ -111,18 +118,7 @@ module IcAgent
     # @param effective_canister_id [String] The effective canister ID (optional).
     # @return [Object] The decoded response from the canister.
     def query_raw(canister_id, method_name, arg, return_type = nil, effective_canister_id = nil)
-      req_canister_id = canister_id.is_a?(String) ? Principal.from_str(canister_id).bytes : canister_id.bytes
-      Route.validate!(effective_canister_id, req_canister_id, method_name, :query)
-      req = {
-        'request_type' => 'query',
-        'sender' => @identity.sender.bytes,
-        'canister_id' => req_canister_id,
-        'method_name' => method_name,
-        'arg' => [arg].pack('H*'),
-        'ingress_expiry' => get_expiry_date
-      }
-
-      req_id, data = Request.sign_request(req, @identity)
+      req_id, data = signed_call(:query, canister_id, method_name, arg, effective_canister_id)
       query_canister_id = effective_canister_id || canister_id
       result = query_endpoint(query_canister_id, data)
       response = tagged_map(result)
@@ -132,18 +128,7 @@ module IcAgent
         cert = read_state_raw(query_canister_id, [['subnet']], false)
         Certification.new(@root_key).verify_query!(response, req_id, cert, query_canister_id)
       end
-      case response['status']
-      when 'replied'
-        reply = response['reply']
-        raise ProtocolError, 'Missing query reply' unless reply.is_a?(Hash)
-
-        decode_reply(reply['arg'], return_type)
-      when 'rejected'
-        raise RejectError.new(request_id: req_id, reject_code: response['reject_code'],
-                              reject_message: response['reject_message'])
-      else
-        raise ProtocolError, 'Invalid query status'
-      end
+      query_result(response, req_id, return_type)
     rescue Error => e
       raise unless req_id
 
@@ -160,39 +145,9 @@ module IcAgent
     # @param kwargs [Hash] Additional keyword arguments.
     # @return [Object] The decoded response from the canister.
     def update_raw(canister_id, method_name, arg, return_type = nil, effective_canister_id = nil, **kwargs)
-      req_canister_id = canister_id.is_a?(String) ? Principal.from_str(canister_id).bytes : canister_id.bytes
-      Route.validate!(effective_canister_id, req_canister_id, method_name, :call)
-      req = {
-        'request_type' => 'call',
-        'sender' => @identity.sender.bytes,
-        'canister_id' => req_canister_id,
-        'method_name' => method_name,
-        'arg' => [arg].pack('H*'),
-        'ingress_expiry' => get_expiry_date
-      }
-      req_id, data = Request.sign_request(req, @identity)
+      req_id, data = signed_call(:call, canister_id, method_name, arg, effective_canister_id)
       eid = effective_canister_id.nil? ? canister_id : effective_canister_id
-      polling_options(**kwargs)
-      timeout = kwargs.fetch(:timeout, DEFAULT_POLL_TIMEOUT_SECS)
-      deadline = monotonic + timeout
-      # Preserve the legacy timeout: 0 contract (submit once without polling).
-      run = lambda do
-        response = submit(eid, req_id, data)
-        terminal = synchronous_result(response, eid, req_id)
-        status, result, code = terminal || poll(eid, req_id, **kwargs.merge(timeout: [deadline - monotonic, 0].max))
-        case status
-        when 'rejected'
-          raise RejectError.new(request_id: req_id, reject_message: result, reject_code: code, source: :certified)
-        when 'replied'
-          decode_reply(result, return_type)
-        when 'done'
-          raise UnknownOutcomeError.new('Update result no longer available', request_id: req_id)
-        else
-          raise UnknownOutcomeError.new('Update polling deadline reached', request_id: req_id,
-                                        cause_class: TimeoutError)
-        end
-      end
-      timeout.zero? ? run.call : within_deadline(deadline, req_id, &run)
+      perform_update(eid, req_id, data, return_type, kwargs)
     rescue TransportError => e
       raise UnknownOutcomeError.new('Update status unavailable', request_id: req_id,
                                     cause_class: e.cause_class || e.class), cause: nil
@@ -209,13 +164,7 @@ module IcAgent
     # @param [TrueClass] bls_verify
     # @return [Object] The decoded response from the canister.
     def read_state_raw(canister_id, paths, bls_verify = true)
-      req = {
-        'request_type' => 'read_state',
-        'sender' => @identity.sender.bytes,
-        'paths' => paths.map { |path| path.map(&:b) },
-        'ingress_expiry' => get_expiry_date
-      }
-      req_id, data = Request.sign_request(req, @identity, effective_id: canister_id)
+      req_id, data = signed_state(canister_id, paths)
       ret = read_state_endpoint(canister_id, data)
       if ['Invalid path requested.', 'Could not parse body as read request: invalid type: byte array, expected a sequence'].include?(ret)
         raise ProtocolError, 'Invalid read_state request'
@@ -258,19 +207,7 @@ module IcAgent
     # @param timeout [Integer] The maximum timeout for polling.
     def poll(canister_id, req_id, delay = 1, timeout = IcAgent::DEFAULT_POLL_TIMEOUT_SECS, **options)
       delay, timeout = polling_options(**{ delay: delay, timeout: timeout }.merge(options))
-      deadline = monotonic + timeout
-      status = nil
-      while monotonic < deadline
-        status, cert = within_deadline(deadline, req_id) { request_status_raw(canister_id, req_id) }
-        return terminal_result(status, cert, req_id) if %w[replied rejected done].include?(status)
-        unless status.nil? || %w[unknown received processing].include?(status)
-          raise ProtocolError.new('Invalid update status', request_id: req_id)
-        end
-
-        remaining = deadline - monotonic
-        sleep([delay, remaining].min) if remaining.positive?
-      end
-      [status, nil]
+      poll_until(canister_id, req_id, delay, timeout)
     end
 
     def submit(effective_id, request_id, envelope)
@@ -299,112 +236,12 @@ module IcAgent
 
     private
 
-    def within_deadline(deadline, request_id)
-      remaining = deadline - monotonic
-      raise Timeout::Error unless remaining.positive?
-
-      Timeout.timeout(remaining) { yield }
-    rescue Timeout::Error
-      raise UnknownOutcomeError.new('Update deadline reached', request_id: request_id,
-                                    cause_class: TimeoutError), cause: nil
-    end
-
-    def monotonic
-      Process.clock_gettime(Process::CLOCK_MONOTONIC)
-    end
-
-    def terminal_result(status, cert, id)
-      path = ['request_status', id]
-      case status
-      when 'replied'
-        reply = Certificate.lookup(path + ['reply'], cert)
-        raise ProtocolError.new('Missing reply', request_id: id) unless reply.is_a?(String)
-
-        [status, reply]
-      when 'rejected'
-        message = Certificate.lookup(path + ['reject_message'], cert)
-        code = Certificate.lookup(path + ['reject_code'], cert)
-        unless message.is_a?(String) && code.is_a?(String) && code.bytesize.between?(1, 10) && code.getbyte(-1) < 128
-          raise ProtocolError.new('Invalid rejection evidence', request_id: id)
-        end
-
-        [status, message, LEB128.decode_unsigned(StringIO.new(code))]
-      when 'done' then [status, nil]
-      else raise ProtocolError.new('Missing certified terminal status', request_id: id)
-      end
-    end
-
-    def synchronous_result(response, effective_id, id)
-      return nil if response.nil? || (response.status == 202 && response.body.empty?)
-      raise ProtocolError, 'Unexpected synchronous status' unless response.status == 200
-
-      body = tagged_map(decode_cbor(response.body))
-      case body['status']
-      when 'non_replicated_rejection'
-        code = body['reject_code']
-        message = body['reject_message']
-        unless code.is_a?(Integer) && code.positive? && message.is_a?(String) && message.encoding == Encoding::UTF_8
-          raise ProtocolError, 'Invalid non-replicated rejection'
-        end
-
-        raise RejectError.new(request_id: id, reject_message: body['reject_message'],
-                              reject_code: body['reject_code'], source: :non_replicated)
-      when 'replied'
-        encoded = body['certificate']
-        raise ProtocolError, 'Missing update certificate' unless encoded.is_a?(String)
-
-        cert = Certification.decode(encoded)
-        verify_certificate(cert, effective_id)
-        status = Certificate.lookup(['request_status', id, 'status'], cert)
-        terminal_result(status, cert, id)
-      else
-        raise ProtocolError, 'Invalid synchronous response'
-      end
-    rescue CBOR::MalformedFormatError => e
-      raise DecodeError.new('Malformed update certificate', cause_class: e.class), cause: nil
-    end
-
-    def polling_options(delay: 1, timeout: IcAgent::DEFAULT_POLL_TIMEOUT_SECS)
-      unless [delay, timeout].all? { |n| n.is_a?(Numeric) && n.real? && n.finite? } && delay.positive? && timeout >= 0
-        raise ArgumentError, 'Invalid polling options'
-      end
-
-      [delay, timeout]
-    end
-
     def transport
       yield
     rescue Faraday::TimeoutError, Timeout::Error => e
       raise TimeoutError.new('Transport timed out', cause_class: e.class), cause: nil
     rescue Faraday::Error, IOError, SystemCallError, SocketError => e
       raise TransportError.new('Transport failed', cause_class: e.class), cause: nil
-    end
-
-    def decode_cbor(bytes)
-      raise ProtocolError, 'Expected CBOR bytes' unless bytes.is_a?(String)
-
-      CBOR.decode(bytes)
-    rescue CBOR::MalformedFormatError => e
-      raise DecodeError.new('Invalid CBOR response', cause_class: e.class), cause: nil
-    end
-
-    def tagged_map(value)
-      unless value.is_a?(CBOR::Tagged) && value.value.is_a?(Hash)
-        raise ProtocolError, 'Expected a tagged response map'
-      end
-
-      value.value
-    end
-
-    def decode_reply(bytes, return_type)
-      raise ProtocolError, 'Missing reply bytes' unless bytes.is_a?(String)
-      return bytes unless bytes.start_with?('DIDL')
-
-      begin
-        Candid.decode(bytes.unpack1('H*'), return_type)
-      rescue StandardError => e
-        raise DecodeError.new('Invalid Candid reply', cause_class: e.class), cause: nil
-      end
     end
 
     def verify_certificate(cert, canister_id)
