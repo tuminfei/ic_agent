@@ -34,9 +34,9 @@ module IcAgent
           compatible?(wire.element_type, view.element_type, seen)
         when RecordClass, VariantClass
           required, available = view.is_a?(VariantClass) ? [wire, view] : [view, wire]
-          by_id = available.fields.transform_keys { |key| Utils.label_hash(key) }
+          by_id = available.fields.transform_keys { |key| available.field_id(key) }
           required.fields.all? do |key, field|
-            other = by_id[Utils.label_hash(key)]
+            other = by_id[required.field_id(key)]
             if view.is_a?(VariantClass)
               other && compatible?(field, other, seen)
             elsif other
@@ -165,17 +165,32 @@ module IcAgent
       end
     end
 
+    # DID text labels can look like the legacy numeric Ruby key "_7_".
+    # Keep their resolved wire IDs separate from user-facing Hash keys.
+    module FieldIds
+      def field_id(key)
+        @field_ids ? @field_ids.fetch(key) : Utils.label_hash(key)
+      end
+
+      def initialize(field, ids = nil)
+        super()
+        @field_ids = ids
+        labels = field.keys.map { |key| field_id(key) }
+        raise ValueError, 'Duplicate field ID' unless labels.uniq.size == labels.size
+
+        @fields = field.sort_by { |key, _| field_id(key) }.to_h
+      end
+
+      def field_name(key)
+        field_id(key) == Utils.label_hash(key) ? key : key.dump
+      end
+    end
+
     # Represents an IDL Record
     class RecordClass < ConstructType
       attr_reader :fields
 
-      def initialize(field)
-        super()
-        labels = field.keys.map { |key| Utils.label_hash(key) }
-        raise ValueError, 'Duplicate field ID' unless labels.uniq.size == labels.size
-
-        @fields = field.sort_by { |k, _v| IcAgent::Utils.label_hash(k) }.to_h
-      end
+      include FieldIds
 
       def try_as_tuple
         res = []
@@ -214,7 +229,7 @@ module IcAgent
         length = LEB128.encode_unsigned(@fields.size).string
 
         fields = @fields.map { |k, v|
-          LEB128.encode_unsigned(IcAgent::Utils.label_hash(k)).string + v.encode_type(type_table)
+          LEB128.encode_unsigned(field_id(k)).string + v.encode_type(type_table)
         }.join.b
         type_table.add(self, op_code + length + fields)
       end
@@ -223,10 +238,10 @@ module IcAgent
         record = check_type(t)
         raise ArgumentError, 'Not a record type' unless record.is_a?(RecordClass)
 
-        expected = @fields.keys.to_h { |name| [Utils.label_hash(name), name] }
+        expected = @fields.keys.to_h { |name| [field_id(name), name] }
         result = {}
         record.fields.each do |wire_key, wire_type|
-          key = expected.delete(Utils.label_hash(wire_key))
+          key = expected.delete(record.field_id(wire_key))
           if key
             result[key] = @fields.fetch(key).decode_value(b, wire_type)
           else
@@ -242,7 +257,7 @@ module IcAgent
       end
 
       def name
-        fields = @fields.map { |k, v| "#{k}:#{v.name}" }.join(';')
+        fields = @fields.map { |k, v| "#{field_name(k)}:#{v.name}" }.join(';')
         "record {#{fields}}"
       end
 
@@ -325,13 +340,7 @@ module IcAgent
     class VariantClass < ConstructType
       attr_accessor :fields
 
-      def initialize(field)
-        super()
-        labels = field.keys.map { |key| Utils.label_hash(key) }
-        raise ValueError, 'Duplicate field ID' unless labels.uniq.size == labels.size
-
-        @fields = field.sort_by { |kv| IcAgent::Utils.label_hash(kv[0]) }.to_h
-      end
+      include FieldIds
 
       def covariant(x)
         return false unless x.is_a?(Hash) && x.length == 1 && @fields.key?(x.keys.first)
@@ -367,7 +376,7 @@ module IcAgent
         length = LEB128.encode_unsigned(@fields.length).string
         fields = ''.b
         @fields.each do |k, v|
-          fields += LEB128.encode_unsigned(IcAgent::Utils.label_hash(k)).string + v.encode_type(type_table)
+          fields += LEB128.encode_unsigned(field_id(k)).string + v.encode_type(type_table)
         end
         type_table.add(self, opCode + length + fields)
       end
@@ -384,7 +393,7 @@ module IcAgent
         wireType = variant.fields[wireHash]
 
         @fields.each do |key, expectType|
-          next unless IcAgent::Utils.label_hash(wireHash) == IcAgent::Utils.label_hash(key)
+          next unless variant.field_id(wireHash) == field_id(key)
 
           ret = {}
           value = expectType ? expectType.decode_value(b, wireType) : nil
@@ -396,7 +405,7 @@ module IcAgent
       end
 
       def name
-        fields = @fields.map { |k, v| "#{k}:#{v.name || ''}" }.join(';')
+        fields = @fields.map { |k, v| "#{field_name(k)}:#{v.name || ''}" }.join(';')
         "variant {#{fields}}"
       end
 
