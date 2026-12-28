@@ -9,11 +9,11 @@
 
 ## Installation
 
-Version 1.0.0 requires Ruby 3.4.0 or later. CI exercises CRuby 3.4, 4.0
+This branch requires Ruby 3.4.0 or later. CI exercises CRuby 3.4, 4.0
 and 4.1. Projects on older Rubies should keep their previous lock until
 their runtime is upgraded.
 
-Download the gem and checksum from the [GitHub release](https://github.com/tuminfei/ic_agent/releases/tag/v1.0.0).
+For the released 1.0.0, download the gem and checksum from the [GitHub release](https://github.com/tuminfei/ic_agent/releases/tag/v1.0.0).
 Verify the download in the directory containing both files and install
 the local package with network access for its dependencies.
 
@@ -22,6 +22,36 @@ shasum -a 256 -c ic_agent-1.0.0.gem.sha256
 gem install ./ic_agent-1.0.0.gem
 ruby -ric_agent -e 'puts IcAgent::VERSION'
 ```
+
+### Building a candidate from source
+
+See the [1.x plan](docs/roadmap-1.x.md). Use CRuby with headers and a C toolchain.
+For the bundled rbsecp256k1 build install Xcode Command Line Tools plus
+`brew install autoconf automake libtool pkgconf` on macOS. On Debian install
+`build-essential autoconf automake libtool pkg-config` and matching Ruby headers.
+Run these commands from the checkout.
+
+```sh
+ruby bin/check-native
+bundle install
+bundle exec rake build
+```
+
+The offline check detects missing programs such as aclocal. A successful
+build and installation are still required. With a compatible libsecp256k1
+development installation (tested with 0.8.0), set PKG_CONFIG_PATH to its
+pkgconfig directory if needed. For the system build use the following instead.
+
+```sh
+ruby bin/check-native --system-library
+BUNDLE_BUILD__RBSECP256K1=--with-system-library bundle install
+bundle exec rake build
+```
+
+For a standalone gem install, first run
+`gem install rbsecp256k1 -v 6.0.2 --no-document -- --with-system-library`
+if using the system library. Install the exact candidate from pkg and run
+`ruby examples/offline.rb` outside Bundler.
 
 ### Migration from 0.2.1
 

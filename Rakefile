@@ -19,6 +19,7 @@ namespace :test do
     ruby 'test/cbor_test.rb'
     ruby 'test/governance_test.rb'
     ruby 'test/archive_test.rb'
+    ruby 'test/native_test.rb'
     ruby 'test/install_check.rb'
   end
 end
@@ -26,6 +27,7 @@ end
 desc 'Audit focused contracts and both offline seeds'
 task :verify do
   ruby 'bin/verify-offline'
+  ruby 'test/native_test.rb'
   ruby 'test/install_check.rb'
 end
 

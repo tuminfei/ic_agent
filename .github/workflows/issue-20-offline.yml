@@ -1,7 +1,7 @@
 name: Ruby offline checks
 on:
   pull_request:
-    branches: [main, docs/ic-agent-1-0-plan, test/issue-20-offline]
+    branches: [main, feat/icp-101-dependencies, docs/ic-agent-1-0-plan, test/issue-20-offline]
 permissions:
   contents: read
 jobs:
@@ -45,7 +45,7 @@ jobs:
         run: |
           docker run --rm --network none sdk bundle exec ruby test/coverage.rb
           docker run --rm --network none sdk bundle exec ruby test/types/inventory.rb
-          docker run --rm --network none -v "$PWD:/sources:ro" consumer ruby /sources/test/consumer.rb /sources/spec/fixtures/legacy/0.2.1.json 1.0.0
+          docker run --rm --network none -v "$PWD:/sources:ro" consumer ruby /sources/test/consumer.rb /sources/spec/fixtures/legacy/0.2.1.json "$(docker run --rm --network none sdk ruby -r./lib/ic_agent/version -e 'print IcAgent::VERSION')"
           docker run --rm --network none -v "$PWD/examples:/examples:ro" consumer ruby /examples/offline.rb
   macos:
     name: macOS ARM64 (${{ matrix.ruby }})

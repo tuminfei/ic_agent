@@ -1,0 +1,27 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require 'rubygems'
+
+abort 'Usage: ruby bin/check-native [--system-library]' unless [[], ['--system-library']].include?(ARGV)
+abort 'Select Ruby >= 3.4' if Gem::Version.new(RUBY_VERSION) < Gem::Version.new('3.4')
+
+def available?(name)
+  ENV.fetch('PATH', '').split(File::PATH_SEPARATOR).any? do |dir|
+    path = File.join(dir, name)
+    File.file?(path) && File.executable?(path)
+  end
+end
+
+tools = %w[cc make pkg-config]
+if ARGV.empty?
+  tools.concat(%w[autoconf autoreconf automake aclocal])
+  tools << (RUBY_PLATFORM.include?('darwin') ? 'glibtoolize' : 'libtoolize')
+end
+missing = tools.reject { |tool| available?(tool) }
+abort "Missing build tools: #{missing.join(', ')}. See README installation instructions." unless missing.empty?
+if !ARGV.empty? && !system('pkg-config', '--exists', 'libsecp256k1')
+  abort 'libsecp256k1 missing. Check PKG_CONFIG_PATH or use the bundled build.'
+end
+
+puts "PASS Ruby #{RUBY_VERSION}, native prerequisites (#{ARGV.empty? ? 'bundled' : 'system'})"
