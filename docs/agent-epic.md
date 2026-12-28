@@ -20,3 +20,28 @@
 2. 执行 bundle exec rake verify，核对 17、91 的非空 ID 集、跳过、出站审计和安装。执行 bundle exec ruby test/types/inventory.rb 和 bundle exec rake test:types。发布前按 ACCEPTANCE.md 执行各平台矩阵。
 3. [PocketIC 环境](../test/pocketic/README.md) 单独使用临时回环实例。每轮初始值 0，写入一次，重复等待仍为 1。按并发度分组读取，所有签名通过、返回 1，验证拒绝路径。记录机器、样本量、时延和 HTTP 数。小样本不据此设置生产默认值。
 4. 任何重复写入、无效证明成功、线程泄漏或签名变化均阻断合并。维护者停止接收新任务、等待在途读取结束、关闭池，以原身份和有效路由按原 ID 查询所有未决写入。恢复默认传输与同步入口，保留离线保护。禁止为对账重新提交。
+
+## 本地证据 · 2026-12-28
+
+Codex 在 feat/epic-55-agent-async 上实施。P0 为 61abce2，P1 为 388ba1c，P2 为 0e883dfa05673e83276bb34c25976ca5d93d5107。基线是 #44、#45、#46 合并后的 main 10424ee。原始探测与最新分支的证据分开，以下均未独立复核。
+
+- macOS ARM64，Ruby 4.0.7、Bundler 4.1.4，临时 gem 目录。用 rbsecp256k1 6.0.2 随附的 libsecp256k1 0.8.0 构建。锁文件 SHA-256 为 5064f900388e02735cc8662d259d0524bae5026f447939836b8b8455d84f8363。未修改锁文件。sandbox-exec 拒绝网络，5 个阻断自测通过。上述聚焦命令再附加 spec/ic_agent/protocol_edges_spec.rb 和 spec/ic_agent/standards_spec.rb，seed 17 通过 57/57。原 100 毫秒的慢提交和慢认证测试在高负载下出现签名阶段先超时，已改为 1 秒期限、5 秒阻塞，保留一次提交与原 ID 断言。独立的慢 nonce 工厂测试验证准备超时零提交。
+- bundle exec ruby test/types/inventory.rb 覆盖 233 个消费方法和 45 个常量。RBS 3.9.5 解析通过。gem build ic_agent.gemspec 与 ruby test/package_check.rb 校验 64 个文件。测试包 SHA-256 为 db349846d8567def00283fe02c7ae037cc38947e7de772dcc7bf1933f5f0ee7f。仓库外新 GEM_HOME 使用临时 GEM_PATH 已安装的依赖执行本地 gem install 和 ruby install_check.rb --installed，摘要与固定样本一致。未发布。
+- 临时 PocketIC 16.0.0 二进制按 [README](../test/pocketic/README.md) 校验。首次使用自定义文件名被服务器拒绝，恢复 pocket-ic 文件名后重跑。IC_AGENT_CONCURRENCY=1 bundle exec rake test:integration 两个回环实例均通过。每轮只增加一次，回执等待两次，认证查询仍为 1。认证拒绝、无权限停止被拒和管理生命周期通过。每档 16 次验签读取、32 个 HTTP 请求，共 128 次查询。没有主网写入。
+
+| 并发 | 模拟 32 次等待批次中位数 ms | PocketIC 每秒查询数，两轮 | PocketIC p95 / p99 毫秒，两轮 |
+| --- | ---: | --- | --- |
+| 1 | 849.82 | 1.18 / 0.48 | 1985 / 3884 |
+| 4 | 220.11 | 1.23 / 2.06 | 6185 / 2772 |
+| 8 | 144.91 | 1.60 / 1.50 | 6627 / 6559 |
+| 16 | 94.60 | 1.55 / 1.69 | 10291 / 9472 |
+
+模拟命令为 bundle exec ruby test/agent_concurrency_benchmark.rb，每次等待 20 ms，预热一次取五轮中位数。PocketIC 用每个 query_raw 的执行时间，不含排队。每组仅 16 条，最近秩 p95 与 p99 同为最大值。共享机器当时有高负载。该数据不能用于生产容量承诺或单独估算连接池收益。
+
+保留同步入口、显式回执和有界批次。并发 16 没有稳定吞吐优势。暂缓通用 Future/Fiber、跨调用类型对象共享和子网证书缓存。跨身份、跨根、路由及轮换隔离和复核完成前，每条响应继续完整验证。后续在独占环境增加混合读写和内存采样，并分别对照默认适配器与持久连接池。
+
+### 验收记录
+
+- 0e883df 的 bundle exec rake verify 已通过。种子 17 和 91 各 173/173，零跳过、零出站、用例 ID 集一致。兼容性 7/7，一致性检查通过。行覆盖率 3032/3138（96.62%），按同轮逐文件数据将三个新文件计入核心后为 1795/1830（98.09%）。待 Linux 复验、远程 CI 与独立复核。
+- 两个种子 ID 集 SHA-256 均为 9168c9eeea1597cbec0e2925024c7296fbcdd4242b75567c234c35e3653b80a7。bundle exec rake test:compatibility、test:conformance 和 test:types 均通过。Steep 2.2.0 正例通过，负例仅 test/types/invalid.rb 第 5 行出现预期参数错误。bundle exec ruby test/coverage.rb 初始核心为 1694/1724，补入 persistent_transport、query_batch、update_receipt 后从已核对全文件集合的原始计数重放汇总逻辑，门槛保持 98%。
+- BLOCKED · Linux ARM64 Ruby 4.1.0、Bundler 4.1.4 的 Docker --network none 复测在高负载下卡在 bundle exec rspec --seed 17 聚焦组，已请求清理两个临时容器。切换到 macOS 断网完成上述验收。维护者在可用 Linux 环境复跑锁定依赖、离线双种子和平台矩阵。远端 CI、签名及认证独立复核仍未完成，#55 和子项保持开放。
