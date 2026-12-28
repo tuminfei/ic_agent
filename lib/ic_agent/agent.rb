@@ -118,6 +118,11 @@ module IcAgent
     # @param effective_canister_id [String] The effective canister ID (optional).
     # @return [Object] The decoded response from the canister.
     def query_raw(canister_id, method_name, arg, return_type = nil, effective_canister_id = nil)
+      operation = clone
+      operation.run_query(canister_id, method_name, arg, return_type, effective_canister_id)
+    end
+
+    def run_query(canister_id, method_name, arg, return_type, effective_canister_id)
       req_id, data = signed_call(:query, canister_id, method_name, arg, effective_canister_id)
       query_canister_id = effective_canister_id || canister_id
       result = query_endpoint(query_canister_id, data)
@@ -135,6 +140,8 @@ module IcAgent
       raise e.with_request_id(req_id), cause: nil
     end
 
+    protected :run_query
+
     # Sends a raw update request to a canister and handles the response.
     #
     # @param canister_id [String] The ID of the target canister.
@@ -145,16 +152,7 @@ module IcAgent
     # @param kwargs [Hash] Additional keyword arguments.
     # @return [Object] The decoded response from the canister.
     def update_raw(canister_id, method_name, arg, return_type = nil, effective_canister_id = nil, **kwargs)
-      req_id, data = signed_call(:call, canister_id, method_name, arg, effective_canister_id)
-      eid = effective_canister_id.nil? ? canister_id : effective_canister_id
-      perform_update(eid, req_id, data, return_type, kwargs)
-    rescue TransportError => e
-      raise UnknownOutcomeError.new('Update status unavailable', request_id: req_id,
-                                    cause_class: e.cause_class || e.class), cause: nil
-    rescue Error => e
-      raise unless req_id
-
-      raise e.with_request_id(req_id), cause: nil
+      clone.run_update(canister_id, method_name, arg, return_type, effective_canister_id, **kwargs)
     end
 
     # Sends a raw read state request to a canister and handles the response.

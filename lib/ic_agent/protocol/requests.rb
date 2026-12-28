@@ -16,7 +16,21 @@ module IcAgent
           'arg' => [arg].pack('H*'),
           'ingress_expiry' => get_expiry_date
         }
+        request['nonce'] = update_nonce if kind == :call && !@nonce_factory.nil?
         Request.sign_request(request, @identity)
+      end
+
+      def update_nonce
+        nonce = begin
+          @nonce_factory.call
+        rescue StandardError
+          raise ArgumentError, 'Nonce factory failed', cause: nil
+        end
+        unless nonce.is_a?(String) && nonce.encoding == Encoding::BINARY && nonce.bytesize.between?(1, 32)
+          raise ArgumentError, 'Expected 1..32 binary nonce bytes'
+        end
+
+        nonce.dup.freeze
       end
 
       def signed_state(canister_id, paths)
