@@ -5,6 +5,15 @@ module IcAgent
     module Requests
       private
 
+      def snapshot_target(target)
+        case target
+        when String then target.dup.freeze
+        when Principal then Principal.new(bytes: target.bytes.dup.freeze).freeze
+        when Subnet then Subnet.new(snapshot_target(target.id))
+        else target
+        end
+      end
+
       def signed_call(kind, canister_id, method_name, arg, effective_id)
         target = canister_id.is_a?(String) ? Principal.from_str(canister_id).bytes : canister_id.bytes
         Route.validate!(effective_id, target, method_name, kind)

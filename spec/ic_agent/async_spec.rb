@@ -40,4 +40,98 @@ RSpec.describe 'Agent concurrency' do
     agent.nonce_factory = -> { sleep 1; 'x'.b }
     expect { agent.update_raw(*args, timeout: 0.03) }.to raise_error(IcAgent::TimeoutError)
   end
+
+  it 'pins the client, route, and verification root across a delayed wait' do
+    route = +'2vxsx-fae'
+    original = agent.root_key
+    expect(client).to receive(:submit).once.and_return(pending)
+    expect(client).to receive(:read_state).once do |target, data|
+      expect(target).to eq('2vxsx-fae')
+      id = IcAgent::CBOR.decode(data)['content']['paths'].first.last
+      status = [2, 'status'.b, [3, 'replied'.b]]
+      reply = [2, 'reply'.b, [3, 'ok'.b]]
+      tree = [2, 'request_status'.b, [2, id, [1, reply, status]]]
+      cbor = IcAgent::CBOR
+      cert = cbor.encode(cbor::Tagged.new(55_799, { 'tree' => tree }))
+      cbor.encode(cbor::Tagged.new(55_799, { 'certificate' => cert }))
+    end
+    verifier = instance_double(IcAgent::Certification)
+    expect(IcAgent::Certification).to receive(:new).with(original).once.and_return(verifier)
+    expect(verifier).to receive(:verify!).once.and_return(true)
+    receipt = agent.submit_update(*args, nil, route)
+    route.clear
+    agent.client = nil
+    agent.root_key = 'wrong'.b
+    expect(receipt.request_id).to be_frozen
+    expect(receipt.inspect).to eq('#<IcAgent::UpdateReceipt>')
+    expect { receipt.wait(timeout: 0) }.to raise_error(IcAgent::UnknownOutcomeError)
+    expect { receipt.wait(cancelled: -> { true }) }.to raise_error(IcAgent::UnknownOutcomeError) do |e|
+      expect(e.request_id).to eq(receipt.request_id)
+    end
+    expect(2.times.map { Thread.new { receipt.wait } }.map(&:value)).to eq(%w[ok ok])
+    expect(receipt.wait(timeout: 0)).to eq('ok')
+  end
+
+  it 'cancels between pending reads and permits later recovery' do
+    id = 'i'.b * 32
+    stop = false
+    allow(agent).to receive(:request_status_raw) do
+      stop = true
+      ['processing', nil]
+    end
+    receipt = agent.resume_update('aaaaa-aa', id)
+    expect { receipt.wait(cancelled: -> { stop }) }.to raise_error(IcAgent::UnknownOutcomeError, /cancelled/)
+    expect(receipt.request_id).to eq(id)
+  end
+
+  it 'recovers a lost response with the original binary ID and never posts again' do
+    original = nil
+    expect(client).to receive(:submit).once do |_, id, _|
+      original = id
+      raise IcAgent::TransportError
+    end
+    expect { agent.submit_update(*args) }.to raise_error(IcAgent::UnknownOutcomeError) do |e|
+      expect(e.request_id).to eq(original)
+    end
+    expect(client).to receive(:read_state).once do |_, data|
+      expect(IcAgent::CBOR.decode(data)['content']['paths']).to eq([['request_status', original]])
+      raise IcAgent::TransportError
+    end
+    expect { agent.resume_update(args.first, original).wait }.to raise_error(IcAgent::UnknownOutcomeError) do |e|
+      expect(e.request_id).to eq(original)
+    end
+    expect { agent.resume_update(args.first, 'invalid') }.to raise_error(ArgumentError)
+  end
+
+  it 'limits in-flight queries, preserves indices and joins its workers' do
+    reader = IcAgent::Agent.new(IcAgent::Identity.anonymous, client, verify_query_signatures: false)
+    workers = Queue.new
+    gate = Queue.new
+    allow(client).to receive(:query) do |_, data|
+      method = IcAgent::CBOR.decode(data)['content']['method_name']
+      workers << Thread.current
+      gate.pop if method == 'slow'
+      gate << true if method == 'fast'
+      raise IcAgent::ProtocolError if method == 'bad'
+
+      body = { 'status' => 'replied', 'reply' => { 'arg' => method.b } }
+      IcAgent::CBOR.encode(IcAgent::CBOR::Tagged.new(55_799, body))
+    end
+    inputs = %w[slow fast bad].map { |name| [args.first, name, args.last] }
+    results = reader.query_many(inputs, concurrency: 2, timeout: 10)
+    expect(results.map(&:index)).to eq([0, 1, 2])
+    expect(results.map(&:value)).to eq(['slow', 'fast', nil])
+    expect(results.last.error).to be_a(IcAgent::ProtocolError)
+    threads = Array.new(3) { workers.pop(true) }.uniq
+    expect(threads.size).to eq(2)
+    expect(threads.none?(&:alive?)).to be(true)
+  end
+
+  it 'never submits expired work and keeps signature verification on for batches' do
+    expect(client).to receive(:query).once.and_return(IcAgent::CBOR.encode(IcAgent::CBOR::Tagged.new(55_799, {})))
+    expect(agent.query_many([args], timeout: 0).first.error).to be_a(IcAgent::TimeoutError)
+    expect(agent.query_many([args]).first.error).to be_a(IcAgent::VerificationError)
+    expect { agent.query_many([args], concurrency: 0) }.to raise_error(ArgumentError)
+    expect(agent.query_many([])).to eq([])
+  end
 end

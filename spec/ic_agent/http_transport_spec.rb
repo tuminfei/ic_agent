@@ -87,3 +87,51 @@ RSpec.describe IcAgent::HttpTransport do
     expect(client.call('aaaaa-aa', 'original'.b, bytes)).to eq('original'.b)
   end
 end
+
+RSpec.describe IcAgent::PersistentTransport do
+  let(:pool) { described_class.new('https://example.invalid', size: 1) }
+  let(:client) { IcAgent::Client.new(transport: pool, read_retries: 2) }
+
+  def session
+    http = instance_double(Net::HTTP, started?: true)
+    allow(http).to receive(:use_ssl=).with(true)
+    allow(http).to receive(:open_timeout=).with(30)
+    expect(http).to receive(:max_retries=).with(0)
+    allow(http).to receive(:read_timeout=)
+    allow(http).to receive(:write_timeout=)
+    expect(http).to receive(:start).once.and_return(http)
+    expect(http).to receive(:finish).once
+    http
+  end
+
+  def reply
+    response = instance_double(Net::HTTPResponse, code: '200', body: "\xff".b)
+    allow(response).to receive(:each_header).and_return({}.each)
+    response
+  end
+
+  it 'reuses one session and closes even when called twice' do
+    http = session
+    expect(Net::HTTP).to receive(:new).once.and_return(http)
+    expect(http).to receive(:request).twice.and_return(reply)
+    2.times { expect(client.status).to eq("\xff".b) }
+    2.times { pool.close }
+    expect { client.status }.to raise_error(IcAgent::TransportError, /closed/)
+  end
+
+  it 'discards a failed write connection without replay and returns the slot' do
+    failed = session
+    replacement = session
+    expect(Net::HTTP).to receive(:new).twice.and_return(failed, replacement)
+    expect(failed).to receive(:request).once.and_raise(EOFError)
+    expect(replacement).to receive(:request).once.and_return(reply)
+    expect { client.submit('aaaaa-aa', 'id', 'body') }.to raise_error(IcAgent::UnknownOutcomeError)
+    expect(client.status).to eq("\xff".b)
+    pool.close
+  end
+
+  it 'validates the origin and capacity' do
+    expect { described_class.new('file:///tmp') }.to raise_error(ArgumentError)
+    expect { described_class.new('https://example.invalid', size: 0) }.to raise_error(ArgumentError)
+  end
+end

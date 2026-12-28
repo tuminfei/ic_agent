@@ -152,3 +152,34 @@ Agent.query_raw and update_raw still take hexadecimal arguments. Signed
 replies decode directly from the transport bytes. Timeouts and unknown
 outcomes retain the original request ID. Use wait to resume and avoid
 submitting the same update again.
+
+## Agent 并发与回执（Epic #55 开发版）
+
+原有 query_raw、update_raw、submit 和 wait 继续可用。旧的 timeout: 0 仍会提交一次。正数更新期限从签名前开始计算，准备阶段超时会抛出 IcAgent::TimeoutError，此时尚未提交。提交后结果不明会抛出 IcAgent::UnknownOutcomeError，请保存其二进制 request_id 并查状态，切勿自动重发。
+
+第三个 Agent 构造参数 nonce_factory 从本版开始生效。nil 保持原来的请求内容。显式工厂每次独立更新调用一次，应返回 1 到 32 字节的 ASCII-8BIT 字符串。它影响请求 ID 和去重行为。多个线程使用同一个 Agent 时，外部签名器、客户端和工厂必须支持并发。调用会固定配置引用，请勿原地修改身份、根、类型对象或客户端。
+
+```ruby
+require 'securerandom'
+agent = IcAgent::Agent.new(identity, client, -> { SecureRandom.random_bytes(16) })
+receipt = agent.submit_update(id, method, arg_hex, returns, effective_id)
+result = receipt.wait(timeout: 30, cancelled: -> { stopped? })
+# 进程重启后，使用相同网络、信任根、身份、有效路由及返回类型
+resumed = agent.resume_update(effective_id, original_binary_id, returns)
+result = resumed.wait(timeout: 30)
+```
+
+submit_update 会阻塞至首次响应，不启动后台线程。200 认证终态在回执中复用，202 在 wait 时才查询。每次 wait 有独立预算，取消在轮询边界检查，仅停止本地等待。若收到非复制拒绝，提交入口直接抛出 RejectError。回执含运行时上下文，禁止序列化整个对象。业务方只保存恢复所需的路由、网络、身份引用、类型版本和 ID。建议以 64 位 hex 存储 ID，恢复前检查长度和字符并用 [hex].pack('H*') 转回 32 字节。
+
+```ruby
+pool = IcAgent::PersistentTransport.new(url, size: 4)
+begin
+  reader = IcAgent::Agent.new(identity, IcAgent::Client.new(transport: pool))
+  results = reader.query_many([[id, 'get', '4449444c0000']], concurrency: 4, timeout: 10)
+  results.each { |item| handle(item.index, item.value, item.error) }
+ensure
+  pool.close
+end
+```
+
+query_many 只调用 query_raw，输入为 3 至 5 个位置参数组成的数组，不接受 update 调度。按输入顺序返回结果，每项包含从 0 开始的 index、value 和 error。并发数为每批 1 至 64 个工作线程，默认 4，外层调用等待本批完成。排队时间计入总预算，过期项返回 TimeoutError。多个批次可共享同一连接池限制总连接数。连接池只接受 HTTP(S) origin，不携带路径、凭据或查询参数。显式 read_retries 仅用于只读路径，重试间加入随机退避。默认仍使用 Faraday，默认重试次数为零。

@@ -48,14 +48,17 @@ lib/ic_agent/interfaces/governance-legacy.json
 lib/ic_agent/interfaces/governance.json
 lib/ic_agent/interfaces/ic.json
 lib/ic_agent/interfaces/ledger.json
+lib/ic_agent/persistent_transport.rb
 lib/ic_agent/principal.rb
 lib/ic_agent/protocol/requests.rb
 lib/ic_agent/protocol/responses.rb
 lib/ic_agent/protocol/updates.rb
+lib/ic_agent/query_batch.rb
 lib/ic_agent/route.rb
 lib/ic_agent/signing.rb
 lib/ic_agent/standards.rb
 lib/ic_agent/system_state.rb
+lib/ic_agent/update_receipt.rb
 lib/ic_agent/utils.rb
 lib/ic_agent/version.rb
 sig/ic_agent.rbs

@@ -79,6 +79,15 @@ RSpec.describe 'IC synchronous calls' do
     expect(agent.update_raw(*args)).to eq('ok')
   end
 
+  it 'returns a verified receipt for HTTP 200 and reuses the terminal reply' do
+    synchronous('replied')
+    expect(agent).to receive(:verify).once.and_return(true)
+    expect(client).not_to receive(:read_state)
+    receipt = agent.submit_update(*args)
+    expect(receipt.wait.replace('changed')).to eq('changed')
+    expect(receipt.wait).to eq('ok')
+  end
+
   it 'uses certified rejection evidence inside an HTTP success' do
     synchronous('rejected')
     expect(agent).to receive(:verify).once.and_return(true)

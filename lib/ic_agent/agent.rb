@@ -1,4 +1,6 @@
 require_relative 'route'
+require_relative 'update_receipt'
+require_relative 'query_batch'
 require_relative 'errors'
 require 'timeout'
 require_relative 'protocol/requests'
@@ -123,6 +125,8 @@ module IcAgent
     end
 
     def run_query(canister_id, method_name, arg, return_type, effective_canister_id)
+      canister_id = snapshot_target(canister_id)
+      effective_canister_id = snapshot_target(effective_canister_id) if effective_canister_id
       req_id, data = signed_call(:query, canister_id, method_name, arg, effective_canister_id)
       query_canister_id = effective_canister_id || canister_id
       result = query_endpoint(query_canister_id, data)
@@ -153,6 +157,25 @@ module IcAgent
     # @return [Object] The decoded response from the canister.
     def update_raw(canister_id, method_name, arg, return_type = nil, effective_canister_id = nil, **kwargs)
       clone.run_update(canister_id, method_name, arg, return_type, effective_canister_id, **kwargs)
+    end
+
+    # Blocks until the first response. Never retries a write or starts a polling thread.
+    def submit_update(canister_id, method_name, arg, return_type = nil, effective_canister_id = nil,
+                      timeout: DEFAULT_POLL_TIMEOUT_SECS)
+      clone.run_update(canister_id, method_name, arg, return_type, effective_canister_id, true, timeout: timeout)
+    end
+
+    def resume_update(effective_id, request_id, return_type = nil)
+      unless request_id.is_a?(String) && request_id.bytesize == 32 && request_id.encoding == Encoding::BINARY
+        raise ArgumentError, 'Expected a 32-byte binary request ID'
+      end
+
+      Route.endpoint(effective_id, :read_state)
+      clone.build_receipt(effective_id, request_id, return_type, nil)
+    end
+
+    def query_many(requests, concurrency: 4, timeout: DEFAULT_POLL_TIMEOUT_SECS)
+      QueryBatch.new(clone, requests, concurrency, timeout).run
     end
 
     # Sends a raw read state request to a canister and handles the response.

@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative 'http_transport'
+require_relative 'persistent_transport'
 require_relative 'route'
 
 module IcAgent
@@ -55,6 +55,7 @@ module IcAgent
         rescue TransportError => e
           raise unless remaining.positive? && (e.is_a?(TimeoutError) || e.cause_class == Faraday::ConnectionFailed)
 
+          backoff(remaining)
           remaining -= 1
           next
         end
@@ -64,8 +65,13 @@ module IcAgent
           raise ProtocolError, "Read HTTP status #{response.status}"
         end
 
+        backoff(remaining)
         remaining -= 1
       end
+    end
+
+    def backoff(remaining)
+      sleep(rand * 0.05 * (2**(@read_retries - remaining)))
     end
   end
 end

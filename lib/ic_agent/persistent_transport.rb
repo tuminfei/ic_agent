@@ -1,0 +1,77 @@
+# frozen_string_literal: true
+
+require 'net/http'
+require_relative 'http_transport'
+
+module IcAgent
+  # Opt-in pool for a single origin. Each slot is owned by one request at a time.
+  class PersistentTransport < HttpTransport
+    def initialize(url, size: 4, open_timeout: 30, read_timeout: 120)
+      @origin = URI.parse(url)
+      unless @origin.is_a?(URI::HTTP) && @origin.host && ['', '/'].include?(@origin.path) &&
+             !@origin.userinfo && !@origin.query && !@origin.fragment
+        raise ArgumentError, 'Expected an HTTP(S) origin'
+      end
+      raise ArgumentError, 'Invalid pool size' unless size.is_a?(Integer) && size.between?(1, 64)
+
+      @open_timeout = open_timeout
+      @read_timeout = read_timeout
+      @slots = Queue.new
+      size.times { @slots << [] }
+    end
+
+    def request(method, path, body: nil, read_timeout: @read_timeout)
+      message = { get: Net::HTTP::Get, post: Net::HTTP::Post }.fetch(method).new(path, HEADERS)
+      message.body = body&.b
+      slot = @slots.pop
+      raise TransportError, 'Pool closed' unless slot
+
+      http = slot.pop || connect
+      http.read_timeout = read_timeout
+      http.write_timeout = read_timeout
+      result = http.request(message)
+      response = Response.new(result.code.to_i, result.each_header.to_h, result.body.to_s.b)
+      slot << http
+      response
+    rescue Timeout::Error => e
+      raise TimeoutError.new('HTTP request timed out', cause_class: e.class), cause: nil
+    rescue IOError, SystemCallError, SocketError, OpenSSL::SSL::SSLError, Net::HTTPBadResponse, Net::ProtocolError => e
+      raise TransportError.new('HTTP request failed', cause_class: e.class), cause: nil
+    ensure
+      if slot
+        finish(http) if slot.empty?
+        release(slot)
+      end
+    end
+
+    def close
+      @slots.close
+      while (slot = @slots.pop)
+        finish(slot.pop)
+      end
+    end
+
+    private
+
+    def connect
+      http = Net::HTTP.new(@origin.hostname, @origin.port)
+      http.use_ssl = @origin.scheme == 'https'
+      http.open_timeout = @open_timeout
+      http.max_retries = 0
+      http.start
+    end
+
+    def release(slot)
+      @slots << slot
+    rescue ClosedQueueError
+      finish(slot.pop)
+    end
+
+    def finish(http)
+      http.finish if http&.started?
+    rescue IOError, SystemCallError, OpenSSL::SSL::SSLError
+      # A broken socket is already discarded, preserve the original outcome.
+      nil
+    end
+  end
+end

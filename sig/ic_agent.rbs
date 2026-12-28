@@ -45,6 +45,12 @@ module IcAgent
     def request: (Symbol method, String path, ?body: String?, ?read_timeout: Numeric) -> Response
   end
 
+  class PersistentTransport < HttpTransport
+    def initialize: (String, ?size: Integer, ?open_timeout: Numeric, ?read_timeout: Numeric) -> void
+    def request: (Symbol, String, ?body: String?, ?read_timeout: Numeric) -> HttpTransport::Response
+    def close: () -> void
+  end
+
   class Client
     def initialize: (?String url, ?open_timeout: Numeric, ?read_timeout: Numeric, ?read_retries: Integer, ?transport: HttpTransport?) -> void
     def query: (String canister_id, String data) -> String
@@ -141,6 +147,9 @@ module IcAgent
 
   class Agent
     def initialize: (untyped, Client, ?untyped, ?Integer, ?String, ?verify_query_signatures: bool) -> void
+    def query_many: (Array[Array[untyped]], ?concurrency: Integer, ?timeout: Numeric) -> Array[QueryBatch::Result]
+    def submit_update: (String | Principal, String, String, ?untyped, ?untyped, ?timeout: Numeric) -> UpdateReceipt
+    def resume_update: (String | Principal | Subnet, String, ?untyped) -> UpdateReceipt
     def query_raw: (String | Principal, String, String, ?untyped, ?untyped) -> untyped
     def update_raw: (String | Principal, String, String, ?untyped, ?untyped, ?delay: Numeric, ?timeout: Numeric) -> untyped
     def read_state_raw: (String | Principal | Subnet, Array[Array[String]], ?bool) -> CBOR::Tagged
@@ -463,6 +472,24 @@ module IcAgent
     end
     class Management
       CANISTER_METHODS: Array[String]
+    end
+  end
+end
+
+module IcAgent
+  class UpdateReceipt
+    attr_reader request_id: String
+    attr_reader effective_id: String | Principal | Subnet
+    def inspect: () -> String
+    def wait: (?timeout: Numeric, ?delay: Numeric, ?cancelled: ^() -> bool) -> untyped
+  end
+
+  class QueryBatch
+    def run: () -> Array[Result]
+    class Result
+      attr_reader index: Integer
+      attr_reader value: untyped
+      attr_reader error: StandardError?
     end
   end
 end
