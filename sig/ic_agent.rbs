@@ -66,3 +66,59 @@ module IcAgent
     def self.decode: (String bytes) -> untyped
   end
 end
+
+module IcAgent
+  class Identity
+    attr_reader der_pubkey: String?
+    attr_reader key_type: String?
+    attr_reader privkey: String?
+    attr_reader pubkey: String?
+    attr_reader sk: untyped
+    attr_reader vk: untyped
+    def initialize: (?String privkey, ?String type, ?bool anonymous) -> void
+    def self.anonymous: () -> instance
+    def self.from_seed: (String mnemonic) -> instance
+    def self.from_pem: (String pem, ?password: String) -> instance
+    def sender: () -> Principal
+    def sign: (String msg) -> [String?, String?]
+    def verify: (String msg, String sig) -> bool
+    def to_pem: () -> String
+  end
+
+  class ExternalIdentity
+    attr_reader der_pubkey: String
+    def initialize: (String der_pubkey) { (String) -> String } -> void
+    def sender: () -> Principal
+    def sign: (String message) -> [String, String]
+  end
+
+  class DelegateIdentity
+    attr_reader identity: Identity | ExternalIdentity
+    attr_reader delegations: Array[Hash[String, untyped]]
+    attr_reader der_pubkey: String
+    def initialize: (Identity | ExternalIdentity, Hash[String, untyped], ?clock: ^() -> Integer) -> void
+    def self.from_json: (String, String) -> instance
+    def sender: () -> Principal
+    def sign: (String, ?target: String?, ?request_type: String?) -> [String?, String?]
+  end
+end
+
+module IcAgent
+  class Candid
+    def self.encode: (Array[Hash[Symbol, untyped]]) -> String
+    def self.decode: (String, ?untyped) -> Array[Hash[String, untyped]]
+    def self.encode_bytes: (Array[Hash[Symbol, untyped]]) -> String
+    def self.decode_bytes: (String, ?untyped) -> Array[Hash[String, untyped]]
+  end
+end
+
+module IcAgent
+  class Canister
+    attr_reader did_source: Symbol
+    attr_reader did_sha256: String
+    def initialize: (untyped, String, ?String?, ?version: String?, ?cache: Hash[Array[String], String], ?metadata: ^(String) -> String?) -> void
+    def invoke: (String | Symbol, *untyped) -> untyped
+  end
+  class Actor < Canister
+  end
+end

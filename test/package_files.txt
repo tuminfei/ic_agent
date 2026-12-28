@@ -16,6 +16,14 @@ lib/ic_agent/ast/statement_parser.rb
 lib/ic_agent/ast/variant_parser.treetop
 lib/ic_agent/ast/writer.rb
 lib/ic_agent/candid.rb
+lib/ic_agent/candid/codec.rb
+lib/ic_agent/candid/constructed.rb
+lib/ic_agent/candid/decoder.rb
+lib/ic_agent/candid/encoder.rb
+lib/ic_agent/candid/pipe.rb
+lib/ic_agent/candid/primitive.rb
+lib/ic_agent/candid/recursive.rb
+lib/ic_agent/candid/type_table.rb
 lib/ic_agent/canister.rb
 lib/ic_agent/cbor.rb
 lib/ic_agent/certificate.rb
@@ -24,10 +32,12 @@ lib/ic_agent/common/cycles_wallet.rb
 lib/ic_agent/common/governance.rb
 lib/ic_agent/common/ledger.rb
 lib/ic_agent/common/management.rb
+lib/ic_agent/delegate_identity.rb
 lib/ic_agent/errors.rb
 lib/ic_agent/http_transport.rb
 lib/ic_agent/identity.rb
 lib/ic_agent/principal.rb
+lib/ic_agent/signing.rb
 lib/ic_agent/system_state.rb
 lib/ic_agent/utils.rb
 lib/ic_agent/version.rb

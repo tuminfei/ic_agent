@@ -10,21 +10,24 @@ module IcAgent
     # @param req [Hash] The request to be signed.
     # @param iden [Identity] The identity used for signing.
     # @return [Array] The request ID and the encoded signed request.
-    def self.sign_request(req, iden)
+    def self.sign_request(req, iden, effective_id: nil)
       req_id = IcAgent::Utils.to_request_id(req)
       msg = IcAgent::IC_REQUEST_DOMAIN_SEPARATOR + req_id
-      sig = iden.sign(msg)
-      envelop = {
-        'content': req,
-        'sender_pubkey': sig[0],
-        'sender_sig': sig[1]
-      }
-
+      envelop = { 'content' => req }
       if iden.is_a?(DelegateIdentity)
-        envelop.update({
-                         'sender_pubkey': iden.der_pubkey,
-                         'sender_delegation': iden.delegations
-                       })
+        target = req['canister_id']
+        target ||= effective_id.is_a?(String) ? Principal.from_str(effective_id).bytes : effective_id&.bytes
+        _, signature = iden.sign(msg, target: target, request_type: req['request_type'])
+        key = iden.der_pubkey
+        envelop['sender_delegation'] = iden.delegations
+      else
+        key, signature = iden.sign(msg)
+      end
+      if req['sender'] != Principal.anonymous.bytes
+        raise VerificationError, 'Missing sender signature' unless key && signature
+
+        envelop['sender_pubkey'] = key.b
+        envelop['sender_sig'] = signature.b
       end
       [req_id, CBOR.encode(envelop)]
     end
@@ -191,7 +194,7 @@ module IcAgent
         'paths' => paths,
         'ingress_expiry' => get_expiry_date
       }
-      req_id, data = Request.sign_request(req, @identity)
+      req_id, data = Request.sign_request(req, @identity, effective_id: canister_id)
       ret = read_state_endpoint(canister_id, data)
       if ['Invalid path requested.', 'Could not parse body as read request: invalid type: byte array, expected a sequence'].include?(ret)
         raise ProtocolError, 'Invalid read_state request'

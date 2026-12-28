@@ -7,8 +7,9 @@ module IcAgent
       attr_accessor :parser, :tree
 
       # Initializes the Parser by loading the Treetop grammar file.
+      Treetop.load(File.expand_path('did_grammar.treetop', __dir__))
+
       def initialize
-        Treetop.load(File.expand_path(File.join(File.dirname(__FILE__), 'did_grammar.treetop')))
         @parser = DIDGrammarParser.new
       end
 
@@ -26,7 +27,7 @@ module IcAgent
       def parse(data, return_type = :string)
         tree = @parser.parse(data)
 
-        raise Exception, "Parse error at offset: #{@parser.index} #{@parser.failure_reason}" if tree.nil?
+        raise ValueError, "DID parse error at offset #{@parser.index}" if tree.nil?
 
         # This method edits the tree in place to remove unnecessary syntax nodes.
         clean_tree(tree)
