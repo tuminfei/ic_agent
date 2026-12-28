@@ -85,7 +85,7 @@ RSpec.describe IcAgent::Ast::Compiler do
     labels = compile('service:{f:(record {"_7_":nat},record {"\22_7_\22":nat})->()}')['f'].first
     bytes = roundtrip(labels, [{ '_7_' => 4 }, { '"_7_"' => 5 }])
     expect(bytes).to start_with('4449444c026c01')
-    %w[_7_ "_7_"].each do |text|
+    ['_7_', '"_7_"'].each do |text|
       id = text.bytes.reduce(0) { |n, byte| (n * 223 + byte) % (2**32) }
       expect(bytes).to include("6c01#{LEB128.encode_unsigned(id).string.unpack1('H*')}7d")
     end

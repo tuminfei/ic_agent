@@ -6,7 +6,7 @@ require_relative 'http_transport'
 
 module IcAgent
   # Opt-in pool for a single origin. Each slot is owned by one request at a time.
-  class PersistentTransport < HttpTransport
+  class PersistentTransport
     def initialize(url, size: 4, open_timeout: 30, read_timeout: 120)
       @origin = URI.parse(url)
       unless @origin.is_a?(URI::HTTP) && @origin.host && ['', '/'].include?(@origin.path) &&
@@ -22,7 +22,7 @@ module IcAgent
     end
 
     def request(method, path, body: nil, read_timeout: @read_timeout)
-      message = { get: Net::HTTP::Get, post: Net::HTTP::Post }.fetch(method).new(path, HEADERS)
+      message = { get: Net::HTTP::Get, post: Net::HTTP::Post }.fetch(method).new(path, HttpTransport::HEADERS)
       message.body = body&.b
       slot = @slots.pop
       raise TransportError, 'Pool closed' unless slot
@@ -31,7 +31,7 @@ module IcAgent
       http.read_timeout = read_timeout
       http.write_timeout = read_timeout
       result = http.request(message)
-      response = Response.new(result.code.to_i, result.each_header.to_h, result.body.to_s.b)
+      response = HttpTransport::Response.new(result.code.to_i, result.each_header.to_h, result.body.to_s.b)
       slot << http
       response
     rescue Timeout::Error => e
