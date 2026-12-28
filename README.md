@@ -3,7 +3,7 @@
 A Ruby client for the Internet Computer (IC). Encode Candid arguments, bind
 a canister's DID to an Actor, sign requests and verify certified responses.
 
-[Installation](#installation) · [Offline quick start](#offline-quick-start) ·
+[**SDK usage guide**](docs/sdk-guide.md) · [Installation](#installation) · [Offline quick start](#offline-quick-start) ·
 [IC compatibility](#ic-compatibility) · [Migration](docs/migration.md) ·
 [Performance](#performance-report) · [Tests](#development-and-offline-tests) · [MIT license](LICENSE.txt)
 
