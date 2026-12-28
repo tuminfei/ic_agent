@@ -38,7 +38,9 @@ RSpec.describe IcAgent::Standards::Management do
   it 'rejects disorder before yielding any part of a page and defaults the optional filter' do
     allow(agent).to receive(:query_raw).and_return(logs, logs(2, 1, 3))
     expect(management.call(:fetch_canister_logs, { 'canister_id' => id })).to eq('canister_log_records' => [])
-    expect { management.each_canister_log(id, by_idx: 1...4) { raise 'unexpected yield' } }.to raise_error(IcAgent::ProtocolError)
+    delivered = []
+    expect { management.each_canister_log(id, by_idx: 1...4) { |row| delivered << row } }.to raise_error(IcAgent::ProtocolError)
+    expect(delivered).to be_empty
   end
 
   it 'bounds paging and rejects invalid ranges and stalled responses' do

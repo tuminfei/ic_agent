@@ -65,6 +65,11 @@ RSpec.describe IcAgent::Codegen do
     expect { generate('service : {}', '../Oops') }.to raise_error(ArgumentError)
     expect { generate('service : {}', 'Object') }.to raise_error(ArgumentError)
     expect { generate('invalid', 'Demo') }.to raise_error(IcAgent::ValueError)
+    original = File.join(@dir, 'demo.rb')
+    File.write(original, 'service : {}')
+    expect { described_class.generate(original, name: 'Demo', output: @dir) }.to raise_error(ArgumentError)
+    expect(File.read(original)).to eq('service : {}')
+    File.unlink(original)
     File.symlink(@path, File.join(@dir, 'demo.rb'))
     expect { generate('service : {}', 'Demo') }.to raise_error(ArgumentError)
   end

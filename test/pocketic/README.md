@@ -41,3 +41,13 @@ size is 16. JSON lines contain sorted seconds, throughput, CPU seconds,
 HTTP count, GC cycles, end RSS in KiB and remaining thread count. Combine
 the two sorted samples for nearest-rank percentiles. Use identical hardware,
 Ruby and harness files when comparing the v1.2.0 checkout.
+
+Set IC_P256=1 for a disposable P-256 caller, and IC_MANAGEMENT_READS=1
+to require certified creation and last-install paths plus management metrics
+and filtered logs. The managed canister initially has no installed module.
+CI exercises both Ed25519 and P-256 and the original-ID recovery path.
+
+Run `ruby test/pocketic/summarize.rb base-default.log base-pool.log native-default.log native-pool.log`
+on four complete harness outputs. It requires two instances per group
+and at least 1,000 samples per transport and width. Keep failed logs
+separate and report incomplete attempts alongside valid comparisons.

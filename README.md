@@ -7,9 +7,15 @@ a canister's DID to an Actor, sign requests and verify certified responses.
 [IC compatibility](#ic-compatibility) · [Migration](docs/migration.md) ·
 [Performance](#performance-report) · [Tests](#development-and-offline-tests) · [MIT license](LICENSE.txt)
 
+## 1.3.0 development
+
+See the [upgrade notes](docs/migration.md#13-development) for optional
+timing events, certified timestamps, management log queries, the local
+DID generator, P-256 identities and experimental native verification.
+
 ## 1.2.0 release
 
-The source branch adds [certified state, multiple gateways and binary calls](docs/migration.md#12-candidate--certified-reads-67).
+Version 1.2.0 adds [certified state, multiple gateways and binary calls](docs/migration.md#12-certified-reads).
 The installation instructions below use the published gem.
 The following example assumes an existing Agent and a canister exposing a
 certified public DID and a query named get returning a single value.
@@ -80,8 +86,8 @@ simulated state. No mainnet writes are part of this test suite.
 | --- | --- |
 | 1.0.0 | GitHub release with the IC routes above, Candid byte adapters and signed queries |
 | 1.0.1 | Updates BLS and enum dependencies and adds native build diagnostics |
-| 1.2.0 | Certified state, gateway rotation, binary calls and query deadlines. |
 | 1.1.0 | Compiles DID with StringScanner and recursive descent, uses binary Candid internally, and adds update receipts, bounded queries and optional persistent HTTP. The public hex API remains available. |
+| 1.2.0 | Certified state, gateway rotation, binary calls and query deadlines. |
 
 Use Ruby 3.4.0 or later. For native build prerequisites, see
 [building from source](#building-a-candidate-from-source) below. Check the
@@ -269,8 +275,7 @@ The middle snapshot still reports version 1.0.0. Use its commit ID to identify i
 Each cell shows **process CPU time / elapsed time** per operation in the
 indicated unit. The last column compares process CPU time with 1.0.0.
 
-| Workload | 1.0.0 | AST only | 1.2.0 | Certified state, gateway rotation, binary calls and query deadlines. |
-| 1.1.0 | CPU change |
+| Workload | 1.0.0 | AST only | 1.1.0 | CPU change |
 | --- | ---: | ---: | ---: | ---: |
 | Single-method Actor, µs | 361 / 2,009 | 56 / 66 | 57 / 96 | 6.3× faster |
 | Actor with 16 nested options, µs | 74,624 / 221,647 | 177 / 323 | 112 / 142 | 668× faster |
@@ -284,8 +289,7 @@ indicated unit. The last column compares process CPU time with 1.0.0.
 **Ruby objects allocated per operation** help separate reduced work from
 changes in host load. They do not measure peak memory.
 
-| Workload | 1.0.0 | AST only | 1.2.0 | Certified state, gateway rotation, binary calls and query deadlines. |
-| 1.1.0 |
+| Workload | 1.0.0 | AST only | 1.1.0 |
 | --- | ---: | ---: | ---: |
 | Single-method Actor | 759 | 207 | 207 |
 | Nested options | 126,795 | 404 | 404 |

@@ -16,13 +16,15 @@ module IcAgent
       raise ArgumentError, 'Expected a Ruby class name' unless /\A[A-Z][a-zA-Z0-9_]*\z/.match?(name)
       raise ArgumentError, 'Class name is already defined' if Object.const_defined?(name, false)
 
-      source = File.binread(path).force_encoding(Encoding::UTF_8)
+      source = File.binread(path, Ast::Lexer::LIMIT + 1).to_s.force_encoding(Encoding::UTF_8)
+      raise ArgumentError, 'DID exceeds size limit' if source.bytesize > Ast::Lexer::LIMIT
       raise ArgumentError, 'Expected UTF-8 DID' unless source.valid_encoding?
 
       stem = name.gsub(/([a-z0-9])([A-Z])/, '\1_\2').downcase
       files = new(source, name).send(:render).to_h do |ext, text|
         [File.join(output, "#{stem}.#{ext}"), text.b]
       end
+      raise ArgumentError, 'Output would replace input' if files.keys.any? { |file| File.identical?(path, file) }
       raise ArgumentError, 'Refusing symbolic link output' if files.keys.any? { |file| File.symlink?(file) }
       return files.all? { |file, data| File.file?(file) && File.binread(file) == data } if check
 

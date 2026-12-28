@@ -222,7 +222,7 @@ end
 
 query_many 只调用 query_raw，输入为 3 至 5 个位置参数组成的数组，不接受 update 调度。按输入顺序返回结果，每项包含从 0 开始的 index、value 和 error。并发数为每批 1 至 64 个工作线程，默认 4，外层调用等待本批完成。排队时间计入总预算，过期项返回 TimeoutError。多个批次可共享同一连接池限制总连接数。连接池只接受 HTTP(S) origin，不携带路径、凭据或查询参数。显式 read_retries 仅用于只读路径，重试间加入随机退避。默认仍使用 Faraday，默认重试次数为零。
 
-## 1.2 candidate · certified reads (#67)
+## 1.2 certified reads
 
 Use `metadata: IcAgent::SystemState.did_metadata(agent)` when constructing
 an Actor to require a certified candid:service after explicit DID and versioned
@@ -267,3 +267,28 @@ native extension or third-party adapter. Late results are discarded.
 TimeoutError represents a deadline or local query cancellation. Batch errors
 stay at the input index. UpdateReceipt cancellation still affects only that
 waiter.
+
+## 1.3 development
+
+CRuby 3.4 remains the minimum. Existing positional routes, hex inputs,
+string keys and SyetemState continue to work. See the [SDK guide](sdk-guide.md)
+for examples of all new calls. The following features are opt-in.
+
+- Agent and Client accept an observer. Pass the same thread-safe callback
+  to both if you need transport and query timing. Avoid blocking callbacks.
+- SystemState timestamps return integer nanoseconds or nil for proven absence.
+  Log ranges require an exclusive end. The bounded iterator can raise
+  ProtocolError after yielding entries. Persist the last consumed index.
+- The new ic-agent executable writes Ruby and RBS files from a local DID.
+  Use a dedicated directory and run --check in CI. Existing Actors need no
+  regeneration. Recursive positions can use untyped in generated RBS.
+- Identity accepts the p256 key type and imports prime256v1 PEM. Changing
+  keys changes your principal. Existing Ed25519 and secp256k1 keys still work.
+- Optional [native verification](../native/README.md) uses an explicitly
+  loaded library. No new dependency is needed for the default Ruby backend.
+  The benchmark for the optional library does not apply to default installs.
+
+To roll back, drain work, reconcile outstanding writes by the original
+identity, effective target and request ID, then close pools. Restore the
+previous application, gem and lockfile together. Retain the same trusted
+root and verification settings. Never resubmit an uncertain update.

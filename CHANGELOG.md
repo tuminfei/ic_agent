@@ -2,7 +2,10 @@
 
 ## 1.3.0 (unreleased)
 
-- Add opt-in timing events for Agent and Client.
+- Add opt-in timing events and an experimental native certificate verifier.
+- Read certified creation and installation times, canister metrics and filtered logs.
+- Generate Ruby clients and RBS from local DID files with ic-agent generate.
+- Support P-256 user identities, PEM imports, external signers and delegations.
 
 ## 1.2.0
 

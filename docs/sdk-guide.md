@@ -183,7 +183,7 @@ simulates losing the response after the local gateway accepted the write.
 
 ## Read certified state
 
-**since 1.2.** For a canister that publishes a public `candid:service`
+**Since 1.2.** For a canister that publishes a public `candid:service`
 metadata entry, let the Actor load its certified DID. The counter example above uses an explicit DID. The function below requires a publishing
 canister when called.
 
@@ -208,7 +208,7 @@ Incomplete proofs and invalid certificates still raise errors.
 
 ## Send and receive bytes
 
-**since 1.2.** Continue the local counter example. Pass a binary
+**Since 1.2.** Continue the local counter example. Pass a binary
 String directly. Use `encode_bytes` only when the service expects Candid.
 
 ```ruby
@@ -239,7 +239,7 @@ agent.query_many(requests, concurrency: 2, timeout: 30).each do |result|
 end
 ```
 
-**since 1.2.** Single queries accept `timeout:` in seconds.
+**Since 1.2.** Single queries accept `timeout:` in seconds.
 `query_raw`, `query_bytes` and `query_many` also accept a thread-safe
 `cancelled:` predicate. A batch shares one deadline including queue time.
 Cancellation is cooperative. An in-flight read can take until its timeout
@@ -248,7 +248,7 @@ corresponding batch item.
 
 ## Use multiple gateways
 
-**since 1.2.** Configure HTTPS origins for one network. This example
+**Since 1.2.** Configure HTTPS origins for one network. This example
 configures the provider without opening a connection. Replace the
 reserved example domains with your trusted gateways before use.
 
