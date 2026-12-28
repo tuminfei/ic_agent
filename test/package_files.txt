@@ -6,6 +6,7 @@ lib/ic_agent/ast/assembler.rb
 lib/ic_agent/ast/did_grammar.treetop
 lib/ic_agent/ast/did_grammar_v1.treetop
 lib/ic_agent/ast/did_grammar_v2.treetop
+lib/ic_agent/ast/lexer.rb
 lib/ic_agent/ast/nested_type_grammar.treetop
 lib/ic_agent/ast/nodes/named_nodes.rb
 lib/ic_agent/ast/nodes/statement_nodes.rb
@@ -13,6 +14,7 @@ lib/ic_agent/ast/nodes/string_literal.rb
 lib/ic_agent/ast/parser.rb
 lib/ic_agent/ast/record_parser.treetop
 lib/ic_agent/ast/statement_parser.rb
+lib/ic_agent/ast/syntax.rb
 lib/ic_agent/ast/variant_parser.treetop
 lib/ic_agent/ast/writer.rb
 lib/ic_agent/candid.rb
