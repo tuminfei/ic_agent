@@ -28,3 +28,7 @@ time. With just 16 samples both nearest-rank p95 and p99 are the maximum.
 This is a smoke test, not a production latency target. Use
 `bundle exec ruby test/agent_concurrency_benchmark.rb` under the offline
 guard for synthetic 20 ms waits without the replica or cryptographic work.
+
+Run `IC_AGENT_RECOVERY=1 bundle exec rake test:integration` to discard the
+successful gateway response locally and wait twice using the original ID.
+The gateway submission and status reads are real. Loss is simulated.

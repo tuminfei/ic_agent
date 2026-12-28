@@ -51,8 +51,15 @@ module IcAgent
     def close: () -> void
   end
 
+  class RouteProvider
+    def initialize: (Array[String], ?clock: ^() -> Numeric) ?{ (String) -> PersistentTransport } -> void
+    def request: (Symbol, String, **untyped) -> HttpTransport::Response
+    def discover!: (Agent, String | Principal | Subnet) -> nil
+    def close: () -> nil
+  end
+
   class Client
-    def initialize: (?String url, ?open_timeout: Numeric, ?read_timeout: Numeric, ?read_retries: Integer, ?transport: (HttpTransport | PersistentTransport)?) -> void
+    def initialize: (?String url, ?open_timeout: Numeric, ?read_timeout: Numeric, ?read_retries: Integer, ?transport: (HttpTransport | PersistentTransport | RouteProvider)?) -> void
     def query: (String canister_id, String data) -> String
     def submit: (String | Subnet, String, String) -> HttpTransport::Response
     def call: (String canister_id, String req_id, String data) -> String

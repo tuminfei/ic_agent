@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative 'persistent_transport'
+require_relative 'route_provider'
 require_relative 'route'
 
 module IcAgent
@@ -53,7 +53,7 @@ module IcAgent
         begin
           response = @transport.request(method, path, **options)
         rescue TransportError => e
-          raise unless remaining.positive? && (e.is_a?(TimeoutError) || e.cause_class == Faraday::ConnectionFailed)
+          raise unless remaining.positive? && (@transport.is_a?(RouteProvider) || e.is_a?(TimeoutError) || e.cause_class == Faraday::ConnectionFailed)
 
           backoff(remaining)
           remaining -= 1

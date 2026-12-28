@@ -234,3 +234,14 @@ absence. Missing proof and invalid certificates raise VerificationError.
 addresses. Synthetic metrics follow agent-rs 775186dc response_authentication.rs
 (named keys, optional high word) and agent-go cbc210ab subnet.go (packed keys).
 The existing SyetemState spelling remains valid.
+
+### Multi-origin transport (#68)
+
+Pass `transport: routes, read_retries: 1` to Client, with
+`routes = IcAgent::RouteProvider.new(['https://ic0.app', 'https://icp-api.io'])`.
+Use one provider per trust root. Each origin gets an independent persistent
+pool. The next attempt rotates and avoids a failed origin for two seconds
+when another origin is available. Writes have one attempt.
+`routes.discover!(agent, effective_id)` explicitly refreshes certified hosts
+(up to 64 total). Failure restores configured hosts and raises. Call
+`routes.close` after use. Active requests release their own pools on return.
