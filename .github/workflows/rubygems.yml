@@ -1,0 +1,161 @@
+name: RubyGems release
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing stable GitHub Release (vX.Y.Z)
+        required: true
+        type: string
+      publish:
+        description: Push the verified asset to RubyGems
+        required: true
+        default: false
+        type: boolean
+  pull_request:
+    paths:
+      - .github/workflows/rubygems.yml
+      - .github/scripts/check-release.rb
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rubygems-${{ github.event.release.tag_name || inputs.tag || github.run_id }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ github.event.release.tag_name || inputs.tag || 'v1.0.0' }}
+
+jobs:
+  validate:
+    if: >-
+      github.repository == 'tuminfei/ic_agent' &&
+      (github.event_name == 'pull_request' ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+       (github.event_name == 'release' && !github.event.release.prerelease && !github.event.release.draft))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      digest: ${{ steps.check.outputs.digest }}
+      commit: ${{ steps.check.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4'
+          bundler: none
+      - name: Verify release, ancestry and digest
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          commit=$(git rev-parse "refs/tags/$TAG^{commit}")
+          git merge-base --is-ancestor "$commit" refs/remotes/origin/main
+          if [[ "$GITHUB_EVENT_NAME" == release ]]; then
+            test "$commit" = "$GITHUB_SHA"
+          fi
+          gh release view "$TAG" --json isDraft,isPrerelease,tagName |
+            jq -e --arg tag "$TAG" '(.tagName == $tag) and (.isDraft == false) and (.isPrerelease == false)'
+          file="ic_agent-${TAG#v}.gem"
+          gh release download "$TAG" -p "$file" -p "$file.sha256" -D "$RUNNER_TEMP"
+          digest=$(sha256sum "$RUNNER_TEMP/$file" | cut -d' ' -f1)
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          mkdir "$RUNNER_TEMP/source"
+          git archive "$commit" | tar -x -C "$RUNNER_TEMP/source"
+      - name: Compare package to tagged sources and test a clean install
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y autoconf automake libtool pkg-config libffi-dev
+          cd "$RUNNER_TEMP/source"
+          file="$RUNNER_TEMP/ic_agent-${TAG#v}.gem"
+          ruby "$GITHUB_WORKSPACE/.github/scripts/check-release.rb" "$TAG" "$file"
+          ruby test/package_check.rb "$file"
+          cd "$RUNNER_TEMP"
+          export GEM_HOME="$RUNNER_TEMP/consumer" GEM_PATH="$RUNNER_TEMP/consumer"
+          gem install --no-document --clear-sources --source https://rubygems.org "$file"
+          ruby source/test/install_check.rb --installed
+          ruby source/test/consumer.rb source/spec/fixtures/legacy/0.2.1.json "${TAG#v}"
+          ruby source/examples/offline.rb
+
+  publish:
+    needs: validate
+    if: >-
+      github.event_name == 'release' ||
+      (github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      DIGEST: ${{ needs.validate.outputs.digest }}
+    steps:
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4'
+          bundler: none
+      - name: Check RubyGems for an existing version and fetch the verified asset
+        id: registry
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          existing=$(curl -fsSL --retry 3 https://rubygems.org/api/v1/versions/ic_agent.json |
+            jq -r --arg v "${TAG#v}" '.[] | select(.number == $v and .platform == "ruby") | .sha')
+          if [[ -n "$existing" ]]; then
+            test "$existing" = "$DIGEST" || { echo "Version already exists with a different digest"; exit 1; }
+            echo "RubyGems already has the verified package"
+            exit 0
+          fi
+          file="ic_agent-${TAG#v}.gem"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" -p "$file"
+          echo "$DIGEST  $file" | sha256sum -c -
+          echo 'push=true' >> "$GITHUB_OUTPUT"
+      - name: Publish once to RubyGems.org
+        if: steps.registry.outputs.push == 'true'
+        env:
+          GEM_HOST_API_KEY: ${{ secrets.RUBYGEMS_API_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$GEM_HOST_API_KEY" || { echo "RUBYGEMS_API_KEY is missing"; exit 1; }
+          gem push --host https://rubygems.org "ic_agent-${TAG#v}.gem" </dev/null
+
+  verify:
+    needs: [validate, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.validate.outputs.commit }}
+          persist-credentials: false
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4'
+          bundler: none
+      - name: Install the exact version from RubyGems and verify the downloaded gem
+        env:
+          DIGEST: ${{ needs.validate.outputs.digest }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y autoconf automake libtool pkg-config libffi-dev
+          cd "$RUNNER_TEMP"
+          export GEM_HOME="$RUNNER_TEMP/consumer" GEM_PATH="$RUNNER_TEMP/consumer"
+          file="ic_agent-${TAG#v}.gem"
+          for attempt in {1..20}; do
+            gem fetch ic_agent --version "${TAG#v}" --clear-sources --source https://rubygems.org || true
+            [[ -f "$file" ]] && break
+            sleep 15
+          done
+          echo "$DIGEST  $file" | sha256sum -c -
+          gem install --no-document --clear-sources --source https://rubygems.org "./$file"
+          ruby "$GITHUB_WORKSPACE/test/install_check.rb" --installed
+          ruby "$GITHUB_WORKSPACE/test/consumer.rb" "$GITHUB_WORKSPACE/spec/fixtures/legacy/0.2.1.json" "${TAG#v}"
+          ruby "$GITHUB_WORKSPACE/examples/offline.rb"
