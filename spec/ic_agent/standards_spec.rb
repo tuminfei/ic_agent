@@ -58,6 +58,17 @@ RSpec.describe IcAgent::Standards do
     expect([ledger.balance_of(owner), ledger.balance_of(recipient)]).to eq([2, amount])
   end
 
+  it 'keeps a multi-byte amount and non-ASCII memo and subaccount binary' do
+    account = described_class::Account.new('2vxsx-fae', subaccount: "\xff".b * 32)
+    expect(agent).to receive(:update_raw).once do |_, method, hex, _, _|
+      args = argument('ICRC-1', method, hex)
+      expect(args).to include('to' => account.to_h, 'memo' => [[0, 255]], 'amount' => 2**90,
+                              'fee' => [2], 'created_at_time' => [10])
+      reply('Ok' => 1)
+    end
+    expect(ledger.transfer(to: account, amount: 2**90, memo: "\x00\xff".b, fee: 2, created_at_time: 10)).to eq('Ok' => 1)
+  end
+
   it 'models expected allowance, expiry, fees and failed debits' do
     now = 1
     balance = 100

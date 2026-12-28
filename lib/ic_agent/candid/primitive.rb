@@ -83,7 +83,7 @@ module IcAgent
       end
 
       def encode_type(_type_table = nil)
-        LEB128.encode_signed(TypeIds::Null).string
+        LEB128.encode_signed(TypeIds::Null).string.b
       end
 
       def decode_value(_b, t)
@@ -111,7 +111,7 @@ module IcAgent
       end
 
       def encode_type(_type_table = nil)
-        LEB128.encode_signed(TypeIds::Empty).string
+        LEB128.encode_signed(TypeIds::Empty).string.b
       end
 
       def decode_value(_b, _t)
@@ -134,11 +134,11 @@ module IcAgent
       end
 
       def encode_value(val)
-        LEB128.encode_signed(val ? 1 : 0).string
+        LEB128.encode_signed(val ? 1 : 0).string.b
       end
 
       def encode_type(_type_table = nil)
-        LEB128.encode_signed(TypeIds::Bool).string
+        LEB128.encode_signed(TypeIds::Bool).string.b
       end
 
       def decode_value(b, t)
@@ -172,7 +172,7 @@ module IcAgent
       end
 
       def encode_type(_type_table = nil)
-        LEB128.encode_signed(TypeIds::Reserved).string
+        LEB128.encode_signed(TypeIds::Reserved).string.b
       end
 
       def decode_value(b, t)
@@ -201,11 +201,11 @@ module IcAgent
         buf = val.encode(Encoding::UTF_8)
         raise ValueError, 'Invalid UTF-8 text' unless buf.valid_encoding?
 
-        LEB128.encode_unsigned(buf.bytesize).string + buf.b
+        LEB128.encode_unsigned(buf.bytesize).string.b + buf.b
       end
 
       def encode_type(_type_table = nil)
-        LEB128.encode_signed(TypeIds::Text).string
+        LEB128.encode_signed(TypeIds::Text).string.b
       end
 
       def decode_value(b, t)
@@ -234,11 +234,11 @@ module IcAgent
       end
 
       def encode_value(val)
-        LEB128.encode_signed(val).string
+        LEB128.encode_signed(val).string.b
       end
 
       def encode_type(_type_table = nil)
-        LEB128.encode_signed(TypeIds::Int).string
+        LEB128.encode_signed(TypeIds::Int).string.b
       end
 
       def decode_value(b, t)
@@ -262,11 +262,11 @@ module IcAgent
       end
 
       def encode_value(val)
-        LEB128.encode_unsigned(val).string
+        LEB128.encode_unsigned(val).string.b
       end
 
       def encode_type(_type_table = nil)
-        LEB128.encode_signed(TypeIds::Nat).string
+        LEB128.encode_signed(TypeIds::Nat).string.b
       end
 
       def decode_value(pipe, t)
@@ -302,7 +302,7 @@ module IcAgent
       end
 
       def encode_type(_type_table = nil)
-        LEB128.encode_signed(id).string
+        LEB128.encode_signed(id).string.b
       end
 
       def decode_value(b, t)
@@ -350,7 +350,7 @@ module IcAgent
       end
 
       def encode_type(_type_table = nil)
-        LEB128.encode_signed(id).string
+        LEB128.encode_signed(id).string.b
       end
 
       def decode_value(b, t)
@@ -398,7 +398,7 @@ module IcAgent
       end
 
       def encode_type(_type_table = nil)
-        LEB128.encode_signed(id).string
+        LEB128.encode_signed(id).string.b
       end
 
       def decode_value(b, t)
@@ -454,12 +454,12 @@ module IcAgent
         else
           raise ValueError, 'Principal should be string or bytes.'
         end
-        l = LEB128.encode_unsigned(buf.size).string
+        l = LEB128.encode_unsigned(buf.size).string.b
         tag + l + buf
       end
 
       def encode_type(_type_table = nil)
-        LEB128.encode_signed(TypeIds::Principal).string
+        LEB128.encode_signed(TypeIds::Principal).string.b
       end
 
       def decode_value(b, t)

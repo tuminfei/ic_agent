@@ -67,14 +67,14 @@ module IcAgent
       end
 
       def encode_value(val)
-        length = LEB128.encode_unsigned(val.length).string
+        length = LEB128.encode_unsigned(val.length).string.b
         vec = val.map { |v| @interior_type.encode_value(v) }
         (length + vec.join).b
       end
 
       def _build_type_table_impl(type_table)
         @interior_type.build_type_table(type_table)
-        op_code = LEB128.encode_signed(TypeIds::Vec).string
+        op_code = LEB128.encode_signed(TypeIds::Vec).string.b
         buffer = @interior_type.encode_type(type_table)
         type_table.add(self, op_code + buffer)
       end
@@ -133,7 +133,7 @@ module IcAgent
 
       def _build_type_table_impl(type_table)
         @type.build_type_table(type_table)
-        op_code = LEB128.encode_signed(TypeIds::Opt).string
+        op_code = LEB128.encode_signed(TypeIds::Opt).string.b
         buffer = @type.encode_type(type_table)
         type_table.add(self, op_code + buffer)
       end
@@ -231,11 +231,11 @@ module IcAgent
           field_value.send(:build_type_table, type_table)
         end
 
-        op_code = LEB128.encode_signed(TypeIds::Record).string
-        length = LEB128.encode_unsigned(@fields.size).string
+        op_code = LEB128.encode_signed(TypeIds::Record).string.b
+        length = LEB128.encode_unsigned(@fields.size).string.b
 
         fields = @fields.map { |k, v|
-          LEB128.encode_unsigned(field_id(k)).string + v.encode_type(type_table)
+          LEB128.encode_unsigned(field_id(k)).string.b + v.encode_type(type_table)
         }.join.b
         type_table.add(self, op_code + length + fields)
       end
@@ -358,7 +358,7 @@ module IcAgent
         idx = 0
         @fields.each do |name, ty|
           if val.key?(name)
-            count = LEB128.encode_unsigned(idx).string
+            count = LEB128.encode_unsigned(idx).string.b
             buf = ty.encode_value(val[name])
             return count + buf
           end
@@ -372,11 +372,11 @@ module IcAgent
         @fields.each do |_, v|
           v.build_type_table(type_table)
         end
-        opCode = LEB128.encode_signed(TypeIds::Variant).string
-        length = LEB128.encode_unsigned(@fields.length).string
+        opCode = LEB128.encode_signed(TypeIds::Variant).string.b
+        length = LEB128.encode_unsigned(@fields.length).string.b
         fields = ''.b
         @fields.each do |k, v|
-          fields += LEB128.encode_unsigned(field_id(k)).string + v.encode_type(type_table)
+          fields += LEB128.encode_unsigned(field_id(k)).string.b + v.encode_type(type_table)
         end
         type_table.add(self, opCode + length + fields)
       end
@@ -458,11 +458,11 @@ module IcAgent
         else
           raise ArgumentError, 'Principal should be string or bytes.'
         end
-        l = LEB128.encode_unsigned(buf.length).string
+        l = LEB128.encode_unsigned(buf.length).string.b
         canister = tag + l + buf
 
         method = method_name.encode('UTF-8').b
-        method_len = LEB128.encode_unsigned(method.bytesize).string
+        method_len = LEB128.encode_unsigned(method.bytesize).string.b
         tag + canister + method_len + method
       end
 
@@ -470,14 +470,14 @@ module IcAgent
         @arg_types.each { |arg| arg.build_type_table(type_table) }
         @ret_types.each { |ret| ret.build_type_table(type_table) }
 
-        op_code = LEB128.encode_signed(TypeIds::Func).string
-        arg_len = LEB128.encode_unsigned(@arg_types.length).string
+        op_code = LEB128.encode_signed(TypeIds::Func).string.b
+        arg_len = LEB128.encode_unsigned(@arg_types.length).string.b
         args = ''
         @arg_types.each { |arg| args += arg.encode_type(type_table) }
-        ret_len = LEB128.encode_unsigned(@ret_types.length).string
+        ret_len = LEB128.encode_unsigned(@ret_types.length).string.b
         rets = ''
         @ret_types.each { |ret| rets += ret.encode_type(type_table) }
-        ann_len = LEB128.encode_unsigned(@annotations.length).string
+        ann_len = LEB128.encode_unsigned(@annotations.length).string.b
         anns = ''
         @annotations.each { |a| anns += _encode_annotation(a) }
         type_table.add(self, op_code + arg_len + args + ret_len + rets + ann_len + anns)
@@ -562,17 +562,17 @@ module IcAgent
         else
           raise ArgumentError, 'Principal should be string or bytes.'
         end
-        l = LEB128.encode_unsigned(buf.length).string
+        l = LEB128.encode_unsigned(buf.length).string.b
         tag + l + buf
       end
 
       def _build_type_table_impl(type_table)
         @fields.each_value { |v| v.build_type_table(type_table) }
-        op_code = LEB128.encode_signed(TypeIds::Service).string
-        length = LEB128.encode_unsigned(@fields.length).string
+        op_code = LEB128.encode_signed(TypeIds::Service).string.b
+        length = LEB128.encode_unsigned(@fields.length).string.b
         fields = ''.b
         @fields.each { |k, v|
-          fields += LEB128.encode_unsigned(k.to_s.bytesize).string + k.to_s.b + v.encode_type(type_table)
+          fields += LEB128.encode_unsigned(k.to_s.bytesize).string.b + k.to_s.b + v.encode_type(type_table)
         }
         type_table.add(self, op_code + length + fields)
       end

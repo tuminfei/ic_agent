@@ -74,6 +74,11 @@ RSpec.describe IcAgent::Ast::Compiler do
     roundtrip(variant, [{ '_7_' => nil }])
   end
 
+  it 'encodes mixed LEB128 and high bytes through a DID method' do
+    types = compile('service:{f:(record {a:nat;b:nat8})->()}')['f'].first
+    expect(roundtrip(types, [{ 'a' => 128, 'b' => 255 }])).to eq('4449444c016c02617d627b01008001ff')
+  end
+
   it 'keeps quoted labels separate from composite type syntax in the wire table' do
     records = compile('service:{f:(record {a:nat;b:nat},record {"a:nat;b":nat})->()}')['f'].first
     roundtrip(records, [{ 'a' => 1, 'b' => 2 }, { 'a:nat;b' => 3 }])
