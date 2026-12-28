@@ -31,6 +31,7 @@ lib/ic_agent/delegate_identity.rb
 lib/ic_agent/errors.rb
 lib/ic_agent/http_transport.rb
 lib/ic_agent/identity.rb
+lib/ic_agent/instrumentation.rb
 lib/ic_agent/interfaces.rb
 lib/ic_agent/interfaces/ICRC-1.json
 lib/ic_agent/interfaces/ICRC-2.json

@@ -41,7 +41,12 @@ elsif ENV['IC_AGENT_CONCURRENCY'] == '1'
   agent.nonce_factory = -> { Random.bytes(16) }
   receipt = agent.submit_update(id, 'increment', args)
   2.times { abort 'Incorrect receipt' unless receipt.wait.first.fetch('value') == 1 }
-  CounterConcurrency.run(port, agent, id, args)
+  if ENV['IC_PROFILE']
+    require_relative 'profile'
+    CounterProfile.run(port, agent, id, args)
+  else
+    CounterConcurrency.run(port, agent, id, args)
+  end
 else
   abort 'Incorrect reply' unless agent.update_raw(id, 'increment', args).first.fetch('value') == 1
 end

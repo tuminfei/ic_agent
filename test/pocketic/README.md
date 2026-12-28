@@ -32,3 +32,12 @@ guard for synthetic 20 ms waits without the replica or cryptographic work.
 Run `IC_AGENT_RECOVERY=1 bundle exec rake test:integration` to discard the
 successful gateway response locally and wait twice using the original ID.
 The gateway submission and status reads are real. Loss is simulated.
+
+For #73 set IC_AGENT_CONCURRENCY=1 and IC_PROFILE=default or pool.
+Each of two fresh instances measures 500 verified reads per width by
+default (override IC_SAMPLES for smoke runs). Each wave starts before
+query_many, so elapsed times include worker creation and queueing. Pool
+size is 16. JSON lines contain sorted seconds, throughput, CPU seconds,
+HTTP count, GC cycles, end RSS in KiB and remaining thread count. Combine
+the two sorted samples for nearest-rank percentiles. Use identical hardware,
+Ruby and harness files when comparing the v1.2.0 checkout.

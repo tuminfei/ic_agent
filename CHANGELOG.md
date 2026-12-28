@@ -1,6 +1,10 @@
 # Changes
 
-## 1.2.0 (unreleased)
+## 1.3.0 (unreleased)
+
+- Add opt-in timing events for Agent and Client.
+
+## 1.2.0
 
 - Add an offline Go peer alongside Rust and JS.
 - Read certified canister metadata, subnet metrics and boundary nodes.

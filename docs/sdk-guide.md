@@ -12,15 +12,14 @@ and a status check fit together.
 
 ## Install
 
-Use CRuby 3.4 or later. Examples work with the **1.1.0 release** unless
-marked **1.2 candidate**. For a Bundler application, add the gem to your
+Use CRuby 3.4 or later. Examples work with the **1.2.0 release** unless marked **1.3 development**. For a Bundler application, add the gem to your
 Gemfile and run `bundle install`.
 
 ```ruby
-gem 'ic_agent', '1.1.0'
+gem 'ic_agent', '1.2.0'
 ```
 
-For the **1.2 candidate**, use the local checkout containing the candidate
+For **1.3 development**, use the local checkout containing the candidate
 code. Replace the Gemfile entry above with the following line, adjusting
 the path relative to your application's Gemfile.
 
@@ -67,7 +66,7 @@ an encoded empty argument list when called through Agent.
 | A service description (DID) | `Actor#invoke` or an Actor method | Array of Ruby values, e.g. `[42]` |
 | Hex-encoded Candid arguments | `query_raw` or `update_raw` | Candid result entries with string keys, or bytes for a non-DIDL reply |
 | A write whose status you need later | `submit_update` then `wait` | An UpdateReceipt, then the decoded result |
-| An opaque payload, even one starting with DIDL | `query_bytes` or `update_bytes` **(1.2 candidate)** | A binary Ruby String |
+| An opaque payload, even one starting with DIDL | `query_bytes` or `update_bytes` **(since 1.2)** | A binary Ruby String |
 | An ICRC ledger | `Standards::Ledger` | Method-specific value, e.g. an integer balance |
 
 An Actor uses the DID to encode arguments and choose query or update.
@@ -184,7 +183,7 @@ simulates losing the response after the local gateway accepted the write.
 
 ## Read certified state
 
-**1.2 candidate.** For a canister that publishes a public `candid:service`
+**since 1.2.** For a canister that publishes a public `candid:service`
 metadata entry, let the Actor load its certified DID. The counter example above uses an explicit DID. The function below requires a publishing
 canister when called.
 
@@ -209,7 +208,7 @@ Incomplete proofs and invalid certificates still raise errors.
 
 ## Send and receive bytes
 
-**1.2 candidate.** Continue the local counter example. Pass a binary
+**since 1.2.** Continue the local counter example. Pass a binary
 String directly. Use `encode_bytes` only when the service expects Candid.
 
 ```ruby
@@ -240,7 +239,7 @@ agent.query_many(requests, concurrency: 2, timeout: 30).each do |result|
 end
 ```
 
-**1.2 candidate.** Single queries accept `timeout:` in seconds.
+**since 1.2.** Single queries accept `timeout:` in seconds.
 `query_raw`, `query_bytes` and `query_many` also accept a thread-safe
 `cancelled:` predicate. A batch shares one deadline including queue time.
 Cancellation is cooperative. An in-flight read can take until its timeout
@@ -249,7 +248,7 @@ corresponding batch item.
 
 ## Use multiple gateways
 
-**1.2 candidate.** Configure HTTPS origins for one network. This example
+**since 1.2.** Configure HTTPS origins for one network. This example
 configures the provider without opening a connection. Replace the
 reserved example domains with your trusted gateways before use.
 
@@ -308,3 +307,14 @@ requests, signed envelopes, private keys or raw replies.
 
 [Back to the README](../README.md) · [Migration notes](migration.md) ·
 [Offline tests](../README.md#development-and-offline-tests)
+
+## Timing events (1.3 development)
+
+Pass the same thread-safe callable as `observer:` to Client and Agent.
+For example, use `events = Queue.new` and `observer: events.method(:push)`.
+The callback receives a frozen hash with `:phase`, monotonic `:seconds`
+and `:completed`. Client emits http, submit and retry (backoff).
+Agent emits queue, verify_query, verify_state and decode (query result).
+Completion means the measured block returned, including HTTP error responses.
+Callbacks run synchronously and should return immediately. StandardError
+from an observer is ignored to preserve the original operation outcome.

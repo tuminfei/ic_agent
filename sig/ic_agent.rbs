@@ -59,7 +59,7 @@ module IcAgent
   end
 
   class Client
-    def initialize: (?String url, ?open_timeout: Numeric, ?read_timeout: Numeric, ?read_retries: Integer, ?transport: (HttpTransport | PersistentTransport | RouteProvider)?) -> void
+    def initialize: (?String url, ?open_timeout: Numeric, ?read_timeout: Numeric, ?read_retries: Integer, ?transport: (HttpTransport | PersistentTransport | RouteProvider)?, ?observer: observer?) -> void
     def query: (String | Principal | Subnet canister_id, String data, ?budget: (^() -> Numeric?)?) -> String
     def submit: (String | Subnet, String, String) -> HttpTransport::Response
     def call: (String canister_id, String req_id, String data) -> String
@@ -153,7 +153,7 @@ module IcAgent
   end
 
   class Agent
-    def initialize: (untyped, Client, ?untyped, ?Integer, ?String, ?verify_query_signatures: bool) -> void
+    def initialize: (untyped, Client, ?untyped, ?Integer, ?String, ?verify_query_signatures: bool, ?observer: observer?) -> void
     def query_many: (Array[Array[untyped]], ?concurrency: Integer, ?timeout: Numeric, ?cancelled: (^() -> bool)?) -> Array[QueryBatch::Result]
     def submit_update: (String | Principal, String, String, ?untyped, ?untyped, ?timeout: Numeric) -> UpdateReceipt
     def resume_update: (String | Principal | Subnet, String, ?untyped, ?bytes: bool) -> UpdateReceipt
@@ -495,6 +495,12 @@ module IcAgent
     attr_reader effective_id: String | Principal | Subnet
     def inspect: () -> String
     def wait: (?timeout: Numeric, ?delay: Numeric, ?cancelled: ^() -> bool) -> untyped
+  end
+
+  type observer = ^(Hash[Symbol, untyped]) -> void
+  module Instrumentation
+    def self.measure: [A] (observer?, Symbol) { () -> A } -> A
+    def self.emit: (observer, Symbol, Float, bool) -> untyped
   end
 
   class QueryBatch

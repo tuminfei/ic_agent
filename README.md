@@ -7,10 +7,10 @@ a canister's DID to an Actor, sign requests and verify certified responses.
 [IC compatibility](#ic-compatibility) · [Migration](docs/migration.md) ·
 [Performance](#performance-report) · [Tests](#development-and-offline-tests) · [MIT license](LICENSE.txt)
 
-## 1.2.0 candidate
+## 1.2.0 release
 
 The source branch adds [certified state, multiple gateways and binary calls](docs/migration.md#12-candidate--certified-reads-67).
-The installation instructions below still refer to the released 1.1.0.
+The installation instructions below use the published gem.
 The following example assumes an existing Agent and a canister exposing a
 certified public DID and a query named get returning a single value.
 
@@ -24,7 +24,7 @@ decoded = IcAgent::Candid.decode_bytes(reply)
 
 ## IC compatibility
 
-For **ic_agent 1.0.0, 1.0.1 and 1.1.0**, check the endpoints your gateway exposes.
+For **ic_agent 1.0.0, 1.0.1, 1.1.0 and 1.2.0**, check the endpoints your gateway exposes.
 The SDK uses several versions of the [IC HTTPS interface](https://docs.internetcomputer.org/references/ic-interface-spec/https-interface/).
 A successful status request alone does not establish query or update support.
 No minimum replica build or dfx version has been established.
@@ -80,6 +80,7 @@ simulated state. No mainnet writes are part of this test suite.
 | --- | --- |
 | 1.0.0 | GitHub release with the IC routes above, Candid byte adapters and signed queries |
 | 1.0.1 | Updates BLS and enum dependencies and adds native build diagnostics |
+| 1.2.0 | Certified state, gateway rotation, binary calls and query deadlines. |
 | 1.1.0 | Compiles DID with StringScanner and recursive descent, uses binary Candid internally, and adds update receipts, bounded queries and optional persistent HTTP. The public hex API remains available. |
 
 Use Ruby 3.4.0 or later. For native build prerequisites, see
@@ -88,15 +89,15 @@ Use Ruby 3.4.0 or later. For native build prerequisites, see
 [RubyGems listing](https://rubygems.org/gems/ic_agent) separately before
 selecting a version. A branch version may be unreleased.
 
-Install the 1.1.0 release from RubyGems or download the gem
+Install the 1.2.0 release from RubyGems or download the gem
 and its SHA-256 file from [GitHub Releases](https://github.com/tuminfei/ic_agent/releases).
 The [Docker image](https://hub.docker.com/r/tuminfei1981/ruby_ic_agent) contains
 the development environment and runs offline checks by default.
 
 ```sh
-gem install ic_agent -v 1.1.0
-ruby -e 'gem "ic_agent", "= 1.1.0"; require "ic_agent"; puts IcAgent::VERSION'
-docker pull tuminfei1981/ruby_ic_agent:1.1.0
+gem install ic_agent -v 1.2.0
+ruby -e 'gem "ic_agent", "= 1.2.0"; require "ic_agent"; puts IcAgent::VERSION'
+docker pull tuminfei1981/ruby_ic_agent:1.2.0
 ```
 
 ### Building a candidate from source
@@ -268,7 +269,8 @@ The middle snapshot still reports version 1.0.0. Use its commit ID to identify i
 Each cell shows **process CPU time / elapsed time** per operation in the
 indicated unit. The last column compares process CPU time with 1.0.0.
 
-| Workload | 1.0.0 | AST only | 1.1.0 | CPU change |
+| Workload | 1.0.0 | AST only | 1.2.0 | Certified state, gateway rotation, binary calls and query deadlines. |
+| 1.1.0 | CPU change |
 | --- | ---: | ---: | ---: | ---: |
 | Single-method Actor, µs | 361 / 2,009 | 56 / 66 | 57 / 96 | 6.3× faster |
 | Actor with 16 nested options, µs | 74,624 / 221,647 | 177 / 323 | 112 / 142 | 668× faster |
@@ -282,7 +284,8 @@ indicated unit. The last column compares process CPU time with 1.0.0.
 **Ruby objects allocated per operation** help separate reduced work from
 changes in host load. They do not measure peak memory.
 
-| Workload | 1.0.0 | AST only | 1.1.0 |
+| Workload | 1.0.0 | AST only | 1.2.0 | Certified state, gateway rotation, binary calls and query deadlines. |
+| 1.1.0 |
 | --- | ---: | ---: | ---: |
 | Single-method Actor | 759 | 207 | 207 |
 | Nested options | 126,795 | 404 | 404 |
