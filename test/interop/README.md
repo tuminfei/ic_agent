@@ -16,13 +16,13 @@ bundle exec ruby test/interop/proof.rb
 
 X1 compares both sender principals and the request ID of a query with
 expiry 127 and one text argument. Each curve gets one deterministic offline-only test identity shared
-over stdin within a run. Ruby checks both reference signatures. Rust and Node verify the Ruby signature
+over stdin within a run. Ruby checks all three reference signatures. Rust, Go and Node verify the Ruby signature
 with the public key from their imported identity and reject a modified
 message. The public sender and request ID pairs agreed by both references
 are frozen in check.rb. No
 serialized secret belongs in a log or fixture. X2 compares the UTF-8 text
 测试 in both directions for each reference SDK. X3 uses the same BLS root,
-tree and certificate in all three implementations per case. All must accept
+tree and certificate in all four implementations per case. All must accept
 fresh evidence and reject evidence 600 seconds old or changed after signing.
 The certificate clock and disposable root vary across runs. No network
 round trip is involved. The 0.2.1 Ruby contracts are replayed separately
