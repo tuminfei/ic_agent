@@ -221,3 +221,16 @@ end
 ```
 
 query_many 只调用 query_raw，输入为 3 至 5 个位置参数组成的数组，不接受 update 调度。按输入顺序返回结果，每项包含从 0 开始的 index、value 和 error。并发数为每批 1 至 64 个工作线程，默认 4，外层调用等待本批完成。排队时间计入总预算，过期项返回 TimeoutError。多个批次可共享同一连接池限制总连接数。连接池只接受 HTTP(S) origin，不携带路径、凭据或查询参数。显式 read_retries 仅用于只读路径，重试间加入随机退避。默认仍使用 Faraday，默认重试次数为零。
+
+## 1.2 candidate · certified reads (#67)
+
+Use `metadata: IcAgent::SystemState.did_metadata(agent)` when constructing
+an Actor to require a certified candid:service after explicit DID and versioned
+cache checks. Only `allow_legacy: true` permits the legacy query on proven
+absence. Missing proof and invalid certificates raise VerificationError.
+`canister_metadata(agent, id, name)` returns bytes or nil for proven absence.
+`subnet_metrics(agent, subnet_id)` returns string keys and integer counters.
+`api_boundary_nodes(agent, effective_id)` returns node IDs, domains and
+addresses. Synthetic metrics follow agent-rs 775186dc response_authentication.rs
+(named keys, optional high word) and agent-go cbc210ab subnet.go (packed keys).
+The existing SyetemState spelling remains valid.

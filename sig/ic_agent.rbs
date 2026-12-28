@@ -284,6 +284,10 @@ module IcAgent
     def self.sign_request: (Hash[String, untyped], Identity | DelegateIdentity | ExternalIdentity, ?effective_id: untyped) -> [String, String]
   end
   class SyetemState
+    def self.canister_metadata: (Agent, String, String) -> String?
+    def self.did_metadata: (Agent, ?allow_legacy: bool) -> ^(String) -> String?
+    def self.subnet_metrics: (Agent, String | Principal) -> Hash[String, Integer]
+    def self.api_boundary_nodes: (Agent, String | Principal | Subnet) -> Array[Hash[String, String]]
     def self.time: (Agent, String) -> Integer
     def self.subnet_public_key: (Agent, String, String) -> String
     def self.subnet_canister_ranges: (Agent, String, String) -> Array[Array[Principal]]
