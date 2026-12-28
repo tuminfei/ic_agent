@@ -4,6 +4,8 @@
 
 基线为 dd28cf087c1efea7397a51130662c0afdeca8fb8，旧 SDK 行为继续按 4f29e81 追溯。承接 #22，不修改 #37 的版本计划。当前只涉及 DID 文本、方法表和字段 ID 传递。签名、网络重试、资产操作、导入文件加载、发版均不在范围内。每项依赖上一项。实现者提供复现步骤，维护者复核差异与回退，独立评审和当前提交 CI 完成之前保持开放。
 
+2026-12-28 补充 [ICP-043 官方与公开项目验收报告](../test/did/upstream/README.md)。下文 ICP-042 的 167 例是上一轮记录，新增比较器测试后为 169 例。外部样本单独断网回放。
+
 ## 实施顺序
 
 | 任务 | 改动及交付边界 | 进入下一阶段的检查 |
@@ -14,6 +16,7 @@
 | [ICP-040 · #51](https://github.com/tuminfei/ic_agent/issues/51) | Actor 仅在完整编译后绑定实例方法。Parser 和 Nodes 提供旧查询和 Writer 投影 | 四来源调用的参数字节、返回类型、路由相同。非法显式 DID 零回退。异签名交替与并行各 100 次。重放 Governance、NFT 及 #45 的旧构造器断言 |
 | [ICP-041 · #52](https://github.com/tuminfei/ic_agent/issues/52) | 移除六份语法和旧构树代码。同步 require、gemspec、锁文件、manifest、安装检查与迁移说明 | 冻结检查成功。无 Git 构建，核对清单、RBS、SHA-256。独立 GEM_HOME 在仓库外加载 gem 并构造 Actor，旧依赖未加载 |
 | [ICP-042 · #53](https://github.com/tuminfei/ic_agent/issues/53) | 对照 Rust、Go、JS 和旧版。检查吞吐、分配量、回归、覆盖率、Lint 和 #45 | 两个种子的非空 ID 集合一致，无失败、跳过、出站。整体覆盖率 ≥90%，核心 ≥95%，无新增 Lint。平台 CI 和独立评审单独记录 |
+| [ICP-043 · #54](https://github.com/tuminfei/ic_agent/issues/54) | 固定 52 份上游入口与 4 份依赖。Rust 生成参照，Ruby 断网比较 | 35 份直读服务、2 份类型文档、9 份反例、6 份离线展开服务均符合预期。490 个方法签名匹配。保留导入限制与比较器负向检查 |
 
 实现将类型环境放在 Resolver 与 Compiler 的实例变量中，AST 节点由 Syntax::Node 表示。保留的 Nodes 仅为适配器。编码器继续使用原有 Candid 类型。旧数值键与文本冲突时的映射见迁移说明。性能对比仅记录同环境实测值，未设提速倍数门槛。
 
