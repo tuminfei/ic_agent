@@ -6,6 +6,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends autoconf automa
 FROM base AS package
 RUN gem install bundler -v 4.1.4 --no-document
 COPY Gemfile ic_agent.gemspec README.md LICENSE.txt ./
+COPY exe/ exe/
 COPY lib/ lib/
 COPY sig/ sig/
 COPY Gemfile.lock ./

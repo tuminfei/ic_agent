@@ -527,3 +527,9 @@ module IcAgent
     end
   end
 end
+
+module IcAgent
+  class Codegen
+    def self.generate: (String, name: String, ?output: String, ?check: bool) -> bool
+  end
+end

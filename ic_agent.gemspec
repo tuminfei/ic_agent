@@ -20,8 +20,10 @@ Gem::Specification.new do |spec|
   spec.metadata['documentation_uri'] = 'https://tuminfei.github.io/ic_agent.github.com/'
 
   spec.files = Dir.chdir(__dir__) do
-    Dir['lib/**/*.rb', 'lib/ic_agent/interfaces/*.json', 'sig/**/*.rbs', 'README.md', 'LICENSE.txt'].sort
+    Dir['exe/ic-agent', 'lib/**/*.rb', 'lib/ic_agent/interfaces/*.json', 'sig/**/*.rbs', 'README.md', 'LICENSE.txt'].sort
   end
+  spec.bindir = 'exe'
+  spec.executables = ['ic-agent']
   spec.require_paths = ['lib']
 
   spec.add_dependency 'base64', '~> 0.2'

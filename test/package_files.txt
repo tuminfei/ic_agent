@@ -1,5 +1,6 @@
 LICENSE.txt
 README.md
+exe/ic-agent
 lib/ic_agent.rb
 lib/ic_agent/agent.rb
 lib/ic_agent/ast/compiler.rb
@@ -23,6 +24,7 @@ lib/ic_agent/cbor.rb
 lib/ic_agent/certificate.rb
 lib/ic_agent/certification.rb
 lib/ic_agent/client.rb
+lib/ic_agent/codegen.rb
 lib/ic_agent/common/cycles_wallet.rb
 lib/ic_agent/common/governance.rb
 lib/ic_agent/common/ledger.rb

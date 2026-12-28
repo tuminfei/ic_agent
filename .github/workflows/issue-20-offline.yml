@@ -110,9 +110,12 @@ jobs:
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: '4.0'
-          bundler: none
+          bundler: '4.1.4'
+      - run: sudo apt-get install -y autoconf automake libtool pkg-config libffi-dev
+      - run: BUNDLE_FROZEN=true bundle install
       - run: gem install steep -v 2.2.0 --no-document
       - run: bash test/types/check.sh
+      - run: bash test/types/codegen.sh
   pocketic:
     runs-on: ubuntu-24.04
     timeout-minutes: 20

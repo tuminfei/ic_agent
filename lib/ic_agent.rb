@@ -11,6 +11,7 @@ require_relative 'ic_agent/agent'
 require_relative 'ic_agent/certificate'
 require_relative 'ic_agent/system_state'
 require_relative 'ic_agent/canister'
+require_relative 'ic_agent/codegen'
 
 require_relative 'ic_agent/ast/parser'
 require_relative 'ic_agent/ast/writer'

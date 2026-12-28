@@ -338,3 +338,21 @@ pages and raises ProtocolError on a stalled cursor or exhausted request limit.
 Retained logs can have gaps. Authorization failures propagate to the caller.
 An absent certified timestamp returns nil. Incomplete proofs raise
 VerificationError. Last install includes snapshot restoration.
+
+## Generate a client (1.3 development)
+
+Run inside an application with the development gem installed. Choose a new
+class name and a dedicated output directory. Generation replaces the named
+.rb and .rbs files. Check mode only compares them and exits nonzero on drift.
+
+```sh
+bundle exec ic-agent generate counter.did --name Counter --output lib/canisters
+bundle exec ic-agent generate counter.did --name Counter --output lib/canisters --check
+```
+
+Load the Ruby file with `require_relative 'lib/canisters/counter'` and add
+the output directory to the Steep signature paths. Use
+`Counter.new(agent, id).get` for a counter with a get query. Results are
+arrays like Actor results. Use `invoke('class')` for reserved names.
+Recursive references and complex fields use conservative untyped annotations.
+No DID or replacement schema is downloaded.
