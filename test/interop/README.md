@@ -56,3 +56,9 @@ in memory. Go checks each decoded value and compares the Ruby bytes with its own
 Ruby decodes each Go result with the original types and checks the values.
 The extended vectors cover Ruby and Go only. Report any peer difference
 before changing a fixture.
+
+For #77 rebuild both peers. check.rb also creates a fresh temporary
+prime256v1 identity. Rust imports PKCS#8 and Go imports SEC1 over stdin.
+Both return the public DER, sender, request ID, signature and encoded text.
+The Ruby harness checks them in memory. Do not capture peer stdin.
+The JS peer still covers Ed25519 and secp256k1 only.

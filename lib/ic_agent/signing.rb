@@ -7,10 +7,21 @@ require_relative 'errors'
 
 module IcAgent
   module Signing
+    P256_PREFIX = ['3059301306072a8648ce3d020106082a8648ce3d03010703420004'].pack('H*').freeze
+    private_constant :P256_PREFIX
+
     module_function
 
     def verify(der, message, signature)
       return false unless signature.is_a?(String) && signature.bytesize == 64
+
+      if der.is_a?(String) && der.bytesize == 91 && der.b.start_with?(P256_PREFIX)
+        key = OpenSSL::PKey.read(der)
+        return false unless key.check_key && key.public_to_der == der.b
+
+        pair = signature.b.unpack('a32a32').map { |part| OpenSSL::ASN1.Integer(OpenSSL::BN.new(part, 2)) }
+        return key.verify('SHA256', OpenSSL::ASN1.Sequence(pair).to_der, message)
+      end
 
       case der
       when /\A\x30\x2a/n
@@ -24,7 +35,7 @@ module IcAgent
                                         Secp256k1::PublicKey.from_data(der.byteslice(-65, 65)),
                                         Digest::SHA256.digest(message))
       end
-    rescue Ed25519::VerifyError, Secp256k1::Error, ArgumentError
+    rescue OpenSSL::OpenSSLError, Ed25519::VerifyError, Secp256k1::Error, ArgumentError
       false
     end
   end

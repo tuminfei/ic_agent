@@ -1328,6 +1328,7 @@ dependencies = [
  "ic-verify-bls-signature",
  "k256",
  "leb128",
+ "p256",
  "serde",
  "serde_bytes",
  "serde_cbor_2",

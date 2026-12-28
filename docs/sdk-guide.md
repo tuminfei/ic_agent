@@ -356,3 +356,20 @@ the output directory to the Steep signature paths. Use
 arrays like Actor results. Use `invoke('class')` for reserved names.
 Recursive references and complex fields use conservative untyped annotations.
 No DID or replacement schema is downloaded.
+
+## P-256 user identities (1.3 development)
+
+```ruby
+identity = IcAgent::Identity.new('', 'p256') # temporary identity
+public_key = identity.der_pubkey
+external = IcAgent::ExternalIdentity.new(public_key) do |message|
+  identity.sign(message).last # replace with a trusted signer
+end
+```
+
+Import a private key with `IcAgent::Identity.from_pem(pem, password: password)`.
+Use a named prime256v1 curve. External signers receive the message bytes
+and must use ECDSA with SHA-256, returning a 64-byte compact signature.
+The SDK verifies the result. Keep private inputs out of logs and source
+control. A new key changes the sender. Preserve the original identity for
+outstanding updates. This is independent of canister threshold services.

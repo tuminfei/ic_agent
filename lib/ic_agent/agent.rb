@@ -172,7 +172,7 @@ module IcAgent
 
         cert = read_state_raw(query_canister_id, [['subnet']], false)
         Instrumentation.measure(@observer, :verify_query) do
-          Certification.new(@root_key, native_bls: @native_bls).verify_query!(response, req_id, cert, query_canister_id)
+          certification.verify_query!(response, req_id, cert, query_canister_id)
         end
       end
       @query_budget&.call
@@ -291,7 +291,7 @@ module IcAgent
     end
 
     def verify(cert, canister_id)
-      Certification.new(@root_key, native_bls: @native_bls).verify!(cert, canister_id)
+      certification.verify!(cert, canister_id)
     end
 
     def extract_der(der)
@@ -299,6 +299,12 @@ module IcAgent
     end
 
     private
+
+    def certification
+      return Certification.new(@root_key) unless @native_bls
+
+      Certification.new(@root_key, native_bls: @native_bls)
+    end
 
     # Per-call state must stay writable even when the shared Agent is frozen.
     def operation_copy

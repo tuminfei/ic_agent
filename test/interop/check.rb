@@ -42,3 +42,21 @@ vectors.each do |type, expected|
   GoPeer.identity(type, identity, arg, signature_hex, expected)
 end
 GoPeer.vectors
+
+# Fresh P-256 material for the Rust and Go peers only. Compare all three
+# implementations directly without recording the private key or signature.
+identity = IcAgent::Identity.new('', 'p256')
+arg = IcAgent::Candid.encode([{ type: IcAgent::Candid::BaseTypes.text, value: '测试' }])
+req = { 'request_type' => 'query', 'sender' => identity.sender.bytes, 'ingress_expiry' => 127, 'arg' => [arg].pack('H*') }
+message = 'ic-agent-ruby-fixture'.b
+signature = identity.sign(message).last.unpack1('H*')
+rust = ENV.fetch('IC_RUST_CHECK', File.join(__dir__, 'rust/target/debug/ic-agent-ruby-check'))
+output, _, status = Open3.capture3(rust, 'p256', arg, stdin_data: signature + "\n" + identity.to_pem)
+abort 'Rust P-256 fixture failed' unless status.success?
+sender, signed, request, encoded, public_key = output.lines.map(&:strip)
+abort 'P-256 DER mismatch' unless public_key == identity.der_pubkey.unpack1('H*')
+abort 'P-256 principal mismatch' unless sender == identity.sender.to_str
+abort 'P-256 request mismatch' unless request == IcAgent::Utils.to_request_id(req).unpack1('H*')
+abort 'P-256 response mismatch' unless encoded == arg && identity.verify(message, [signed].pack('H*'))
+puts 'PASS Rust P-256 sender, request ID, signatures and Candid'
+GoPeer.identity('p256', identity, arg, signature, [sender, request])
