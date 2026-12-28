@@ -191,7 +191,7 @@ replies decode directly from the transport bytes. Timeouts and unknown
 outcomes retain the original request ID. Use wait to resume and avoid
 submitting the same update again.
 
-## Agent 并发与回执（Epic #55 开发版）
+## Agent 并发与回执（1.1.0 · Epic #55）
 
 原有 query_raw、update_raw、submit 和 wait 继续可用。旧的 timeout: 0 仍会提交一次。正数更新期限从签名前开始计算，准备阶段超时会抛出 IcAgent::TimeoutError，此时尚未提交。提交后结果不明会抛出 IcAgent::UnknownOutcomeError，请保存其二进制 request_id 并查状态，切勿自动重发。
 

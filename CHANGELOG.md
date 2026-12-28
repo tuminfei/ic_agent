@@ -1,12 +1,16 @@
 # Changes
 
-## 1.1.0 (unreleased)
+## 1.1.0
+
+- Replace Treetop and RubyTree with a bounded StringScanner DID parser and compiler. See the [migration notes](docs/migration.md#did-text-and-schema-inspection) for changed AST internals.
+- Add update receipts, status recovery, cancellable waits, bounded queries and opt-in HTTP connection reuse. Explicit nonce factories now affect request IDs.
+- Keep distinct quoted field names separate on the wire and encode large integers next to binary fields without encoding conflicts.
 
 - Read and write binary Candid directly, retaining the hexadecimal entry points.
 - Separate signed request construction, reply handling and update polling from Agent.
 - Add byte-level, schema and protocol regression checks and a large-message benchmark.
 
-## 1.0.1 (unreleased)
+### Dependency updates developed on the 1.0.1 branch and shipped in 1.1.0
 
 - Update BLS and enum dependencies. Refresh the locked h2c and rubyzip versions.
 - Add offline native build checks and system library instructions.
