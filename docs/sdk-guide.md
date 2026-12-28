@@ -318,3 +318,23 @@ Agent emits queue, verify_query, verify_state and decode (query result).
 Completion means the measured block returned, including HTTP error responses.
 Callbacks run synchronously and should return immediately. StandardError
 from an observer is ignored to preserve the original operation outcome.
+
+## Management reads (1.3 development)
+
+```ruby
+management = IcAgent::Standards::Management.new(agent)
+metrics = management.canister_metrics(id)
+recent = management.fetch_canister_logs(id)
+page = management.fetch_canister_logs(id, by_timestamp_nanos: start_ns...end_ns)
+logs = management.each_canister_log(id, by_idx: 0...500, max_requests: 10)
+created = IcAgent::SystemState.canister_creation_timestamp(agent, id)
+deployed = IcAgent::SystemState.last_install_timestamp(agent, id)
+```
+
+Use an authorized Agent, a target canister ID and integer nanoseconds.
+Log filters are half-open. Unfiltered reads can omit older entries.
+Index iteration advances past the last returned index, tolerates overlapping
+pages and raises ProtocolError on a stalled cursor or exhausted request limit.
+Retained logs can have gaps. Authorization failures propagate to the caller.
+An absent certified timestamp returns nil. Incomplete proofs raise
+VerificationError. Last install includes snapshot restoration.

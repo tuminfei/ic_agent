@@ -6,6 +6,26 @@ require_relative 'cbor'
 
 module IcAgent
   class SyetemState
+    def self.canister_creation_timestamp(agent, canister_id)
+      certified_timestamp(agent, canister_id, 'canister_creation_timestamp')
+    end
+
+    def self.last_install_timestamp(agent, canister_id)
+      certified_timestamp(agent, canister_id, 'last_install_timestamp')
+    end
+
+    def self.certified_timestamp(agent, target, field)
+      bytes = certified_leaf(agent, target, ['canister', Principal.from_str(target).bytes, field])
+      return nil unless bytes
+
+      if bytes.bytesize.between?(1, 10) && bytes.getbyte(-1) < 128
+        value = LEB128.decode_unsigned(StringIO.new(bytes))
+        return value if value < 2**64 && LEB128.encode_unsigned(value).string.b == bytes
+      end
+      raise DecodeError, 'Invalid certified timestamp'
+    end
+    private_class_method :certified_timestamp
+
     def self.canister_metadata(agent, canister_id, name)
       path = ['canister', Principal.from_str(canister_id).bytes, 'metadata', name]
       certified_leaf(agent, canister_id, path)

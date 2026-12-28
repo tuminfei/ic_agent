@@ -206,6 +206,10 @@ module IcAgent
     end
     class Management < Service
       def initialize: (Agent) -> void
+      def canister_metrics: (String) -> Hash[String, untyped]
+      def fetch_canister_logs: (String, ?by_idx: Range[Integer]?, ?by_timestamp_nanos: Range[Integer]?) -> Array[Hash[String, untyped]]
+      def each_canister_log: (String, by_idx: Range[Integer], ?max_requests: Integer) -> Enumerator[Hash[String, untyped], nil]
+                           | (String, by_idx: Range[Integer], ?max_requests: Integer) { (Hash[String, untyped]) -> void } -> nil
       def call: (String | Symbol, ?Hash[String, untyped], ?subnet: String?) -> untyped
     end
     class Governance < Service
@@ -298,6 +302,8 @@ module IcAgent
     def self.sign_request: (Hash[String, untyped], Identity | DelegateIdentity | ExternalIdentity, ?effective_id: untyped) -> [String, String]
   end
   class SyetemState
+    def self.canister_creation_timestamp: (Agent, String) -> Integer?
+    def self.last_install_timestamp: (Agent, String) -> Integer?
     def self.canister_metadata: (Agent, String, String) -> String?
     def self.did_metadata: (Agent, ?allow_legacy: bool) -> ^(String) -> String?
     def self.subnet_metrics: (Agent, String | Principal) -> Hash[String, Integer]
@@ -377,6 +383,10 @@ module IcAgent
   end
   module Common
     class Management
+      def canister_metrics: (String) -> Hash[String, untyped]
+      def fetch_canister_logs: (String, ?by_idx: Range[Integer]?, ?by_timestamp_nanos: Range[Integer]?) -> Array[Hash[String, untyped]]
+      def each_canister_log: (String, by_idx: Range[Integer], ?max_requests: Integer) -> Enumerator[Hash[String, untyped], nil]
+                           | (String, by_idx: Range[Integer], ?max_requests: Integer) { (Hash[String, untyped]) -> void } -> nil
       def call: (String | Symbol, ?Hash[String, untyped], ?subnet: String?) -> untyped
       attr_accessor identity: Identity
       attr_accessor client: Client
