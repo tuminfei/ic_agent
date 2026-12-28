@@ -1,0 +1,8 @@
+github.com/0x51-dev/upeg v0.1.5 h1:wbggXZSJbI0ln+5sy77Y/y+1d6fB41VoA6J/840+6Cc=
+github.com/0x51-dev/upeg v0.1.5/go.mod h1:ts9/Zafxb9W9drZFTmQNMR7kLOyHyBw37NuowyiDork=
+github.com/aviate-labs/agent-go v0.10.0-alpha h1:iX8pyRl/JihuIfe77xypYBQmeRibk7wT/x5H0Yc9Kv8=
+github.com/aviate-labs/agent-go v0.10.0-alpha/go.mod h1:uTcjPxtTnmjYVzOttyNrxwWZjk6WsTex2Sd9Gg+OXoA=
+github.com/fxamacker/cbor/v2 v2.7.0 h1:iM5WgngdRBanHcxugY4JySA0nk1wZorNOpTgCMedv5E=
+github.com/fxamacker/cbor/v2 v2.7.0/go.mod h1:pxXPTn3joSm21Gbwsv0w9OSA2y1HFR9qXEeXQVeNoDQ=
+github.com/x448/float16 v0.8.4 h1:qLwI1I70+NjRFUR3zs1JPUCgaCXSh3SW62uAKT1mSBM=
+github.com/x448/float16 v0.8.4/go.mod h1:14CWIYCyZA/cWjXOioeEpHeN/83MdbZDRQHoFcYsOfg=

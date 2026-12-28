@@ -1,0 +1,443 @@
+{
+  "official-actor": {
+    "repo": "dfinity/candid",
+    "rev": "b1b24471614cd7bd0923281b9b45d8c8874aee5b",
+    "path": "rust/candid_parser/tests/assets/actor.did",
+    "sha256": "6396d01e2b8891cd1be6c0244caa795056026a22c35e254d2cefda236bab3b32",
+    "kind": "service",
+    "graph": "9e5b470129fdc82503376ad6010f1a4c6ec30ef99d0eeb163bdd3aa9fba2d4ef"
+  },
+  "official-bad_comment": {
+    "repo": "dfinity/candid",
+    "rev": "b1b24471614cd7bd0923281b9b45d8c8874aee5b",
+    "path": "rust/candid_parser/tests/assets/bad_comment.did",
+    "sha256": "b047b3d7bd0459450dccf83553de8ab8f71d155c71a61709af49f9568eef6f40",
+    "kind": "reject"
+  },
+  "official-class": {
+    "repo": "dfinity/candid",
+    "rev": "b1b24471614cd7bd0923281b9b45d8c8874aee5b",
+    "path": "rust/candid_parser/tests/assets/class.did",
+    "sha256": "980716d1261c5381074cd9c9e7d01bbf333402a04f77a2f76cc1913518d4c6c0",
+    "kind": "service",
+    "graph": "6badd212935d2622bcb8280344a30a2daa9ee0ce5931d790e358c1bb6d222600"
+  },
+  "official-invalid_id": {
+    "repo": "dfinity/candid",
+    "rev": "b1b24471614cd7bd0923281b9b45d8c8874aee5b",
+    "path": "rust/candid_parser/tests/assets/codegen/basic/invalid_id.did",
+    "sha256": "d1c848b965c14b737d94839c888f4c16aeb9bcdc884713bdba115780bcf021d9",
+    "kind": "service",
+    "graph": "3b6c12bf205685b0a994ff1408dbcbde84a6d9beee035ba057c3c170b31bccd5"
+  },
+  "official-prim_types": {
+    "repo": "dfinity/candid",
+    "rev": "b1b24471614cd7bd0923281b9b45d8c8874aee5b",
+    "path": "rust/candid_parser/tests/assets/codegen/basic/prim_types.did",
+    "sha256": "4be2bb6d798633c9569e7bc96df965be1b240c69f2e80ca2d40b6af9097bfafc",
+    "kind": "service",
+    "graph": "941e27de7b7d2318ce89ac0ff7935a9483f50c4be314e900e036e0e78b1a694c"
+  },
+  "official-recursive": {
+    "repo": "dfinity/candid",
+    "rev": "b1b24471614cd7bd0923281b9b45d8c8874aee5b",
+    "path": "rust/candid_parser/tests/assets/codegen/basic/recursive.did",
+    "sha256": "70f704d06dac67dd3f0fd677353be54b7f182f4e3aae2b45fd323bbfe96e26a3",
+    "kind": "types",
+    "graph": "0d0f6d2186aa744155763596f542e039690cd9c924ee2687e81d89b2c0bda076"
+  },
+  "official-linkedup": {
+    "repo": "dfinity/candid",
+    "rev": "b1b24471614cd7bd0923281b9b45d8c8874aee5b",
+    "path": "rust/candid_parser/tests/assets/codegen/examples/linkedup.did",
+    "sha256": "8dcef9636d57212e935f298929f7f4fb95782b5fd24626c4d4f548497856c801",
+    "kind": "service",
+    "graph": "0e9d99fd29a58faba5a61ba512b0a9725997ad8dd37552e948f1e6118d2c8d3b"
+  },
+  "official-collision_fields": {
+    "repo": "dfinity/candid",
+    "rev": "b1b24471614cd7bd0923281b9b45d8c8874aee5b",
+    "path": "rust/candid_parser/tests/assets/collision_fields.did",
+    "sha256": "dd29f27e59b5acf7d5670d5d05e1b68b5187543378645c1eeb82c72b26ea2f3a",
+    "kind": "reject"
+  },
+  "official-collision_fields2": {
+    "repo": "dfinity/candid",
+    "rev": "b1b24471614cd7bd0923281b9b45d8c8874aee5b",
+    "path": "rust/candid_parser/tests/assets/collision_fields2.did",
+    "sha256": "3715b3477ca215825633a7ac89b0b3e701ae7d9c56036872480bebcb88a2635f",
+    "kind": "reject"
+  },
+  "official-comment": {
+    "repo": "dfinity/candid",
+    "rev": "b1b24471614cd7bd0923281b9b45d8c8874aee5b",
+    "path": "rust/candid_parser/tests/assets/comment.did",
+    "sha256": "4dfc8c09a553024b7b194d961404c19e332bfdb5cf202d992926dc92ee08956f",
+    "kind": "types",
+    "graph": "a3900e265315a09273bf4614ac3e3cdd67936ceb6c0068924e5e57f7716a36a8"
+  },
+  "official-cyclic": {
+    "repo": "dfinity/candid",
+    "rev": "b1b24471614cd7bd0923281b9b45d8c8874aee5b",
+    "path": "rust/candid_parser/tests/assets/cyclic.did",
+    "sha256": "d6f1ecf292c35a7c700b48a7d88e8965b6f6b5650cd00cae9983ec231bb4cd8a",
+    "kind": "service",
+    "graph": "e7c69d9765fc0f123cc9a37937fe4a435f487bb84fc40f88e2e7b5c953afe00a"
+  },
+  "official-empty": {
+    "repo": "dfinity/candid",
+    "rev": "b1b24471614cd7bd0923281b9b45d8c8874aee5b",
+    "path": "rust/candid_parser/tests/assets/empty.did",
+    "sha256": "47c093857c867f116ac8f0b6a7eed0e84228efc75c84d78329b6164bad440e0b",
+    "kind": "service",
+    "graph": "9ed1fe11c0e6195b4309b23a3ac0ea5b90eb74256718deb9e5556d54d9e9c664"
+  },
+  "official-escape": {
+    "repo": "dfinity/candid",
+    "rev": "b1b24471614cd7bd0923281b9b45d8c8874aee5b",
+    "path": "rust/candid_parser/tests/assets/escape.did",
+    "sha256": "d0dfffe857d8d6fb9c29200f7cd8d5f224b79aba9877e8ecc69d6b836d9ccca0",
+    "kind": "service",
+    "graph": "74c05c3927ec11ae3913b2bbce83264ca50e4be97699d9a0b50837903bfb4226"
+  },
+  "official-example": {
+    "repo": "dfinity/candid",
+    "rev": "b1b24471614cd7bd0923281b9b45d8c8874aee5b",
+    "path": "rust/candid_parser/tests/assets/example.did",
+    "sha256": "6f6772e669657ebd3a9ea42af73ec0a5d006d1495b0f5b3c55bd8f64b7de1a98",
+    "kind": "import",
+    "graph": "19ca73ae8269e34d7981564514197c412d17e595649a294b9fe5cdced80b8c40",
+    "flat": "54b9fb48ebe4451f3a364ce36e3b7bd3896de2ead1edb2eb2d897d5f0f62a223"
+  },
+  "official-fieldnat": {
+    "repo": "dfinity/candid",
+    "rev": "b1b24471614cd7bd0923281b9b45d8c8874aee5b",
+    "path": "rust/candid_parser/tests/assets/fieldnat.did",
+    "sha256": "30f052aa49cdfcbe6ad771e2ef7e9f7886f4fe17552091fc51fff4a055f0d6b5",
+    "kind": "service",
+    "graph": "55d646bea27bcc4dc52769dd44bc1c68f251e2aa6e9b2951d50cfd8da53aa5e7"
+  },
+  "official-float": {
+    "repo": "dfinity/candid",
+    "rev": "b1b24471614cd7bd0923281b9b45d8c8874aee5b",
+    "path": "rust/candid_parser/tests/assets/float.did",
+    "sha256": "a19f5db15d1ed70fdf4f15fbe532d9e0a2c3c6ad3b1ed6dc726cb0a3071fa1a8",
+    "kind": "service",
+    "graph": "b98d04b0bc077e25ad9a08b21f8ff35958a3f976a1a2265dfbce73f69408ac6e"
+  },
+  "official-inline_methods": {
+    "repo": "dfinity/candid",
+    "rev": "b1b24471614cd7bd0923281b9b45d8c8874aee5b",
+    "path": "rust/candid_parser/tests/assets/inline_methods.did",
+    "sha256": "6b570e853784d8335b2935d6389ec3f8ba449c40819ca0a2b2b9873ed82393ba",
+    "kind": "service",
+    "graph": "068edb58d8dfe5d2df1e0e43e0b91e23a8492c946812044a0854cf3422970504"
+  },
+  "official-invalid_cyclic": {
+    "repo": "dfinity/candid",
+    "rev": "b1b24471614cd7bd0923281b9b45d8c8874aee5b",
+    "path": "rust/candid_parser/tests/assets/invalid_cyclic.did",
+    "sha256": "4896335de7163fe143d98f247162ad4d925e2ac81f48ee11fbfcb7d4efe6f9c3",
+    "kind": "reject"
+  },
+  "official-keyword": {
+    "repo": "dfinity/candid",
+    "rev": "b1b24471614cd7bd0923281b9b45d8c8874aee5b",
+    "path": "rust/candid_parser/tests/assets/keyword.did",
+    "sha256": "fbf47ba0427f9d3618eb994cfd88a838990df29db2501039391cdacf9ad130c2",
+    "kind": "service",
+    "graph": "839d634ca1d181d2e7ce749682c2a87cbffa2598b030db9fa3f123baabd016db"
+  },
+  "official-malicious_doc": {
+    "repo": "dfinity/candid",
+    "rev": "b1b24471614cd7bd0923281b9b45d8c8874aee5b",
+    "path": "rust/candid_parser/tests/assets/malicious_doc.did",
+    "sha256": "e04f0a71daea0146886712a48f23b4c4f618c04eadd236561b48054ec9e1051f",
+    "kind": "service",
+    "graph": "9db1500194f10c2946133792c9db37a8b04ae2b074a576a6208b5a2092077458"
+  },
+  "official-management": {
+    "repo": "dfinity/candid",
+    "rev": "b1b24471614cd7bd0923281b9b45d8c8874aee5b",
+    "path": "rust/candid_parser/tests/assets/management.did",
+    "sha256": "4bcb46a0e243213403ac040c0e5024f05146c0959a12b0193d244d178295e639",
+    "kind": "service",
+    "graph": "5a566529bd974aa846fd3f67fabc3133617b096f40a28f329a1a42cfa3fb9811"
+  },
+  "official-not_func": {
+    "repo": "dfinity/candid",
+    "rev": "b1b24471614cd7bd0923281b9b45d8c8874aee5b",
+    "path": "rust/candid_parser/tests/assets/not_func.did",
+    "sha256": "b70e4bf7e62b84291104aed74b8287a3c6eeddf4079f489e1269d7158b23cb69",
+    "kind": "reject"
+  },
+  "official-not_serv": {
+    "repo": "dfinity/candid",
+    "rev": "b1b24471614cd7bd0923281b9b45d8c8874aee5b",
+    "path": "rust/candid_parser/tests/assets/not_serv.did",
+    "sha256": "89728bbaa24d32f77bc83d83158127f783f4272f74ec00cdaaaf3b513d949775",
+    "kind": "reject"
+  },
+  "official-oneway": {
+    "repo": "dfinity/candid",
+    "rev": "b1b24471614cd7bd0923281b9b45d8c8874aee5b",
+    "path": "rust/candid_parser/tests/assets/oneway.did",
+    "sha256": "c8de233e128ed6d44a0ef6dc65e2db46e2a62976c79539208ff3a7064768fdda",
+    "kind": "reject"
+  },
+  "official-recursion": {
+    "repo": "dfinity/candid",
+    "rev": "b1b24471614cd7bd0923281b9b45d8c8874aee5b",
+    "path": "rust/candid_parser/tests/assets/recursion.did",
+    "sha256": "1af64b79bafda2d1e402e150ac51c1e6394a40c96ce7ec8eab2ec36a94e41c60",
+    "kind": "service",
+    "graph": "5390f78b68860d2a9a489851214a74559f1267964acc8d1238109fa7515f0fee"
+  },
+  "official-recursive_class": {
+    "repo": "dfinity/candid",
+    "rev": "b1b24471614cd7bd0923281b9b45d8c8874aee5b",
+    "path": "rust/candid_parser/tests/assets/recursive_class.did",
+    "sha256": "f17b5fe98a5dd65498448dbea049cac73960bef5b9c11ae35e84c16094a11bee",
+    "kind": "service",
+    "graph": "d8a4896a4aa15d6f54f6ff4bf79aa275e3baecaf9e31a3344dcce4e6d2e1b3d6"
+  },
+  "official-service": {
+    "repo": "dfinity/candid",
+    "rev": "b1b24471614cd7bd0923281b9b45d8c8874aee5b",
+    "path": "rust/candid_parser/tests/assets/service.did",
+    "sha256": "a54d37d7cc341d5eebab1ddfd0eb1d2c63c4b49105925b6c1bc221e25e4c74b0",
+    "kind": "service",
+    "graph": "2922d7caf60af2b5cdba194aab2f308003347223f4840925643a43174b7bdec0"
+  },
+  "official-service_method_escape": {
+    "repo": "dfinity/candid",
+    "rev": "b1b24471614cd7bd0923281b9b45d8c8874aee5b",
+    "path": "rust/candid_parser/tests/assets/service_method_escape.did",
+    "sha256": "ad3b52094890a2e051e15c8722d414164743bc8fded996654c988c4019124916",
+    "kind": "service",
+    "graph": "2651b5ddc35fc6cab1185b1e34091813cb90573fbc16b3f70c022a3c30757c0e"
+  },
+  "official-surrogate": {
+    "repo": "dfinity/candid",
+    "rev": "b1b24471614cd7bd0923281b9b45d8c8874aee5b",
+    "path": "rust/candid_parser/tests/assets/surrogate.did",
+    "sha256": "928c727e232672bf8e34ee0dd3a6cfd463556407823880002f5e8b6f43870abf",
+    "kind": "reject"
+  },
+  "official-undefine": {
+    "repo": "dfinity/candid",
+    "rev": "b1b24471614cd7bd0923281b9b45d8c8874aee5b",
+    "path": "rust/candid_parser/tests/assets/undefine.did",
+    "sha256": "c93029760fd5426edff643ffa4dc43f3286be2260b7c991f4ab4e6f102eed8c1",
+    "kind": "reject"
+  },
+  "official-unicode": {
+    "repo": "dfinity/candid",
+    "rev": "b1b24471614cd7bd0923281b9b45d8c8874aee5b",
+    "path": "rust/candid_parser/tests/assets/unicode.did",
+    "sha256": "21fc972611e9c610eef97099e70ce14caa5e3e6a6801b728d69c501b4a602e09",
+    "kind": "service",
+    "graph": "f615edf41ec6c87f2d7ab6b7a745c9799875904ddeb38bf220eac6c81740c90f"
+  },
+  "icp-ledger": {
+    "repo": "dfinity/ic",
+    "rev": "d068ce09863ba096a10d2adde01d6205cb68e13d",
+    "path": "rs/ledger_suite/icp/ledger.did",
+    "sha256": "18c2fe7ea500c88df92eddd83a69a3e44c07a289465e06941b07c0dffc7099df",
+    "kind": "service",
+    "graph": "036d83eccae4b57f7d7589fa7640cc7732b7b2bbed0129ecefd04db3f636414d"
+  },
+  "icrc1-ledger": {
+    "repo": "dfinity/ic",
+    "rev": "d068ce09863ba096a10d2adde01d6205cb68e13d",
+    "path": "rs/ledger_suite/icrc1/ledger/ledger.did",
+    "sha256": "6ce029d5dc6a430bd9cdc8adcabfb32f7e497dcafaa360974d3d1770b225df52",
+    "kind": "service",
+    "graph": "d16acadb6abc7143bd054a05baada3156cfd8d2a488c7df8cd23908fb99882c9"
+  },
+  "nns-governance": {
+    "repo": "dfinity/ic",
+    "rev": "d068ce09863ba096a10d2adde01d6205cb68e13d",
+    "path": "rs/nns/governance/canister/governance.did",
+    "sha256": "00d059434adb6ea0497b74ac815ce99396e435cbbe4b28b67fd0f14e21ad5ddd",
+    "kind": "service",
+    "graph": "dfe30be8e8bc4cd287181cacb62916d24d3a8301225bf034b160b64b828bbc3b"
+  },
+  "registry-registry": {
+    "repo": "dfinity/ic",
+    "rev": "d068ce09863ba096a10d2adde01d6205cb68e13d",
+    "path": "rs/registry/canister/canister/registry.did",
+    "sha256": "7d6c3e6463d4c771e7bbb8054646857f7d25fdb1d4fc0c920d3622f674b428aa",
+    "kind": "service",
+    "graph": "4b8e28e859835df93feffc00acda6942d4df5092b4b64f7fe72f23afed4603bb"
+  },
+  "sns-governance": {
+    "repo": "dfinity/ic",
+    "rev": "d068ce09863ba096a10d2adde01d6205cb68e13d",
+    "path": "rs/sns/governance/canister/governance.did",
+    "sha256": "302c60f65ad8514ace351830637938a5b9f3c94db8fdb576fe7f9774ff616f59",
+    "kind": "service",
+    "graph": "b54178de724c4f2d5918619601081139fa196f9da7c1a3867bb334cb84c343ca"
+  },
+  "ii-archive": {
+    "repo": "dfinity/internet-identity",
+    "rev": "72c9bf04a7210f9a5d4c94098a86d28d735ac8e1",
+    "path": "src/archive/archive.did",
+    "sha256": "3c8f88e78fb7a65cd4faf50b8144528a0823e2aba59e293d888210e9d5d48ac0",
+    "kind": "service",
+    "graph": "cd785c5f0f7e081e6894063caf3b64f37a5120f682163fb84969db67f4505ef5"
+  },
+  "ii-internet_identity": {
+    "repo": "dfinity/internet-identity",
+    "rev": "72c9bf04a7210f9a5d4c94098a86d28d735ac8e1",
+    "path": "src/internet_identity/internet_identity.did",
+    "sha256": "92d7313295e838ebdfb11f44d86ddb12c444fa421654332cacec8b70daa862db",
+    "kind": "service",
+    "graph": "e29705b68cfa1a624d8f5c5359677ac541320de3be9c9a300f8edf7560fa3b70"
+  },
+  "openchat-cycles_dispenser": {
+    "repo": "open-chat-labs/open-chat",
+    "rev": "fa39eb64c59d600802b38a63f9935f6576a2383b",
+    "path": "backend/canisters/cycles_dispenser/api/can.did",
+    "sha256": "bd3e9a0813cd89a7fa26d3013471ec9c832d4bd8f8fc406f4c61aebb4543baf8",
+    "kind": "service",
+    "graph": "89b75fd283e999f5d2a9de227f3f76bb213cefb8cebfeb1ffe360a84266ec47a"
+  },
+  "openchat-cycles_refunder": {
+    "repo": "open-chat-labs/open-chat",
+    "rev": "fa39eb64c59d600802b38a63f9935f6576a2383b",
+    "path": "backend/canisters/cycles_refunder/cycles_refunder.did",
+    "sha256": "b5db48da8f4acc137aa93f280cb29b2e77876272bb07f3131dae9607faab20b0",
+    "kind": "service",
+    "graph": "c1912d7273920f55f6804aee9b670d78b1a1dd1337c88e133ad4a99589ecee10"
+  },
+  "openchat-daily_puzzle": {
+    "repo": "open-chat-labs/open-chat",
+    "rev": "fa39eb64c59d600802b38a63f9935f6576a2383b",
+    "path": "backend/canisters/daily_puzzle/api/can.did",
+    "sha256": "6de4325ee0838529ae3014f88651211a444a4fbee9bcacb07c5643337cf4e586",
+    "kind": "service",
+    "graph": "1cdf802cb1329b74e78ec6efa48f9b7b8e6f025d9b19e905d426ffec916a698b"
+  },
+  "openchat-escrow": {
+    "repo": "open-chat-labs/open-chat",
+    "rev": "fa39eb64c59d600802b38a63f9935f6576a2383b",
+    "path": "backend/canisters/escrow/api/can.did",
+    "sha256": "73e199d0a64d587a937f5716c5527c9cf8ba423cbd691b283db9495d9a7c824f",
+    "kind": "service",
+    "graph": "d539bb1808a26f35fc4b85aa6a3e102e1f9e3e6f51acc3521a8f8d1b8c923aca"
+  },
+  "openchat-event_relay": {
+    "repo": "open-chat-labs/open-chat",
+    "rev": "fa39eb64c59d600802b38a63f9935f6576a2383b",
+    "path": "backend/canisters/event_relay/api/can.did",
+    "sha256": "c041bb9c95d9fd9507c357f36c49409326610abb1d657d73756eab626f1988a1",
+    "kind": "service",
+    "graph": "1db8a752fc920fa55162fb3f10292740f279a5c520258848f2d0877b6ed75d3b"
+  },
+  "openchat-group_index": {
+    "repo": "open-chat-labs/open-chat",
+    "rev": "fa39eb64c59d600802b38a63f9935f6576a2383b",
+    "path": "backend/canisters/group_index/api/can.did",
+    "sha256": "b0a9646ffc5251accc266eef3c00746867a094ed402719cd46efea0b6470483e",
+    "kind": "import",
+    "graph": "affb6c505fcb0a36b6b0524eae4cd85cff5d7f586424d4675a08f7f423f41844",
+    "flat": "c99cbe2adae9cefab095e0dceb0e7315fe9a44454ae20463174af1f8d71e6b5d"
+  },
+  "openchat-neuron_controller": {
+    "repo": "open-chat-labs/open-chat",
+    "rev": "fa39eb64c59d600802b38a63f9935f6576a2383b",
+    "path": "backend/canisters/neuron_controller/api/can.did",
+    "sha256": "6a89cae85b1718700a952efb47b004368595f354d9eb78f665a244c06415231b",
+    "kind": "service",
+    "graph": "d208f32648a7803dd7ed74b8abe417da12ec8ed74f892bfd775e5211b0675f52"
+  },
+  "openchat-openchat_installer": {
+    "repo": "open-chat-labs/open-chat",
+    "rev": "fa39eb64c59d600802b38a63f9935f6576a2383b",
+    "path": "backend/canisters/openchat_installer/api/can.did",
+    "sha256": "ed28c19f8f1f9dbeb63c964a46313218c930f7bdd1e2e295a6126024360ff500",
+    "kind": "service",
+    "graph": "1db8a752fc920fa55162fb3f10292740f279a5c520258848f2d0877b6ed75d3b"
+  },
+  "openchat-proposal_validation": {
+    "repo": "open-chat-labs/open-chat",
+    "rev": "fa39eb64c59d600802b38a63f9935f6576a2383b",
+    "path": "backend/canisters/proposal_validation/api/can.did",
+    "sha256": "f1e93a1bc814d9de274ef8381bd4b06db8f848fb8125e61503a4b751b5cc5488",
+    "kind": "service",
+    "graph": "1db8a752fc920fa55162fb3f10292740f279a5c520258848f2d0877b6ed75d3b"
+  },
+  "openchat-sign_in_with_email": {
+    "repo": "open-chat-labs/open-chat",
+    "rev": "fa39eb64c59d600802b38a63f9935f6576a2383b",
+    "path": "backend/canisters/sign_in_with_email/api/can.did",
+    "sha256": "c440692c257f9f6e3a1ab2a9bd8cf226cbcd28137e436ff452c9f2cff20ef10c",
+    "kind": "service",
+    "graph": "efc454a61814791cae2afbb66dcac328da95f5ff04b16504227de44661d7d6b1"
+  },
+  "openchat-storage_bucket": {
+    "repo": "open-chat-labs/open-chat",
+    "rev": "fa39eb64c59d600802b38a63f9935f6576a2383b",
+    "path": "backend/canisters/storage_bucket/api/can.did",
+    "sha256": "08b9f1994175f198188702455472ed1d11ca8d649c40405a9bd7213053ff081b",
+    "kind": "import",
+    "graph": "1def0f04819ae79c91a242a74f263cd9e34fa0e3bd1700cbc8fde0d6416acb10",
+    "flat": "0c667efdd3e3667bbdcb441595127935dfb15be0ac6dbff0ef359841de350a79"
+  },
+  "openchat-storage_index": {
+    "repo": "open-chat-labs/open-chat",
+    "rev": "fa39eb64c59d600802b38a63f9935f6576a2383b",
+    "path": "backend/canisters/storage_index/api/can.did",
+    "sha256": "5d634cb8552a00f1ed53f9d315435ce31ba65c942794dccccacb48055c8c854f",
+    "kind": "import",
+    "graph": "f621a2eb6c0605057341593589deb601ba2d942a985e7e4e863fba35ad677abc",
+    "flat": "eda043d5e218f785ede7c2135fe786c7eef2bf5ad45ac2797b59fbf96d1edda0"
+  },
+  "openchat-translations": {
+    "repo": "open-chat-labs/open-chat",
+    "rev": "fa39eb64c59d600802b38a63f9935f6576a2383b",
+    "path": "backend/canisters/translations/api/can.did",
+    "sha256": "a4d2fc97133e0ef745ac8e9be0b82911c01b2e498179cf93ee8f8d57126154db",
+    "kind": "import",
+    "graph": "6a0e0666a2ad4d7771d08bcb745f48a316cbceb96133e3e2460da875fcd63e85",
+    "flat": "f12cdb07b5d96296f7da2804eb99d040294c17b7e86418f6dc829531ad7ef0f7"
+  },
+  "openchat-user_index": {
+    "repo": "open-chat-labs/open-chat",
+    "rev": "fa39eb64c59d600802b38a63f9935f6576a2383b",
+    "path": "backend/canisters/user_index/api/can.did",
+    "sha256": "a308e6663ac25a10d49195f0337d757be18a7af0d21523c287ac59c3ca8fc665",
+    "kind": "import",
+    "graph": "162c8c1af86af2071f8ea2891f300176837fbd87d87190360beacc128643b17a",
+    "flat": "aac28673046cceb1e65b43346164a6229f8f2bc4984dccfb97aec8a0d75d1bf3"
+  },
+  "dep-a": {
+    "repo": "dfinity/candid",
+    "rev": "b1b24471614cd7bd0923281b9b45d8c8874aee5b",
+    "path": "rust/candid_parser/tests/assets/import/a.did",
+    "sha256": "2c2aaec9ae34408aaa6a5a23597f35dd74b7f8e198ca33b203fedec0c6136388",
+    "kind": "dependency"
+  },
+  "dep-b": {
+    "repo": "dfinity/candid",
+    "rev": "b1b24471614cd7bd0923281b9b45d8c8874aee5b",
+    "path": "rust/candid_parser/tests/assets/import/b/b.did",
+    "sha256": "2b2f3062adbc739e175716843505664f2bf0e43db83b74079243759fbe5e0b00",
+    "kind": "dependency"
+  },
+  "dep-oc": {
+    "repo": "open-chat-labs/open-chat",
+    "rev": "fa39eb64c59d600802b38a63f9935f6576a2383b",
+    "path": "backend/libraries/types/can.did",
+    "sha256": "9347447e4148cd66d90d430da6eae963bbebdc281819b4daf1aeb6338b3c57ff",
+    "kind": "dependency"
+  },
+  "dep-icrc": {
+    "repo": "open-chat-labs/open-chat",
+    "rev": "fa39eb64c59d600802b38a63f9935f6576a2383b",
+    "path": "backend/external_canisters/icrc_ledger/api/can.did",
+    "sha256": "bc4912ecb6136cb76eb649e0765d1b4fc51dd1c2460cdac0fc1c43d283d3ba13",
+    "kind": "dependency"
+  }
+}

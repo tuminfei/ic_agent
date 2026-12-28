@@ -34,9 +34,9 @@ module IcAgent
           compatible?(wire.element_type, view.element_type, seen)
         when RecordClass, VariantClass
           required, available = view.is_a?(VariantClass) ? [wire, view] : [view, wire]
-          by_id = available.fields.transform_keys { |key| Utils.label_hash(key) }
+          by_id = available.fields.transform_keys { |key| available.field_id(key) }
           required.fields.all? do |key, field|
-            other = by_id[Utils.label_hash(key)]
+            other = by_id[required.field_id(key)]
             if view.is_a?(VariantClass)
               other && compatible?(field, other, seen)
             elsif other
@@ -67,14 +67,14 @@ module IcAgent
       end
 
       def encode_value(val)
-        length = LEB128.encode_unsigned(val.length).string
+        length = LEB128.encode_unsigned(val.length).string.b
         vec = val.map { |v| @interior_type.encode_value(v) }
         (length + vec.join).b
       end
 
       def _build_type_table_impl(type_table)
         @interior_type.build_type_table(type_table)
-        op_code = LEB128.encode_signed(TypeIds::Vec).string
+        op_code = LEB128.encode_signed(TypeIds::Vec).string.b
         buffer = @interior_type.encode_type(type_table)
         type_table.add(self, op_code + buffer)
       end
@@ -133,7 +133,7 @@ module IcAgent
 
       def _build_type_table_impl(type_table)
         @type.build_type_table(type_table)
-        op_code = LEB128.encode_signed(TypeIds::Opt).string
+        op_code = LEB128.encode_signed(TypeIds::Opt).string.b
         buffer = @type.encode_type(type_table)
         type_table.add(self, op_code + buffer)
       end
@@ -165,17 +165,38 @@ module IcAgent
       end
     end
 
+    # DID text labels can look like the legacy numeric Ruby key "_7_".
+    # Keep their resolved wire IDs separate from user-facing Hash keys.
+    module FieldIds
+      def field_id(key)
+        @field_ids ? @field_ids.fetch(key) : Utils.label_hash(key)
+      end
+
+      def initialize(field, ids = nil)
+        super()
+        @field_ids = ids
+        labels = field.keys.map { |key| field_id(key) }
+        raise ValueError, 'Duplicate field ID' unless labels.uniq.size == labels.size
+
+        @fields = field.sort_by { |key, _| field_id(key) }.to_h
+      end
+
+      # TypeTable uses names as keys. Quoted labels must not inject field separators.
+      def self.label(key)
+        text = key.to_s
+        /\A[A-Za-z_][A-Za-z_0-9]*\z/.match?(text) ? text : text.dump
+      end
+
+      def field_name(key)
+        field_id(key) == Utils.label_hash(key) ? FieldIds.label(key) : key.dump
+      end
+    end
+
     # Represents an IDL Record
     class RecordClass < ConstructType
       attr_reader :fields
 
-      def initialize(field)
-        super()
-        labels = field.keys.map { |key| Utils.label_hash(key) }
-        raise ValueError, 'Duplicate field ID' unless labels.uniq.size == labels.size
-
-        @fields = field.sort_by { |k, _v| IcAgent::Utils.label_hash(k) }.to_h
-      end
+      include FieldIds
 
       def try_as_tuple
         res = []
@@ -210,11 +231,11 @@ module IcAgent
           field_value.send(:build_type_table, type_table)
         end
 
-        op_code = LEB128.encode_signed(TypeIds::Record).string
-        length = LEB128.encode_unsigned(@fields.size).string
+        op_code = LEB128.encode_signed(TypeIds::Record).string.b
+        length = LEB128.encode_unsigned(@fields.size).string.b
 
         fields = @fields.map { |k, v|
-          LEB128.encode_unsigned(IcAgent::Utils.label_hash(k)).string + v.encode_type(type_table)
+          LEB128.encode_unsigned(field_id(k)).string.b + v.encode_type(type_table)
         }.join.b
         type_table.add(self, op_code + length + fields)
       end
@@ -223,10 +244,10 @@ module IcAgent
         record = check_type(t)
         raise ArgumentError, 'Not a record type' unless record.is_a?(RecordClass)
 
-        expected = @fields.keys.to_h { |name| [Utils.label_hash(name), name] }
+        expected = @fields.keys.to_h { |name| [field_id(name), name] }
         result = {}
         record.fields.each do |wire_key, wire_type|
-          key = expected.delete(Utils.label_hash(wire_key))
+          key = expected.delete(record.field_id(wire_key))
           if key
             result[key] = @fields.fetch(key).decode_value(b, wire_type)
           else
@@ -242,7 +263,7 @@ module IcAgent
       end
 
       def name
-        fields = @fields.map { |k, v| "#{k}:#{v.name}" }.join(';')
+        fields = @fields.map { |k, v| "#{field_name(k)}:#{v.name}" }.join(';')
         "record {#{fields}}"
       end
 
@@ -319,13 +340,7 @@ module IcAgent
     class VariantClass < ConstructType
       attr_accessor :fields
 
-      def initialize(field)
-        super()
-        labels = field.keys.map { |key| Utils.label_hash(key) }
-        raise ValueError, 'Duplicate field ID' unless labels.uniq.size == labels.size
-
-        @fields = field.sort_by { |kv| IcAgent::Utils.label_hash(kv[0]) }.to_h
-      end
+      include FieldIds
 
       def covariant(x)
         return false unless x.is_a?(Hash) && x.length == 1 && @fields.key?(x.keys.first)
@@ -343,7 +358,7 @@ module IcAgent
         idx = 0
         @fields.each do |name, ty|
           if val.key?(name)
-            count = LEB128.encode_unsigned(idx).string
+            count = LEB128.encode_unsigned(idx).string.b
             buf = ty.encode_value(val[name])
             return count + buf
           end
@@ -357,11 +372,11 @@ module IcAgent
         @fields.each do |_, v|
           v.build_type_table(type_table)
         end
-        opCode = LEB128.encode_signed(TypeIds::Variant).string
-        length = LEB128.encode_unsigned(@fields.length).string
+        opCode = LEB128.encode_signed(TypeIds::Variant).string.b
+        length = LEB128.encode_unsigned(@fields.length).string.b
         fields = ''.b
         @fields.each do |k, v|
-          fields += LEB128.encode_unsigned(IcAgent::Utils.label_hash(k)).string + v.encode_type(type_table)
+          fields += LEB128.encode_unsigned(field_id(k)).string.b + v.encode_type(type_table)
         end
         type_table.add(self, opCode + length + fields)
       end
@@ -378,7 +393,7 @@ module IcAgent
         wireType = variant.fields[wireHash]
 
         @fields.each do |key, expectType|
-          next unless IcAgent::Utils.label_hash(wireHash) == IcAgent::Utils.label_hash(key)
+          next unless variant.field_id(wireHash) == field_id(key)
 
           ret = {}
           value = expectType ? expectType.decode_value(b, wireType) : nil
@@ -390,7 +405,7 @@ module IcAgent
       end
 
       def name
-        fields = @fields.map { |k, v| "#{k}:#{v.name || ''}" }.join(';')
+        fields = @fields.map { |k, v| "#{field_name(k)}:#{v.name || ''}" }.join(';')
         "variant {#{fields}}"
       end
 
@@ -443,11 +458,11 @@ module IcAgent
         else
           raise ArgumentError, 'Principal should be string or bytes.'
         end
-        l = LEB128.encode_unsigned(buf.length).string
+        l = LEB128.encode_unsigned(buf.length).string.b
         canister = tag + l + buf
 
         method = method_name.encode('UTF-8').b
-        method_len = LEB128.encode_unsigned(method.bytesize).string
+        method_len = LEB128.encode_unsigned(method.bytesize).string.b
         tag + canister + method_len + method
       end
 
@@ -455,14 +470,14 @@ module IcAgent
         @arg_types.each { |arg| arg.build_type_table(type_table) }
         @ret_types.each { |ret| ret.build_type_table(type_table) }
 
-        op_code = LEB128.encode_signed(TypeIds::Func).string
-        arg_len = LEB128.encode_unsigned(@arg_types.length).string
+        op_code = LEB128.encode_signed(TypeIds::Func).string.b
+        arg_len = LEB128.encode_unsigned(@arg_types.length).string.b
         args = ''
         @arg_types.each { |arg| args += arg.encode_type(type_table) }
-        ret_len = LEB128.encode_unsigned(@ret_types.length).string
+        ret_len = LEB128.encode_unsigned(@ret_types.length).string.b
         rets = ''
         @ret_types.each { |ret| rets += ret.encode_type(type_table) }
-        ann_len = LEB128.encode_unsigned(@annotations.length).string
+        ann_len = LEB128.encode_unsigned(@annotations.length).string.b
         anns = ''
         @annotations.each { |a| anns += _encode_annotation(a) }
         type_table.add(self, op_code + arg_len + args + ret_len + rets + ann_len + anns)
@@ -547,17 +562,17 @@ module IcAgent
         else
           raise ArgumentError, 'Principal should be string or bytes.'
         end
-        l = LEB128.encode_unsigned(buf.length).string
+        l = LEB128.encode_unsigned(buf.length).string.b
         tag + l + buf
       end
 
       def _build_type_table_impl(type_table)
         @fields.each_value { |v| v.build_type_table(type_table) }
-        op_code = LEB128.encode_signed(TypeIds::Service).string
-        length = LEB128.encode_unsigned(@fields.length).string
+        op_code = LEB128.encode_signed(TypeIds::Service).string.b
+        length = LEB128.encode_unsigned(@fields.length).string.b
         fields = ''.b
         @fields.each { |k, v|
-          fields += LEB128.encode_unsigned(k.to_s.bytesize).string + k.to_s.b + v.encode_type(type_table)
+          fields += LEB128.encode_unsigned(k.to_s.bytesize).string.b + k.to_s.b + v.encode_type(type_table)
         }
         type_table.add(self, op_code + length + fields)
       end
@@ -573,7 +588,7 @@ module IcAgent
       end
 
       def name
-        fields = @fields.map { |k, v| "#{k} : #{v.name}" }.join(', ')
+        fields = @fields.map { |k, v| "#{FieldIds.label(k)} : #{v.name}" }.join(', ')
         "service #{fields}"
       end
 

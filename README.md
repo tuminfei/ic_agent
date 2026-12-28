@@ -5,7 +5,7 @@ a canister's DID to an Actor, sign requests and verify certified responses.
 
 [Installation](#installation) · [Offline quick start](#offline-quick-start) ·
 [IC compatibility](#ic-compatibility) · [Migration](docs/migration.md) ·
-[Tests](#development-and-offline-tests) · [MIT license](LICENSE.txt)
+[Performance](#performance-report) · [Tests](#development-and-offline-tests) · [MIT license](LICENSE.txt)
 
 ## IC compatibility
 
@@ -65,7 +65,7 @@ simulated state. No mainnet writes are part of this test suite.
 | --- | --- |
 | 1.0.0 | GitHub release with the IC routes above, Candid byte adapters and signed queries |
 | 1.0.1 | Updates BLS and enum dependencies and adds native build diagnostics |
-| 1.1.0 | Uses a binary Candid cursor internally and separates request, response and polling logic. The public hex API remains available. |
+| 1.1.0 | Compiles DID with StringScanner and recursive descent, uses binary Candid internally, and adds update receipts, bounded queries and optional persistent HTTP. The public hex API remains available. |
 
 Use Ruby 3.4.0 or later. For native build prerequisites, see
 [building from source](#building-a-candidate-from-source) below. Check the
@@ -73,16 +73,15 @@ Use Ruby 3.4.0 or later. For native build prerequisites, see
 [RubyGems listing](https://rubygems.org/gems/ic_agent) separately before
 selecting a version. A branch version may be unreleased.
 
-For the released 1.0.0, download the gem and checksum from the [GitHub release](https://github.com/tuminfei/ic_agent/releases/tag/v1.0.0).
-Verify the download in the directory containing both files and install
-the local package with network access for its dependencies. The download
-command uses GitHub CLI. Skip it if you already have both files.
+Install the 1.1.0 release from RubyGems or download the gem
+and its SHA-256 file from [GitHub Releases](https://github.com/tuminfei/ic_agent/releases).
+The [Docker image](https://hub.docker.com/r/tuminfei1981/ruby_ic_agent) contains
+the development environment and runs offline checks by default.
 
 ```sh
-gh release download v1.0.0 --repo tuminfei/ic_agent --pattern 'ic_agent-1.0.0.gem*'
-shasum -a 256 -c ic_agent-1.0.0.gem.sha256
-gem install ./ic_agent-1.0.0.gem
-ruby -e 'gem "ic_agent", "= 1.0.0"; require "ic_agent"; puts IcAgent::VERSION'
+gem install ic_agent -v 1.1.0
+ruby -e 'gem "ic_agent", "= 1.1.0"; require "ic_agent"; puts IcAgent::VERSION'
+docker pull tuminfei1981/ruby_ic_agent:1.1.0
 ```
 
 ### Building a candidate from source
@@ -169,7 +168,7 @@ ruby examples/offline.rb
 | Candid.encode / decode | Hexadecimal strings. Use encode_bytes and decode_bytes for binary data. |
 | Agent.query_raw | Query signatures are checked by default. Query authentication alone is insufficient for certified application data. |
 | Agent.update_raw | Uses synchronous or polled certified responses. Reconcile UnknownOutcomeError by request_id before any further write. |
-| Actor | Pass an explicit DID. Use invoke for methods with reserved Ruby names. |
+| Actor | Pass an [explicit DID](docs/migration.md#did-text-and-schema-inspection). Use invoke for methods with reserved Ruby names. |
 | Standards | Use integer amounts and inspect ledger variants and NFT results per item. |
 
 Read [the migration guide](docs/migration.md) for the 0.2.1 adapters,
@@ -234,6 +233,129 @@ The adapter performs one attempt. Client allows zero (default) to three extra
 attempts on queries, state reads and status for 429, 503, connection failures
 or timeouts. Updates always use one attempt. Endpoint version changes are
 documented in docs/migration.md. Use a loopback URL for local tests.
+
+## Performance report
+
+**1.1.0 saves the most CPU when constructing large Actors and moving large
+Candid values.** Small integer messages and certificate verification took
+more CPU in this run. Keep Actors alive across calls and measure the mix
+of messages your application actually sends.
+
+### Three revisions on one host
+
+On 2026-12-28 we ran the [same benchmark](test/release_benchmark.rb)
+in three clean source archives with their own frozen dependency sets.
+The columns are the released [1.0.0](https://github.com/tuminfei/ic_agent/releases/tag/v1.0.0),
+the [DID parser alone](https://github.com/tuminfei/ic_agent/commit/1e394fda9c7d216ae844ab3ac9f02f356fcfcbb2)
+and the [integrated 1.1.0 code](https://github.com/tuminfei/ic_agent/commit/38467ffd6aa57d20abb5e258b53c89c60a00836c).
+The middle snapshot still reports version 1.0.0. Use its commit ID to identify it.
+
+Each cell shows **process CPU time / elapsed time** per operation in the
+indicated unit. The last column compares process CPU time with 1.0.0.
+
+| Workload | 1.0.0 | AST only | 1.1.0 | CPU change |
+| --- | ---: | ---: | ---: | ---: |
+| Single-method Actor, µs | 361 / 2,009 | 56 / 66 | 57 / 96 | 6.3× faster |
+| Actor with 16 nested options, µs | 74,624 / 221,647 | 177 / 323 | 112 / 142 | 668× faster |
+| Governance Actor, ms, single observation | 31,671 / 107,138 | 9.83 / 16.69 | 9.79 / 20.17 | ~3,235× faster |
+| ICRC-1 interface and balance signature, µs | 105 / 242 | 123 / 295 | 16.7 / 17.8 | 6.3× faster |
+| Candid nat64 hex round trip, µs | 23.38 / 59.83 | 26.15 / 54.73 | 27.66 / 50.20 | 18% more CPU |
+| Candid 1 MiB text byte round trip, ms | 92.25 / 220.82 | 95.03 / 200.97 | 1.48 / 3.00 | 62.5× faster |
+| Request ID, µs | 22.52 / 49.29 | 22.55 / 55.49 | 21.71 / 42.23 | 4% less CPU |
+| Fixed certificate verification, ms | 139.92 / 348.34 | 134.05 / 312.49 | 177.02 / 493.60 | 27% more CPU |
+
+**Ruby objects allocated per operation** help separate reduced work from
+changes in host load. They do not measure peak memory.
+
+| Workload | 1.0.0 | AST only | 1.1.0 |
+| --- | ---: | ---: | ---: |
+| Single-method Actor | 759 | 207 | 207 |
+| Nested options | 126,795 | 404 | 404 |
+| Governance Actor | 48,805,194 | 20,940 | 20,940 |
+| ICRC-1 interface and signature | 211 | 211 | 39 |
+| nat64 / 1 MiB text | 117 / 147 | 117 / 147 | 84 / 102 |
+| Request ID / certificate | 51 / 618,199 | 51 / 618,198 | 51 / 730,312 |
+
+The AST step replaces Treetop and RubyTree with StringScanner, recursive
+descent and per-document type resolution. It accounts for most of the
+Actor improvement. The integrated version adds binary Candid cursors and
+shares immutable interface descriptors. It also upgrades BLS and h2c.
+The certificate comparison includes those dependency changes and cannot
+isolate their individual costs. Signature, root, route and time checks
+remain enabled in normal use. Review [migration details](docs/migration.md)
+before relying on old parser internals or passing an explicit nonce factory.
+
+### Waiting, concurrency and verified queries
+
+With 16 synthetic reads and a 20 ms delay in each transport call, the
+serial batches took **396, 448 and 416 ms** respectively. A four-worker
+1.1.0 batch took **118 ms**, a 3.53× reduction in elapsed time relative
+to serial 1.1.0. CPU time rose from 5.61 to 7.89 ms per batch. Only this
+offline stub disables query verification. It models overlapping waits.
+
+Use `agent.query_many(requests, concurrency: 4, timeout: 30)` for an array
+of positional `query_raw` arguments. Each result has an input index, value
+and error. The caller waits for the batch. For updates, `submit_update`
+waits for the first response and returns a receipt. Call `receipt.wait`
+later or resume by the original binary ID with `resume_update`. Cancelling
+a wait does not undo a submitted update. Never resubmit an uncertain write.
+
+Two independent PocketIC 16.0.0 instances ran 1.1.0 with the optional
+persistent transport. Each row covers 16 **verified** queries per instance.
+Each query made one query request and one subnet read. All 128 reads
+returned the expected counter value after one update and two receipt waits
+per instance. Both instances also passed certified rejection and management
+checks. No mainnet calls were made.
+
+| Workers | Queries/s, run 1 / run 2 | p95 and p99 service time in ms, run 1 / run 2 |
+| ---: | ---: | ---: |
+| 1 | 1.88 / 1.46 | 764 / 1,197 |
+| 4 | 1.69 / 1.07 | 3,249 / 5,738 |
+| 8 | 1.99 / 1.89 | 4,869 / 5,114 |
+| 16 | 2.07 / 1.96 | 7,723 / 8,109 |
+
+With only 16 observations, nearest-rank p95 and p99 both equal the
+maximum. Per-query service time excludes queueing. For latency-sensitive
+verified reads start with concurrency 1 and measure before raising it.
+For independent I/O-bound reads try a small batch first. These tests do
+not establish mainnet capacity or a benefit from connection pooling alone.
+
+### Reproducing the comparison
+
+Apple M1, macOS 27.2.1, CRuby 4.0.7, Bundler 4.1.4. The host was busy.
+For each workload we collected five timed samples after one warm-up and
+ran GC before each sample. The tables show independent medians. The large
+Governance fixture was built once per revision due to its baseline cost.
+Its ratio is indicative. Process CPU time excludes most scheduling delays.
+Small differences can reflect noise. See [raw samples and iteration counts](docs/benchmarks/1.1.0.json).
+
+Run from a repository containing the three commits. Provision each bundle
+before denying network access. This example uses the macOS sandbox. On
+Linux run the same Ruby commands in a container with `--network none`.
+
+```sh
+set -eu
+script="$PWD/test/release_benchmark.rb"
+work=$(mktemp -d)
+for rev in v1.0.0 1e394fd 38467ff; do
+  mkdir "$work/$rev"
+  git archive "$rev" | tar -xf - -C "$work/$rev"
+  (
+    cd "$work/$rev"
+    export BUNDLE_FROZEN=true
+    bundle install
+    bundle check
+    sandbox-exec -p '(version 1)(allow default)(deny network*)' \
+      sh -ec 'ruby test/offline_test.rb && bundle exec ruby "$1"' -- "$script"
+  )
+done
+```
+
+For the [PocketIC setup](test/pocketic/README.md), use
+`IC_AGENT_CONCURRENCY=1 bundle exec rake test:integration` on loopback.
+The [upstream DID replay](test/did/upstream/README.md) also passed all 52
+pinned cases and matched 490 method signatures against the Rust reference.
+The imported services require external flattening before use.
 
 ## Development and offline tests
 

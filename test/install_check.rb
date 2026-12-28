@@ -9,6 +9,10 @@ if ARGV.include?('--installed')
   abort 'Development dependency loaded' if Gem.loaded_specs.keys.intersect?(%w[pry rspec rspec-core])
 end
 
+actor = IcAgent::Actor.new(Object.new, 'offline', 'service:{ "get-name":(nat,text)->(text) query }')
+abort 'Packaged DID parser' unless actor.respond_to?('get-name') && actor.did_source == :explicit
+abort 'Unexpected grammar dependency' if Gem.loaded_specs.keys.intersect?(%w[treetop polyglot rubytree])
+
 bytes = "\x00\x80\xff".b
 abort 'CBOR bytes' unless IcAgent::CBOR.encode(bytes) == "\x43".b + bytes && IcAgent::CBOR.decode("\x43".b + bytes) == bytes
 principal = IcAgent::Principal.from_str('2vxsx-fae')

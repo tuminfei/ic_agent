@@ -2,48 +2,39 @@ name: Docker
 
 on:
   push:
-
-    # Publish `v1.2.3` tags as releases.
     tags:
-      - v*
-      # SDK-only release. Keep existing image publishing for other versions.
+      - 'v*'
       - '!v1.0.0'
 
-env:
-  # TODO: Change variable to your image's name.
-  IMAGE_NAME: ruby_ic_agent
+permissions:
+  contents: read
 
 jobs:
-
-  # Push image to GitHub Packages.
-  # See also https://docs.docker.com/docker-hub/builds/
   push:
-    runs-on: ubuntu-latest
-    if: github.event_name == 'push'
-
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      IMAGE: tuminfei1981/ruby_ic_agent
     steps:
-      - uses: actions/checkout@v2
-
-      - name: Build image
-        run: docker build . --file Dockerfile --tag $IMAGE_NAME
-
-      - name: Log into registry
-        run: docker login -u ${{ secrets.DOCKER_USERNAME }} --password ${{ secrets.DOCKER_PASSWORD }}
-
-      - name: Push image
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build and verify the tagged image offline
         run: |
-          IMAGE_ID=tuminfei1981/$IMAGE_NAME
-          # Change all uppercase to lowercase
-          IMAGE_ID=$(echo $IMAGE_ID | tr '[A-Z]' '[a-z]')
-          # Strip git ref prefix from version
-          VERSION=$(echo "${{ github.ref }}" | sed -e 's,.*/\(.*\),\1,')
-          # Strip "v" prefix from tag name
-          [[ "${{ github.ref }}" == "refs/tags/"* ]] && VERSION=$(echo $VERSION | sed -e 's/^v//')
-          # Use Docker `latest` tag convention
-          [ "$VERSION" == "master" ] && VERSION=latest
-          echo IMAGE_ID=$IMAGE_ID
-          echo VERSION=$VERSION
-          docker tag $IMAGE_NAME $IMAGE_ID:$VERSION
-          docker push $IMAGE_ID:$VERSION
-          docker tag $IMAGE_NAME $IMAGE_ID:latest
-          docker push $IMAGE_ID:latest
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          docker build -t "$IMAGE:$version" .
+          docker run --rm --network none "$IMAGE:$version" ruby test/package_check.rb ic_agent.gem
+          docker run --rm --network none "$IMAGE:$version" bundle exec ruby -ric_agent -e 'abort unless IcAgent::VERSION == ARGV.fetch(0)' "$version"
+      - name: Publish version and latest
+        env:
+          DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
+          DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          printf '%s' "$DOCKER_PASSWORD" | docker login --username "$DOCKER_USERNAME" --password-stdin
+          docker push "$IMAGE:$version"
+          docker tag "$IMAGE:$version" "$IMAGE:latest"
+          docker push "$IMAGE:latest"

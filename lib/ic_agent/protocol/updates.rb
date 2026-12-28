@@ -3,36 +3,101 @@
 module IcAgent
   module Protocol
     module Updates
-      private
+      protected
 
-      def perform_update(eid, req_id, data, return_type, kwargs)
-        polling_options(**kwargs)
-        timeout = kwargs.fetch(:timeout, DEFAULT_POLL_TIMEOUT_SECS)
+      def run_update(target, method, arg, returns, route, receipt = false, **options)
+        delay, timeout = polling_options(**options)
         deadline = monotonic + timeout
-        # Preserve the legacy timeout: 0 contract (submit once without polling).
+        target = snapshot_target(target)
+        route = snapshot_target(route) if route
+        eid = route || target
+        returns = returns.dup.freeze if returns.is_a?(Array)
+        sign = -> { signed_call(:call, target, method, arg, route) }
+        id, data = timeout.zero? ? sign.call : prepare_before(deadline, &sign)
         run = lambda do
-          response = submit(eid, req_id, data)
-          terminal = synchronous_result(response, eid, req_id)
-          status, result, code = terminal || poll(eid, req_id, **kwargs.merge(timeout: [deadline - monotonic, 0].max))
-          case status
-          when 'rejected'
-            raise RejectError.new(request_id: req_id, reject_message: result, reject_code: code, source: :certified)
-          when 'replied'
-            decode_reply(result, return_type)
-          when 'done'
-            raise UnknownOutcomeError.new('Update result no longer available', request_id: req_id)
-          else
-            raise UnknownOutcomeError.new('Update polling deadline reached', request_id: req_id,
-                                          cause_class: TimeoutError)
-          end
+          response = submit(eid, id, data)
+          terminal = synchronous_result(response, eid, id)
+          next build_receipt(eid, id, returns, terminal) if receipt
+
+          terminal ||= poll(eid, id, delay: delay, timeout: [deadline - monotonic, 0].max)
+          update_result(terminal, id, returns)
         end
-        timeout.zero? ? run.call : within_deadline(deadline, req_id, &run)
+        timeout.zero? ? run.call : within_deadline(deadline, id, &run)
+      rescue TransportError => e
+        raise unless id
+
+        raise UnknownOutcomeError.new('Update status unavailable', request_id: id,
+                                      cause_class: e.cause_class || e.class), cause: nil
+      rescue Error => e
+        raise unless id
+
+        raise e.with_request_id(id), cause: nil
       end
 
-      def poll_until(canister_id, req_id, delay, timeout)
+      def build_receipt(route, id, returns, terminal)
+        returns = returns.dup.freeze if returns.is_a?(Array)
+        UpdateReceipt.new(id, snapshot_target(route), terminal) do |receipt, timeout, delay, cancelled, &fetch|
+          polling_options(delay: delay, timeout: timeout)
+          wait_for_receipt(receipt, returns, timeout, delay, cancelled, &fetch)
+        end
+      end
+
+      private
+
+      def wait_for_receipt(receipt, returns, timeout, delay, cancelled)
+        id = receipt.request_id
+        deadline = monotonic + timeout
+        run = lambda do
+          check_cancelled(cancelled, id)
+          read = -> { poll_until(receipt.effective_id, id, delay, deadline - monotonic, cancelled) }
+          terminal = yield read
+          update_result(terminal, id, returns)
+        end
+        timeout.zero? ? run.call : within_deadline(deadline, id, &run)
+      rescue TransportError => e
+        raise UnknownOutcomeError.new('Update status unavailable', request_id: id,
+                                      cause_class: e.cause_class || e.class), cause: nil
+      rescue Error => e
+        raise e.with_request_id(id), cause: nil
+      end
+
+      def check_cancelled(cancelled, id)
+        return unless cancelled&.call
+
+        raise UnknownOutcomeError.new('Local wait cancelled', request_id: id)
+      end
+
+      def prepare_before(deadline)
+        budget = deadline - monotonic
+        raise Timeout::Error unless budget.positive?
+
+        result = Timeout.timeout(budget) { yield }
+        raise Timeout::Error if monotonic >= deadline
+
+        result
+      rescue Timeout::Error
+        raise TimeoutError, 'Deadline reached before submission', cause: nil
+      end
+
+      def update_result(terminal, id, returns)
+        status, result, code = terminal
+        case status
+        when 'rejected'
+          raise RejectError.new(request_id: id, reject_message: result.dup, reject_code: code, source: :certified)
+        when 'replied'
+          decode_reply(result.dup, returns)
+        when 'done'
+          raise UnknownOutcomeError.new('Update result no longer available', request_id: id)
+        else
+          raise UnknownOutcomeError.new('Update polling deadline reached', request_id: id, cause_class: TimeoutError)
+        end
+      end
+
+      def poll_until(canister_id, req_id, delay, timeout, cancelled = nil)
         deadline = monotonic + timeout
         status = nil
         while monotonic < deadline
+          check_cancelled(cancelled, req_id)
           status, cert = within_deadline(deadline, req_id) { request_status_raw(canister_id, req_id) }
           return terminal_result(status, cert, req_id) if %w[replied rejected done].include?(status)
           unless status.nil? || %w[unknown received processing].include?(status)
@@ -40,7 +105,15 @@ module IcAgent
           end
 
           remaining = deadline - monotonic
-          sleep([delay, remaining].min) if remaining.positive?
+          if cancelled
+            wake = [deadline, monotonic + delay].min
+            while (pause = wake - monotonic).positive?
+              check_cancelled(cancelled, req_id)
+              sleep([pause, 0.05].min)
+            end
+          elsif remaining.positive?
+            sleep([delay, remaining].min)
+          end
         end
         [status, nil]
       end

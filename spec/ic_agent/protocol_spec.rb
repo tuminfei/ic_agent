@@ -30,10 +30,10 @@ RSpec.describe 'IC synchronous calls' do
   it 'bounds synchronous verification and never replays a slow reply' do
     synchronous('replied')
     expect(agent).to receive(:verify).once do
-      sleep 0.5
+      sleep 5
       true
     end
-    expect { agent.update_raw(*args, timeout: 0.1) }.to raise_error(IcAgent::UnknownOutcomeError) do |e|
+    expect { agent.update_raw(*args, timeout: 1) }.to raise_error(IcAgent::UnknownOutcomeError) do |e|
       expect(e.request_id.bytesize).to eq(32)
       expect(e.cause_class).to eq(IcAgent::TimeoutError)
     end
@@ -77,6 +77,27 @@ RSpec.describe 'IC synchronous calls' do
     synchronous('replied')
     expect(agent).to receive(:verify).once.and_return(true)
     expect(agent.update_raw(*args)).to eq('ok')
+  end
+
+  it 'returns a verified receipt for HTTP 200 and reuses the terminal reply' do
+    synchronous('replied')
+    expect(agent).to receive(:verify).once.and_return(true)
+    expect(client).not_to receive(:read_state)
+    receipt = agent.submit_update(*args)
+    expect(receipt.wait.replace('changed')).to eq('changed')
+    expect(receipt.wait).to eq('ok')
+  end
+
+  it 'isolates certified rejection messages across receipt waits' do
+    synchronous('rejected')
+    expect(agent).to receive(:verify).once.and_return(true)
+    receipt = agent.submit_update(*args)
+    2.times do
+      expect { receipt.wait }.to raise_error(IcAgent::RejectError) do |e|
+        expect(e.reject_message).to eq('denied')
+        e.reject_message.replace('changed')
+      end
+    end
   end
 
   it 'uses certified rejection evidence inside an HTTP success' do
@@ -182,12 +203,12 @@ RSpec.describe 'Update deadlines' do
     original = nil
     expect(client).to receive(:submit).once do |_, id, _|
       original = id
-      sleep 2
+      sleep 5
     end
-    expect { agent.update_raw('aaaaa-aa', 'write', '4449444c0000', timeout: 0.1) }
+    expect { agent.update_raw('aaaaa-aa', 'write', '4449444c0000', timeout: 1) }
       .to raise_error(IcAgent::UnknownOutcomeError) { |error| expect(error.request_id).to eq(original) }
-    expect(agent).to(receive(:request_status_raw).with('aaaaa-aa', original).once { sleep 2 })
-    expect { agent.wait('aaaaa-aa', original, timeout: 0.1) }
+    expect(agent).to(receive(:request_status_raw).with('aaaaa-aa', original).once { sleep 5 })
+    expect { agent.wait('aaaaa-aa', original, timeout: 1) }
       .to raise_error(IcAgent::UnknownOutcomeError) { |error| expect(error.request_id).to eq(original) }
   end
 end

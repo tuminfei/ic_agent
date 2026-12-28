@@ -1,0 +1,15 @@
+{
+  "single_line": "service : { f : (nat, text) -> () query; }",
+  "compact": "service : {\n  f : (nat,text) -> () query;\n}",
+  "callback": "service : {\n  f : (func (nat, text) -> ()) -> () query;\n}",
+  "quoted": "service : {\n  \"get-name\" : () -> (text) query;\n}",
+  "alias": "type F = func () -> (text) query; service : { \"get-name\" : F }",
+  "cycle": "type A = B; type B = opt A; service : { f : (A) -> (B) }",
+  "mutual": "type A = opt B; type B = record { a : A }; service : { f : (A,B) -> (B,A) }",
+  "fields": "service : { f : (record { 7 : nat; text }) -> () }",
+  "labels": "service : { f : (record { 7 : nat; \"_7_\" : text }) -> () }",
+  "reject_alias": "type A = B; type B = A; service : {}",
+  "reject_id": "service : { f : (record { 97 : nat; a : text }) -> () }",
+  "reject_function": "type A = nat; service : { f : A }",
+  "reject_trailing": "service : {} trailing"
+}

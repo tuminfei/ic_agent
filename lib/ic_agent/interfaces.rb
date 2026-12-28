@@ -7,10 +7,16 @@ module IcAgent
   class Interface
     SOURCES = %w[ICRC-1 ICRC-2 ICRC-3 ICRC-7 ICRC-37 cycles-ledger governance governance-legacy ledger ic].freeze
 
+    SCHEMAS = {}
+    SCHEMA_LOCK = Mutex.new
+    private_constant :SCHEMAS, :SCHEMA_LOCK
+
     def initialize(name)
       raise ArgumentError, 'Unknown interface' unless SOURCES.include?(name)
 
-      schema = JSON.parse(File.read(File.join(__dir__, 'interfaces', "#{name}.json")))
+      schema = SCHEMA_LOCK.synchronize do
+        SCHEMAS[name] ||= JSON.parse(File.read(File.join(__dir__, 'interfaces', "#{name}.json")), freeze: true)
+      end
       @definitions = schema.fetch('types')
       @methods = schema.fetch('methods')
     end

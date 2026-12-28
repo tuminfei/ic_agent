@@ -58,6 +58,17 @@ RSpec.describe IcAgent::Standards do
     expect([ledger.balance_of(owner), ledger.balance_of(recipient)]).to eq([2, amount])
   end
 
+  it 'keeps a multi-byte amount and non-ASCII memo and subaccount binary' do
+    account = described_class::Account.new('2vxsx-fae', subaccount: "\xff".b * 32)
+    expect(agent).to receive(:update_raw).once do |_, method, hex, _, _|
+      args = argument('ICRC-1', method, hex)
+      expect(args).to include('to' => account.to_h, 'memo' => [[0, 255]], 'amount' => 2**90,
+                              'fee' => [2], 'created_at_time' => [10])
+      reply('Ok' => 1)
+    end
+    expect(ledger.transfer(to: account, amount: 2**90, memo: "\x00\xff".b, fee: 2, created_at_time: 10)).to eq('Ok' => 1)
+  end
+
   it 'models expected allowance, expiry, fees and failed debits' do
     now = 1
     balance = 100
@@ -252,5 +263,16 @@ RSpec.describe IcAgent::Common do
     expect(governance.canister).not_to respond_to(:manage_neuron)
     expect { governance.canister.invoke(:manage_neuron, {}) }.to raise_error(IcAgent::ProtocolError)
     expect { governance.query(:manage_neuron, {}) }.to raise_error(IcAgent::ProtocolError)
+  end
+end
+
+RSpec.describe IcAgent::Interface do
+  it 'shares only immutable schema data between instances' do
+    first, second = Array.new(2) { described_class.new('ICRC-1') }
+    methods = first.instance_variable_get(:@methods)
+    expect(second.instance_variable_get(:@methods)).to equal(methods)
+    expect(methods.fetch('icrc1_balance_of')).to be_frozen
+    first.signature('icrc1_balance_of')[1].clear
+    expect(second.signature('icrc1_balance_of')[1].size).to eq(1)
   end
 end

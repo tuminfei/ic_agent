@@ -47,7 +47,7 @@ module IcAgent
       def index_of(type_name)
         raise ValueError, "Missing type index for #{type_name}" if !@idx.has_key?(type_name)
 
-        return LEB128.encode_signed(@idx[type_name] | 0).string
+        return LEB128.encode_signed(@idx[type_name] | 0).string.b
       end
     end
   end

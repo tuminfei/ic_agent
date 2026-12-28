@@ -15,7 +15,7 @@ counts = Dir['lib/**/*.rb'].sort.to_h do |path|
   puts "#{path} #{hits.count(&:positive?)}/#{hits.size}"
   [path, [hits.count(&:positive?), hits.size]]
 end
-core = counts.select { |path, _| path.match?(%r{/(agent|protocol|client|route|http_transport|identity|delegate_identity|signing|certification|certificate|candid)[./]}) }
+core = counts.select { |path, _| path.match?(%r{/(agent|protocol|client|route|http_transport|persistent_transport|query_batch|update_receipt|identity|delegate_identity|signing|certification|certificate|candid)[./]}) }
 { overall: [counts, 95], core: [core, 98] }.each do |name, (files, minimum)|
   covered, total = files.values.transpose.map(&:sum)
   puts format('%s %d/%d %.2f%%', name, covered, total, covered.fdiv(total) * 100)
