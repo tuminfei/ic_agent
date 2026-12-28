@@ -20,7 +20,9 @@ module CounterProfile
       calls << Thread.current.object_id
       super(*a, **kw)
     end
-    reader = IcAgent::Agent.new(agent.identity, IcAgent::Client.new(transport: transport), nil, 240, agent.root_key)
+    backend = IcAgent::NativeBLS.new(ENV.fetch('IC_NATIVE_LIB')) if ENV['IC_NATIVE_LIB']
+    options = backend ? { native_bls: backend } : {}
+    reader = IcAgent::Agent.new(agent.identity, IcAgent::Client.new(transport: transport), nil, 240, agent.root_key, **options)
     count = Integer(ENV.fetch('IC_SAMPLES', '500'))
     raise 'Invalid sample count' unless count.between?(1, 10_000)
 
@@ -48,7 +50,7 @@ module CounterProfile
       abort 'Unexpected HTTP count' unless calls.size == count * 2 && times.size == count
 
       sorted = Array.new(count) { times.pop }.sort
-      puts JSON.generate(version: IcAgent::VERSION, transport: kind, workers: width, count: count,
+      puts JSON.generate(version: IcAgent::VERSION, transport: kind, native: !!backend, workers: width, count: count,
                          qps: count / elapsed, cpu_s: cpu, gc: GC.count - gc, http: calls.size,
                          rss_kib: Integer(IO.popen(['ps', '-o', 'rss=', '-p', Process.pid.to_s], &:read)),
                          threads_after: Thread.list.size, seconds: sorted)

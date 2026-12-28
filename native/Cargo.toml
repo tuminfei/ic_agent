@@ -1,0 +1,11 @@
+[package]
+name = "ic_agent_bls"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+ic-verify-bls-signature = "=0.6.0"

@@ -145,15 +145,20 @@ module IcAgent
     def bytes: () -> String
   end
 
+  class NativeBLS
+    def initialize: (String) -> void
+    def verify: (String, String, String) -> bool
+  end
+
   class Certification
-    def initialize: (String, ?clock: ^() -> Integer) -> void
+    def initialize: (String, ?native_bls: NativeBLS?, ?clock: ^() -> Integer) -> void
     def verify!: (CBOR::Tagged, String | Principal | Subnet) -> bool
     def certified_data!: (CBOR::Tagged, String | Principal, String) -> bool
     def verify_query!: (Hash[String, untyped], String, CBOR::Tagged, String | Principal | Subnet) -> bool
   end
 
   class Agent
-    def initialize: (untyped, Client, ?untyped, ?Integer, ?String, ?verify_query_signatures: bool, ?observer: observer?) -> void
+    def initialize: (untyped, Client, ?untyped, ?Integer, ?String, ?verify_query_signatures: bool, ?observer: observer?, ?native_bls: NativeBLS?) -> void
     def query_many: (Array[Array[untyped]], ?concurrency: Integer, ?timeout: Numeric, ?cancelled: (^() -> bool)?) -> Array[QueryBatch::Result]
     def submit_update: (String | Principal, String, String, ?untyped, ?untyped, ?timeout: Numeric) -> UpdateReceipt
     def resume_update: (String | Principal | Subnet, String, ?untyped, ?bytes: bool) -> UpdateReceipt

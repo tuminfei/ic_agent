@@ -15,3 +15,4 @@
 /test/interop/rust/target/
 /test/pocketic/node_modules/
 /test/interop/go/peer
+/native/target/

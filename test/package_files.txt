@@ -43,6 +43,7 @@ lib/ic_agent/interfaces/governance-legacy.json
 lib/ic_agent/interfaces/governance.json
 lib/ic_agent/interfaces/ic.json
 lib/ic_agent/interfaces/ledger.json
+lib/ic_agent/native_bls.rb
 lib/ic_agent/persistent_transport.rb
 lib/ic_agent/principal.rb
 lib/ic_agent/protocol/requests.rb

@@ -54,7 +54,8 @@ module IcAgent
     # @param nonce_factory [NonceFactory] The factory for generating nonces.
     # @param ingress_expiry [Integer] The expiration time for ingress requests.
     # @param root_key [String] The IC root key used for verification.
-    def initialize(identity, client, nonce_factory = nil, ingress_expiry = 300, root_key = IcAgent::IC_ROOT_KEY, verify_query_signatures: true, observer: nil)
+    def initialize(identity, client, nonce_factory = nil, ingress_expiry = 300, root_key = IcAgent::IC_ROOT_KEY, verify_query_signatures: true, observer: nil, native_bls: nil)
+      @native_bls = native_bls
       @observer = observer
       @identity = identity
       @client = client
@@ -169,7 +170,7 @@ module IcAgent
 
         cert = read_state_raw(query_canister_id, [['subnet']], false)
         Instrumentation.measure(@observer, :verify_query) do
-          Certification.new(@root_key).verify_query!(response, req_id, cert, query_canister_id)
+          Certification.new(@root_key, native_bls: @native_bls).verify_query!(response, req_id, cert, query_canister_id)
         end
       end
       @query_budget&.call
@@ -288,7 +289,7 @@ module IcAgent
     end
 
     def verify(cert, canister_id)
-      Certification.new(@root_key).verify!(cert, canister_id)
+      Certification.new(@root_key, native_bls: @native_bls).verify!(cert, canister_id)
     end
 
     def extract_der(der)
