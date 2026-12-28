@@ -62,7 +62,7 @@ ruby examples/offline.rb
 | Candid.encode / decode | Hexadecimal strings. Use encode_bytes and decode_bytes for binary data. |
 | Agent.query_raw | Query signatures are checked by default. Query authentication alone is insufficient for certified application data. |
 | Agent.update_raw | Uses synchronous or polled certified responses. Reconcile UnknownOutcomeError by request_id before any further write. |
-| Actor | Pass an explicit DID. Use invoke for methods with reserved Ruby names. |
+| Actor | Pass an [explicit DID](docs/migration.md#did-text-and-schema-inspection). Use invoke for methods with reserved Ruby names. |
 | Standards | Use integer amounts and inspect ledger variants and NFT results per item. |
 
 Read [the migration guide](docs/migration.md) for the 0.2.1 adapters,

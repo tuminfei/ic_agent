@@ -54,6 +54,44 @@ a caller-supplied public metadata reader and the legacy interface query.
 The selected `did_source` and `did_sha256` are available on the instance.
 Invalid explicit input raises ValueError without fetching another source.
 
+### DID text and schema inspection
+
+The new parser accepts single-line services, compact parameter lists, quoted
+names, nested callbacks, constructor signatures and recursive type aliases.
+The public Actor and Canister calls, routing and return shapes are unchanged.
+For example, constructing this actor does not make an HTTP request.
+
+```ruby
+require 'ic_agent'
+
+did = 'type Get = func (nat,text) -> (text) query; service:{ "get-name":Get }'
+actor = IcAgent::Actor.new(Object.new, 'offline', did)
+raise unless actor.respond_to?('get-name')
+```
+
+Resolve imports before passing text to the SDK. Imports never trigger file or
+network reads. All declarations are checked, including unused types. Syntax
+and semantic diagnostics inherit from IcAgent::ValueError and report UTF-8
+byte offsets and 1-based line and character positions. Limits are 4 MiB,
+250,000 tokens including EOF, 96 levels of nested type syntax or compiled
+type depth, and 250,000 expanded nodes per compiled type. Use quoted
+`"principal"` as a field label for interoperability. The SDK still accepts
+the bare `principal: principal` field used in the legacy NFT fixture.
+
+Use string keys for records and variants. Anonymous and numeric fields use
+`_N_`. When a literal text field already uses that key, the numeric field
+uses `_0xN_` with lower-case hexadecimal digits. For example, the input
+`record {7:nat; "_7_":text}` accepts `{ '_0x7_' => 42, '_7_' => 'ok' }`.
+If both spellings are occupied by text fields the SDK raises ValueError.
+Direct Candid::BaseTypes constructors retain the old numeric-key convention.
+
+Parser queries and Writer projections remain available. The returned views
+are read-only. Treetop node identity, mutable parser internals, StatementParser,
+Assembler and direct requires of old grammar files are no longer provided.
+Use `require 'ic_agent'`, `IcAgent::Ast::Parser.new.parse(did)` and
+`IcAgent::Ast::Writer.new(tree).write(:array)` for inspection. Writer output
+is a diagnostic projection and does not preserve comments or source formatting.
+
 ## Certified protocol
 
 Routes follow the IC HTTPS interface pinned above and Rust ic-agent 0.51.0.
