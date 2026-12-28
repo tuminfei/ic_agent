@@ -4,7 +4,7 @@ module IcAgent
   class QueryBatch
     Result = Data.define(:index, :value, :error)
 
-    def initialize(agent, requests, concurrency, timeout)
+    def initialize(agent, requests, concurrency, timeout, cancelled = nil)
       unless requests.is_a?(Array) && concurrency.is_a?(Integer) && concurrency.between?(1, 64)
         raise ArgumentError, 'Expected an array and concurrency between 1 and 64'
       end
@@ -13,7 +13,9 @@ module IcAgent
       end
 
       @deadline = now + timeout
-      @agent = agent
+      @cancelled = cancelled
+      @query_raw = agent.method(:query_raw)
+      @keywords = query_keywords if @query_raw.owner != Agent
       @requests = requests.map do |args|
         raise ArgumentError, 'Expected query_raw arguments' unless args.is_a?(Array) && args.size.between?(3, 5)
 
@@ -49,11 +51,34 @@ module IcAgent
       end
     end
 
-    def query(index)
+    # Older Agent subclasses accept only positional arguments. Sending keywords
+    # to those methods can silently replace the optional return type with a Hash.
+    def query_keywords
+      params = @query_raw.parameters
+      return %i[timeout cancelled] if params.any? { |kind, _| kind == :keyrest }
+
+      params.filter_map { |kind, name| name if %i[key keyreq].include?(kind) }
+    end
+
+    def remaining_time
+      raise TimeoutError, 'Batch query cancelled' if @cancelled&.call
+
       remaining = @deadline - now
       raise Timeout::Error unless remaining.positive?
 
-      value = Timeout.timeout(remaining) { @agent.query_raw(*@requests[index]) }
+      remaining
+    end
+
+    def query(index)
+      remaining = remaining_time
+      options = { timeout: remaining, cancelled: @cancelled }
+      if @keywords
+        # An override may do work outside super or implement its own transport.
+        value = Timeout.timeout(remaining) { @query_raw.call(*@requests[index], **options.slice(*@keywords)) }
+        remaining_time
+      else
+        value = @query_raw.call(*@requests[index], **options)
+      end
       Result.new(index, value, nil)
     rescue Timeout::Error
       Result.new(index, nil, TimeoutError.new('Batch deadline reached'))

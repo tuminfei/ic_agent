@@ -49,6 +49,7 @@ lib/ic_agent/protocol/responses.rb
 lib/ic_agent/protocol/updates.rb
 lib/ic_agent/query_batch.rb
 lib/ic_agent/route.rb
+lib/ic_agent/route_provider.rb
 lib/ic_agent/signing.rb
 lib/ic_agent/standards.rb
 lib/ic_agent/system_state.rb

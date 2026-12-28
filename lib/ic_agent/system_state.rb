@@ -1,3 +1,4 @@
+require 'ipaddr'
 require_relative 'principal'
 require_relative 'certificate'
 require 'leb128'
@@ -5,6 +6,107 @@ require_relative 'cbor'
 
 module IcAgent
   class SyetemState
+    def self.canister_metadata(agent, canister_id, name)
+      path = ['canister', Principal.from_str(canister_id).bytes, 'metadata', name]
+      certified_leaf(agent, canister_id, path)
+    end
+
+    def self.did_metadata(agent, allow_legacy: false)
+      lambda do |id|
+        bytes = canister_metadata(agent, id, 'candid:service')
+        next bytes.force_encoding(Encoding::UTF_8) if bytes
+        raise VerificationError, 'No certified DID' unless allow_legacy == true
+
+        nil
+      end
+    end
+
+    def self.subnet_metrics(agent, subnet_id)
+      target = Subnet.new(subnet_id)
+      raw = certified_leaf(agent, target, ['subnet', target.bytes, 'metrics'])
+      raise VerificationError, 'Missing subnet metrics' unless raw
+
+      data = CBOR.decode(raw)
+      data = data.value if data.is_a?(CBOR::Tagged) && data.tag == 55_799
+      keys = %w[num_canisters canister_state_bytes consumed_cycles_total update_transactions_total]
+      raise DecodeError, 'Invalid subnet metrics' unless data.is_a?(Hash)
+
+      packed = data.key?(0)
+      raise DecodeError, 'Ambiguous metrics' if packed && keys.any? { |k| data.key?(k) }
+
+      result = keys.each_with_index.to_h do |name, i|
+        value = data.fetch(packed ? i : name)
+        if i == 2
+          raise DecodeError, 'Invalid cycles' unless value.is_a?(Hash)
+
+          high = value[1]
+          value = (uint64(high.nil? ? 0 : high) << 64) + uint64(value.fetch(0))
+        else
+          value = uint64(value)
+        end
+        [name, value]
+      end
+      result
+    rescue CBOR::MalformedFormatError, KeyError
+      raise DecodeError, 'Invalid subnet metrics', cause: nil
+    end
+
+    def self.api_boundary_nodes(agent, target)
+      path = ['api_boundary_nodes']
+      cert = agent.read_state_raw(target, [path])
+      root = Certificate.subtree(path, Certificate.tree(cert))
+      raise VerificationError, 'Missing boundary nodes' unless root
+
+      children(root).map do |id, subtree|
+        raise VerificationError, 'Invalid node ID' unless id.bytesize.between?(1, MAX_LENGTH_IN_BYTES)
+
+        fields = children(subtree).to_h do |key, leaf|
+          raise VerificationError, 'Invalid node field' unless leaf[0] == NodeId::LEAF && leaf[1].is_a?(String)
+
+          [key, leaf[1].b]
+        end
+        domain = fields.fetch('domain')
+        labels = domain.split('.', -1)
+        unless domain.bytesize <= 253 && labels.size > 1 && labels.last.match?(/[a-z]/i) &&
+               labels.all? { |label| label.match?(/\A[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\z/i) }
+          raise VerificationError, 'Invalid boundary domain'
+        end
+        check_address(fields.fetch('ipv6_address'), :ipv6?)
+        check_address(fields['ipv4_address'], :ipv4?) if fields.key?('ipv4_address')
+        fields.slice('domain', 'ipv6_address', 'ipv4_address').merge('node_id' => Principal.new(bytes: id).to_str)
+      end
+    rescue KeyError, IPAddr::InvalidAddressError
+      raise VerificationError, 'Invalid boundary node', cause: nil
+    end
+
+    def self.check_address(value, kind)
+      raise VerificationError, 'Invalid node address' if value.match?(/[\/%]/) || !IPAddr.new(value).public_send(kind)
+    end
+
+    def self.children(root)
+      nodes = Certificate.flatten_forks(root)
+      unless nodes.all? { |node| node[0] == NodeId::LABELED } && nodes.each_cons(2).all? { |a, b| a[1] < b[1] }
+        raise VerificationError, 'Incomplete or unordered node proof'
+      end
+
+      nodes.map { |node| node.drop(1) }
+    end
+
+    def self.uint64(value)
+      raise DecodeError, 'Invalid metric' unless value.is_a?(Integer) && value.between?(0, 2**64 - 1)
+
+      value
+    end
+
+    def self.certified_leaf(agent, target, path)
+      status, bytes = Certificate.lookup_result(path, agent.read_state_raw(target, [path]))
+      return nil if status == :absent
+      raise VerificationError, 'Incomplete certified path' unless status == :found && bytes.is_a?(String)
+
+      bytes.b
+    end
+    private_class_method :certified_leaf, :uint64, :children, :check_address
+
     # Retrieves the system time from a canister's state.
     #
     # Parameters:

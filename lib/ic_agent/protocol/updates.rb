@@ -34,7 +34,8 @@ module IcAgent
         raise e.with_request_id(id), cause: nil
       end
 
-      def build_receipt(route, id, returns, terminal)
+      def build_receipt(route, id, returns, terminal, bytes: false)
+        @binary_call = bytes
         returns = returns.dup.freeze if returns.is_a?(Array)
         UpdateReceipt.new(id, snapshot_target(route), terminal) do |receipt, timeout, delay, cancelled, &fetch|
           polling_options(delay: delay, timeout: timeout)

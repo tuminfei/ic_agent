@@ -14,7 +14,29 @@ agent = IcAgent::Agent.new(IcAgent::Identity.new, client, nil, 240, root)
 args = IcAgent::Candid.encode([])
 get = -> { agent.query_raw(id, 'get', args).first.fetch('value') }
 abort 'Fresh instance expected' unless get.call.zero?
-if ENV['IC_AGENT_CONCURRENCY'] == '1'
+binary = agent.query_bytes(id, 'get', [args].pack('H*'), timeout: 30)
+abort 'Invalid binary query' unless IcAgent::Candid.decode_bytes(binary).first.fetch('value').zero?
+if ENV['IC_AGENT_RECOVERY'] == '1'
+  # Drop the response locally after the real gateway accepted the update.
+  drops = 0
+  original = client.method(:submit)
+  client.define_singleton_method(:submit) do |*arguments|
+    drops += 1
+    original.call(*arguments)
+    raise IcAgent::TransportError, 'Simulated response loss'
+  end
+  begin
+    agent.update_bytes(id, 'increment', [args].pack('H*'))
+    abort 'Missing unknown outcome'
+  rescue IcAgent::UnknownOutcomeError => e
+    receipt = agent.resume_update(id, e.request_id, bytes: true)
+    2.times { abort 'Recovery failed' unless IcAgent::Candid.decode_bytes(receipt.wait).first.fetch('value') == 1 }
+    abort 'Duplicate submission' unless drops == 1
+    puts 'PASS simulated response loss, original ID recovered, one PocketIC submission'
+  ensure
+    client.singleton_class.remove_method(:submit)
+  end
+elsif ENV['IC_AGENT_CONCURRENCY'] == '1'
   require_relative 'concurrency'
   agent.nonce_factory = -> { Random.bytes(16) }
   receipt = agent.submit_update(id, 'increment', args)

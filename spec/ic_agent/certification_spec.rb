@@ -26,6 +26,23 @@ RSpec.describe IcAgent::Certification do
     IcAgent::CBOR::Tagged.new(55_799, { 'tree' => t, 'signature' => signature, 'delegation' => delegation }.compact)
   end
 
+  it 'accepts only a timely, correctly signed DID through the public Actor' do
+    client = instance_double(IcAgent::Client)
+    agent = IcAgent::Agent.new(IcAgent::Identity.anonymous, client, nil, 300, key)
+    allow(Process).to receive(:clock_gettime).and_call_original
+    allow(Process).to receive(:clock_gettime).with(Process::CLOCK_REALTIME, :nanosecond).and_return(now)
+    fields = { 'canister' => { target.bytes => { 'metadata' => { 'candid:service' => 'service : {}' } } } }
+    responses = [signed(secret, fields), signed(secret, fields, time: now - 301 * 10**9), signed(secret + 1, fields)].map do |item|
+      IcAgent::CBOR.encode(IcAgent::CBOR::Tagged.new(55_799, { 'certificate' => IcAgent::CBOR.encode(item) }))
+    end
+    expect(client).to receive(:read_state).exactly(3).times.and_return(*responses)
+    expect(client).not_to receive(:query)
+    callback = IcAgent::SystemState.did_metadata(agent, allow_legacy: true)
+    create = -> { IcAgent::Actor.new(agent, target.to_str, metadata: callback) }
+    expect(create.call.did_source).to eq(:metadata)
+    2.times { expect { create.call }.to raise_error(IcAgent::VerificationError) }
+  end
+
   it 'rejects ambiguous query signatures and malformed certificate shapes' do
     cert = signed(secret)
     [[], [{}, {}]].each do |signatures|

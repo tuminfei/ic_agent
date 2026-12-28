@@ -137,4 +137,11 @@ jobs:
           chmod 700 pocket-ic
       - name: Check signed calls on isolated loopback
         run: |
-          sudo unshare --net bash -ec 'ip link set lo up; exec sudo -u "$1" env PATH="$2" HOME="$3" POCKET_IC_BIN="$4/pocket-ic" BUNDLE_FROZEN=true bundle exec rake test:integration' -- "$USER" "$PATH" "$HOME" "$RUNNER_TEMP"
+          for recovery in 0 1; do
+            echo "PocketIC IC_AGENT_RECOVERY=$recovery"
+            sudo unshare --net bash -ec '
+              ip link set lo up
+              exec sudo -u "$1" env PATH="$2" HOME="$3" POCKET_IC_BIN="$4/pocket-ic" \
+                IC_AGENT_RECOVERY="$5" BUNDLE_FROZEN=true bundle exec rake test:integration
+            ' -- "$USER" "$PATH" "$HOME" "$RUNNER_TEMP" "$recovery"
+          done

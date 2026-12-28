@@ -3,6 +3,7 @@
 require 'ic_agent'
 require 'open3'
 require 'json'
+require_relative 'go_check'
 
 # Generate disposable keys and pass them over anonymous pipes only.
 # Public outputs agreed by JS and Rust from disposable, offline-only inputs.
@@ -38,4 +39,6 @@ vectors.each do |type, expected|
   abort 'Rust request ID mismatch' unless request_id == result.fetch('requestId')
   abort 'Rust Candid mismatch' unless IcAgent::Candid.decode(encoded).first['value'] == '测试'
   puts "PASS Rust #{type}: PKCS#8, sender, signature, request ID, bidirectional Candid"
+  GoPeer.identity(type, identity, arg, signature_hex, expected)
 end
+GoPeer.vectors

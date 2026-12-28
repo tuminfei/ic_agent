@@ -57,6 +57,8 @@ module IcAgent
       tree = tree(cert)
       path.each do |label|
         candidates = flatten_forks(tree)
+        return [:unknown, nil] unless candidates.all? { |node| [NodeId::LABELED, NodeId::PRUNED].include?(node[0]) }
+
         tree = find_label(label.b, candidates)
         next if tree
 

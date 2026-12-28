@@ -1,5 +1,12 @@
 # Changes
 
+## 1.2.0 (unreleased)
+
+- Add an offline Go peer alongside Rust and JS.
+- Read certified canister metadata, subnet metrics and boundary nodes.
+- Add opt-in HTTPS rotation, independent pools and certified discovery.
+- Add binary queries, updates and recovery, plus query deadlines and cooperative cancellation. Keep legacy raw adapters.
+
 ## 1.1.0
 
 - Replace Treetop and RubyTree with a bounded StringScanner DID parser and compiler. See the [migration notes](docs/migration.md#did-text-and-schema-inspection) for changed AST internals.

@@ -1,11 +1,14 @@
 # Interoperability replay
 
 Install dependencies before disconnecting. Use the locked Cargo and npm files.
-The reference SDKs are ic-agent 0.51.0 and @icp-sdk/core 6.1.5.
+References are ic-agent 0.51.0, @icp-sdk/core 6.1.5 and
+[agent-go v0.10.0-alpha](https://github.com/aviate-labs/agent-go/tree/cbc210abfc24766ef7854632a61d87f1f4e87cfe).
+Use Go 1.26.4 with GOTOOLCHAIN=local. The Go harness is test-only.
 
 ```sh
 npm ci --ignore-scripts --prefix test/interop/js
 cargo build --locked --bins --manifest-path test/interop/rust/Cargo.toml
+(cd test/interop/go && go mod download && go mod verify && go build -mod=readonly -o peer .)
 # Disconnect network access before the following commands.
 bundle exec ruby test/interop/check.rb
 bundle exec ruby test/interop/proof.rb
@@ -13,13 +16,13 @@ bundle exec ruby test/interop/proof.rb
 
 X1 compares both sender principals and the request ID of a query with
 expiry 127 and one text argument. Each curve gets one deterministic offline-only test identity shared
-over stdin within a run. Ruby checks both reference signatures. Rust and Node verify the Ruby signature
+over stdin within a run. Ruby checks all three reference signatures. Rust, Go and Node verify the Ruby signature
 with the public key from their imported identity and reject a modified
 message. The public sender and request ID pairs agreed by both references
 are frozen in check.rb. No
 serialized secret belongs in a log or fixture. X2 compares the UTF-8 text
 测试 in both directions for each reference SDK. X3 uses the same BLS root,
-tree and certificate in all three implementations per case. All must accept
+tree and certificate in all four implementations per case. All must accept
 fresh evidence and reject evidence 600 seconds old or changed after signing.
 The certificate clock and disposable root vary across runs. No network
 round trip is involved. The 0.2.1 Ruby contracts are replayed separately
@@ -36,3 +39,20 @@ time offset. For archived fixtures only, the Rust harness uses the reference
 hash-tree digest, ic-verify-bls-signature 0.6.0 and an explicit timestamp
 window because Agent::verify uses wall time. The fresh run still uses
 Agent::verify. No SDK verification settings change.
+
+## ICP-051 · Go replay
+
+The driver reads PKCS#8 Ed25519 or SEC1 secp256k1 via stdin and signs the
+same synthetic message. Both peers reject a changed message. Never use
+production keys. IC_GO_CHECK can point to an alternate build of peer.
+Go uses VerifyCertificate with VerifyTime for live clocks and an explicit
+300-second past / 60-second future window for the fixed archive clock.
+
+For extra X2 inputs, go/main.go and go_check.rb construct independent values
+from the same synthetic definitions. Empty arguments, bytes 00 80 ff, opt
+text "ok", variant ok "yes", record 名 "值" and nat 2^128 + 1 each use a
+single canonical encoding in this corpus. Run check.rb to regenerate both
+in memory. Go checks each decoded value and compares the Ruby bytes with its own encoding.
+Ruby decodes each Go result with the original types and checks the values.
+The extended vectors cover Ruby and Go only. Report any peer difference
+before changing a fixture.

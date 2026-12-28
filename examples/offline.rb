@@ -13,3 +13,13 @@ operation, = IcAgent::Interface.new('ICRC-1').signature('icrc1_balance_of')
 raise 'Expected a balance query' unless operation == :query_raw
 
 puts "owner=#{account.owner} empty_args=#{bytes.unpack1('H*')} operation=#{operation}"
+
+routes = IcAgent::RouteProvider.new(['https://a.example', 'https://b.example'])
+begin
+  client = IcAgent::Client.new(transport: routes, read_retries: 1)
+  agent = IcAgent::Agent.new(IcAgent::Identity.anonymous, client)
+  actor = IcAgent::Actor.new(agent, 'aaaaa-aa', 'service : {}', metadata: IcAgent::SystemState.did_metadata(agent))
+  raise 'Explicit DID must take precedence' unless actor.did_source == :explicit
+ensure
+  routes.close
+end

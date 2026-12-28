@@ -1,0 +1,310 @@
+# Using the Internet Computer SDK for Ruby
+
+Use `ic_agent` to encode Candid values, call a canister from Ruby and verify
+its responses. Start with the [offline example](#encode-and-decode-candid).
+Then [run a local counter](#run-a-local-counter) to see how a query, an update
+and a status check fit together.
+
+[Install](#install) · [Choose an API](#choose-an-api) · [Identity and trust](#identity-and-trust) ·
+[Recovery](#recover-an-update) · [Certified state](#read-certified-state) ·
+[Binary calls](#send-and-receive-bytes) · [Concurrency](#run-bounded-queries) ·
+[Gateways](#use-multiple-gateways) · [Ledgers](#read-an-icrc-ledger) · [Errors](#handle-errors)
+
+## Install
+
+Use CRuby 3.4 or later. Examples work with the **1.1.0 release** unless
+marked **1.2 candidate**. For a Bundler application, add the gem to your
+Gemfile and run `bundle install`.
+
+```ruby
+gem 'ic_agent', '1.1.0'
+```
+
+For the **1.2 candidate**, use the local checkout containing the candidate
+code. Replace the Gemfile entry above with the following line, adjusting
+the path relative to your application's Gemfile.
+
+```ruby
+gem 'ic_agent', path: '../ic_agent'
+```
+
+Check which version your application actually loaded.
+
+```sh
+bundle exec ruby -ric_agent -e 'puts IcAgent::VERSION'
+```
+
+If installation fails while compiling `rbsecp256k1`, follow the
+[native build instructions](../README.md#building-a-candidate-from-source).
+See the [migration guide](migration.md) before upgrading from 0.2.1.
+
+## Encode and decode Candid
+
+Save this as `hello.rb` and run `bundle exec ruby hello.rb`. This example
+uses no network, canister or credentials.
+
+```ruby
+require 'ic_agent'
+
+types = IcAgent::Candid::BaseTypes
+args = [{ type: types.text, value: 'hello' }, { type: types.nat, value: 42 }]
+bytes = IcAgent::Candid.encode_bytes(args)
+values = IcAgent::Candid.decode_bytes(bytes).map { |item| item.fetch('value') }
+p values                         # ["hello", 42]
+p bytes.encoding == Encoding::BINARY  # true
+p IcAgent::Candid.encode([])     # "4449444c0000"
+```
+
+Each argument has a type and a value. Use Ruby integers for `nat` and
+`int`, UTF-8 strings for `text`, `[]` or `[value]` for `opt`, and hashes
+with string keys for named records. A method with no arguments still needs
+an encoded empty argument list when called through Agent.
+
+## Choose an API
+
+| If you have… | Use | Successful return |
+|---|---|---|
+| A service description (DID) | `Actor#invoke` or an Actor method | Array of Ruby values, e.g. `[42]` |
+| Hex-encoded Candid arguments | `query_raw` or `update_raw` | Candid result entries with string keys, or bytes for a non-DIDL reply |
+| A write whose status you need later | `submit_update` then `wait` | An UpdateReceipt, then the decoded result |
+| An opaque payload, even one starting with DIDL | `query_bytes` or `update_bytes` **(1.2 candidate)** | A binary Ruby String |
+| An ICRC ledger | `Standards::Ledger` | Method-specific value, e.g. an integer balance |
+
+An Actor uses the DID to encode arguments and choose query or update.
+Use `actor.invoke('method-name', arg)` for names that collide with Ruby
+methods or are awkward to call directly. Each Actor owns its method table.
+
+## Identity and trust
+
+A Client handles HTTP. An Agent combines the client, the caller's identity
+and the root key used for verification. Constructing these objects makes
+no network requests.
+
+```ruby
+require 'ic_agent'
+
+identity = IcAgent::Identity.anonymous
+client = IcAgent::Client.new
+agent = IcAgent::Agent.new(identity, client)
+puts agent.get_principal.to_str   # 2vxsx-fae
+```
+
+Use anonymous access only when the service allows it. `IcAgent::Identity.new`
+creates a disposable signing identity. Generating a new one on every start
+changes your principal. For a persistent caller, load the same key with
+`IcAgent::Identity.from_pem(pem)` from your application's secret store, or
+use `ExternalIdentity` with a signer. Keep private keys and signed envelopes
+out of logs and source control.
+
+The default Agent pins the mainnet root and verifies query signatures.
+A verified node signature identifies the signer. When you need proof that
+a value belongs to certified state, use a certified read or verify the
+application's witness. Never replace the mainnet root with a status response.
+
+## Run a local counter
+
+The repository includes a [counter DID](../test/pocketic/counter.did),
+a compiled test canister and a [PocketIC harness](../test/pocketic/README.md).
+To run the existing integration test, provision the pinned PocketIC binary
+as described there, then run these commands in the SDK checkout.
+
+```sh
+npm ci --ignore-scripts --prefix test/pocketic
+export POCKET_IC_BIN=/absolute/path/to/pocket-ic
+bundle exec rake test:integration
+```
+
+The harness starts and stops two fresh instances. The following standalone
+example is for a **running, disposable local instance** with the same counter
+installed. Save it as `counter_demo.rb`. Pass the HTTP gateway port and
+canister ID from your local fixture as arguments. The gateway port differs
+from the PocketIC control server port. The harness above stops its instances
+before it exits.
+
+```sh
+bundle exec ruby counter_demo.rb "$GATEWAY_PORT" "$CANISTER_ID"
+```
+
+```ruby
+require 'ic_agent'
+
+port = Integer(ARGV.fetch(0))
+raise 'Invalid port' unless (1..65_535).cover?(port)
+id = IcAgent::Principal.from_str(ARGV.fetch(1)).to_str
+client = IcAgent::Client.new("http://127.0.0.1:#{port}")
+
+# Only trust status from the disposable loopback instance you started.
+status = IcAgent::CBOR.decode(client.status)
+status = status.value if status.is_a?(IcAgent::CBOR::Tagged)
+root = status.fetch('root_key')
+raise 'Expected a local root' if root == IcAgent::IC_ROOT_KEY
+
+agent = IcAgent::Agent.new(IcAgent::Identity.new, client, nil, 240, root)
+did = 'service : { get : () -> (nat) query; increment : () -> (nat); }'
+counter = IcAgent::Actor.new(agent, id, did)
+before = counter.invoke('get').first
+
+args = IcAgent::Candid.encode([])
+receipt = agent.submit_update(id, 'increment', args)
+after = receipt.wait(timeout: 30).first.fetch('value')
+raise 'Unexpected counter value' unless after == before + 1
+p counter.get                    # [1] on a fresh instance
+```
+
+This example submits exactly one increment. Calling `counter.increment`
+would submit another update. For the next examples, keep the same local
+Agent, ID and counter in scope.
+
+## Recover an update
+
+`submit_update` waits for the initial HTTP response. If a verified terminal
+reply is already available, the receipt can return it immediately. Otherwise
+`wait` polls for status. Repeated waits on the same receipt reuse its terminal
+result. Cancelling a local wait leaves the submitted operation in place.
+
+For restart recovery, persist the 32-byte request ID, effective route,
+network and a reference to the original identity. Use a secure store for
+identity material. A disposable in-memory identity cannot survive a restart. The counter's effective route is its canister ID.
+Management calls can have a different effective target.
+
+```ruby
+# Continue the local example. These calls only read status.
+saved_id = receipt.request_id.unpack1('H*')
+route = receipt.effective_id
+restored = agent.resume_update(route, [saved_id].pack('H*'))
+p restored.wait(timeout: 30).first.fetch('value')  # 1
+```
+
+If submission itself raises `IcAgent::UnknownOutcomeError`, a receipt may
+never have reached your code. Use `error.request_id` and the original
+effective target with `resume_update`. **Do not resubmit the write.** If
+status is no longer available, reconcile with application state before
+deciding what to do next. The [recovery test](../test/pocketic/counter.rb)
+simulates losing the response after the local gateway accepted the write.
+
+## Read certified state
+
+**1.2 candidate.** For a canister that publishes a public `candid:service`
+metadata entry, let the Actor load its certified DID. The counter example above uses an explicit DID. The function below requires a publishing
+canister when called.
+
+```ruby
+def certified_actor(agent, id)
+  source = IcAgent::SystemState.did_metadata(agent)
+  IcAgent::Actor.new(agent, id, metadata: source)
+end
+```
+
+An explicit DID takes priority, followed by a matching versioned cache
+entry. An invalid explicit DID raises an error without fetching another
+interface. The callback fails closed by default. Pass `allow_legacy: true`
+to `did_metadata` only if a proven absence should allow the legacy query.
+Incomplete proofs and invalid certificates still raise errors.
+
+| SystemState method | Return |
+|---|---|
+| `canister_metadata(agent, id, name)` | Binary bytes, or `nil` for proven absence |
+| `subnet_metrics(agent, subnet_id)` | String-keyed integer counters, including total cycles |
+| `api_boundary_nodes(agent, target)` | Array of node IDs, domains and IP addresses in string-keyed hashes |
+
+## Send and receive bytes
+
+**1.2 candidate.** Continue the local counter example. Pass a binary
+String directly. Use `encode_bytes` only when the service expects Candid.
+
+```ruby
+payload = IcAgent::Candid.encode_bytes([])
+reply = agent.query_bytes(id, 'get', payload, timeout: 10)
+p IcAgent::Candid.decode_bytes(reply).first.fetch('value')  # 1
+```
+
+For a binary write, use `agent.update_bytes(id, method, payload)`. The optional
+fourth argument is the effective route. For opaque status recovery use
+`agent.resume_update(route, request_id, bytes: true).wait`. Keep the original
+binary ID. The legacy raw methods take a return type in position four and
+the effective route in position five.
+
+## Run bounded queries
+
+`query_many` accepts arrays of positional `query_raw` arguments. Results
+stay in input order even if requests finish out of order.
+
+```ruby
+requests = Array.new(2) { [id, 'get', IcAgent::Candid.encode([])] }
+agent.query_many(requests, concurrency: 2, timeout: 30).each do |result|
+  if result.error
+    warn "Query #{result.index} failed with #{result.error.class}"
+  else
+    p result.value.first.fetch('value')
+  end
+end
+```
+
+**1.2 candidate.** Single queries accept `timeout:` in seconds.
+`query_raw`, `query_bytes` and `query_many` also accept a thread-safe
+`cancelled:` predicate. A batch shares one deadline including queue time.
+Cancellation is cooperative. An in-flight read can take until its timeout
+to return. A cancelled query raises `TimeoutError` or records it on the
+corresponding batch item.
+
+## Use multiple gateways
+
+**1.2 candidate.** Configure HTTPS origins for one network. This example
+configures the provider without opening a connection. Replace the
+reserved example domains with your trusted gateways before use.
+
+```ruby
+require 'ic_agent'
+
+routes = IcAgent::RouteProvider.new(%w[https://a.example https://b.example])
+begin
+  client = IcAgent::Client.new(transport: routes, read_retries: 1)
+  reader = IcAgent::Agent.new(IcAgent::Identity.anonymous, client)
+  # Use reader for your queries here.
+ensure
+  routes.close
+end
+```
+
+Each origin has its own pool. A retryable read can move to another host
+after a connection failure, HTTP 429 or HTTP 503. Writes have one attempt.
+To refresh the list explicitly, call `routes.discover!(reader, target)`
+inside the block using a trusted effective target on the same network.
+Failed discovery restores the configured hosts and raises an error.
+
+## Read an ICRC ledger
+
+This function requires an ICRC-1 ledger canister and a principal as text.
+It reads the default account's balance and the current fee without moving
+funds.
+
+```ruby
+def ledger_snapshot(agent, ledger_id, owner)
+  account = IcAgent::Standards::Account.new(owner)
+  ledger = IcAgent::Standards::Ledger.new(agent, ledger_id)
+  { balance: ledger.balance_of(account), fee: ledger.fee }
+end
+```
+
+Keep amounts and fees in integer base units. A non-default subaccount
+requires exactly 32 bytes. Inspect the ledger's result variant for business
+errors even when the update is certified. See the [interface list](../README.md#canister-interfaces)
+for allowances, archives, NFTs, management and governance support.
+
+## Handle errors
+
+| Error | What to do |
+|---|---|
+| `IcAgent::RejectError` | Inspect `source` and `reject_code`. Distinguish a query rejection, a non-replicated rejection and a certified rejection. |
+| `IcAgent::VerificationError` | Stop. Check the trusted root, time, effective route and proof. Keep verification enabled. |
+| `IcAgent::UnknownOutcomeError` | Preserve the original request ID and [recover status](#recover-an-update). |
+| `IcAgent::TimeoutError` | Check the deadline and cancellation predicate. Inspect individual errors for a batch. |
+| `IcAgent::TransportError` | Check connectivity and read retry limits. Rescue TimeoutError first because it inherits from TransportError. |
+| `IcAgent::DecodeError` or `IcAgent::ProtocolError` | Check the DID, expected result type, endpoint and wire format. |
+
+Use `IcAgent::Error` as the outer SDK error boundary after handling specific
+cases. Log the error class and a safe correlation ID. Avoid logging complete
+requests, signed envelopes, private keys or raw replies.
+
+[Back to the README](../README.md) · [Migration notes](migration.md) ·
+[Offline tests](../README.md#development-and-offline-tests)

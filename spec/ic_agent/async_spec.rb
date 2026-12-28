@@ -158,4 +158,47 @@ RSpec.describe 'Agent concurrency' do
     expect { agent.query_many([args], concurrency: 0) }.to raise_error(ArgumentError)
     expect(agent.query_many([])).to eq([])
   end
+
+  it 'preserves positional returns and routes for legacy query_raw overrides' do
+    legacy = Class.new(IcAgent::Agent) do
+      def query_raw(id, method_name, hex, returns = nil, route = nil)
+        [id, method_name, hex, returns, route]
+      end
+    end
+    reader = legacy.new(IcAgent::Identity.anonymous, client)
+    inputs = [args, args + [:text], args + [nil, '2vxsx-fae']]
+    results = reader.query_many(inputs)
+    expect(results.map(&:error)).to eq([nil, nil, nil])
+    expect(results.map(&:value)).to eq([args + [nil, nil], args + [:text, nil], inputs.last])
+  end
+
+  it 'bounds a legacy override and cancels before invoking it' do
+    calls = Queue.new
+    legacy = Class.new(IcAgent::Agent) do
+      define_method(:query_raw) do |*positional|
+        calls << positional
+        sleep 1
+        'late'
+      end
+    end
+    reader = legacy.new(IcAgent::Identity.anonymous, client)
+    cancelled = reader.query_many([args], cancelled: -> { true })
+    expect(cancelled.first.error).to be_a(IcAgent::TimeoutError)
+    expect(calls).to be_empty
+    timed = reader.query_many([args], timeout: 0.1)
+    expect(timed.first.error).to be_a(IcAgent::TimeoutError)
+    expect(calls.pop(true)).to eq(args)
+  end
+
+  it 'forwards only supported query keywords to a partial override' do
+    reader = Class.new(IcAgent::Agent) do
+      def query_raw(*args, timeout:)
+        [args, timeout]
+      end
+    end.new(IcAgent::Identity.anonymous, client)
+    result = reader.query_many([args], timeout: 3).first
+    expect(result.error).to be_nil
+    expect(result.value.first).to eq(args)
+    expect(result.value.last).to be_between(0, 3)
+  end
 end
