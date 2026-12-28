@@ -1,8 +1,11 @@
 # Weekly upstream review (ICP-006)
 
-The 2026-12-27 planning snapshot in upstream.json stores reviewed version, source,
+The upstream.json ledger stores comparison version, source,
 module, acceptance checks and priority. A null version has no reviewed pin yet.
 Record a dated revision or immutable digest before relying on it for conformance.
+
+For agent-go, compare full commit IDs. The [initial comparison](../sdk-parity.md)
+uses an alpha tag as a source reference only. Run the [offline replay](../../test/interop/README.md) after dependency setup.
 
 1. Each Monday the maintenance agent or maintainer reviews the listed sources
    and the Ruby maintenance branches. Compare stable versions and protocol history.

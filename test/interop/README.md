@@ -1,11 +1,14 @@
 # Interoperability replay
 
 Install dependencies before disconnecting. Use the locked Cargo and npm files.
-The reference SDKs are ic-agent 0.51.0 and @icp-sdk/core 6.1.5.
+References are ic-agent 0.51.0, @icp-sdk/core 6.1.5 and
+[agent-go v0.10.0-alpha](https://github.com/aviate-labs/agent-go/tree/cbc210abfc24766ef7854632a61d87f1f4e87cfe).
+Use Go 1.26.4 with GOTOOLCHAIN=local. The Go harness is test-only.
 
 ```sh
 npm ci --ignore-scripts --prefix test/interop/js
 cargo build --locked --bins --manifest-path test/interop/rust/Cargo.toml
+(cd test/interop/go && go mod download && go mod verify && go build -mod=readonly -o peer .)
 # Disconnect network access before the following commands.
 bundle exec ruby test/interop/check.rb
 bundle exec ruby test/interop/proof.rb
@@ -36,3 +39,20 @@ time offset. For archived fixtures only, the Rust harness uses the reference
 hash-tree digest, ic-verify-bls-signature 0.6.0 and an explicit timestamp
 window because Agent::verify uses wall time. The fresh run still uses
 Agent::verify. No SDK verification settings change.
+
+## ICP-051 · Go replay
+
+The driver reads PKCS#8 Ed25519 or SEC1 secp256k1 via stdin and signs the
+same synthetic message. Both peers reject a changed message. Never use
+production keys. IC_GO_CHECK can point to an alternate build of peer.
+Go uses VerifyCertificate with VerifyTime for live clocks and an explicit
+300-second past / 60-second future window for the fixed archive clock.
+
+For extra X2 inputs, go/main.go and go_check.rb construct independent values
+from the same synthetic definitions. Empty arguments, bytes 00 80 ff, opt
+text "ok", variant ok "yes", record 名 "值" and nat 2^128 + 1 each use a
+single canonical encoding in this corpus. Run check.rb to regenerate both
+in memory. Go decodes each Ruby message and checks against its own encoding.
+Ruby decodes each Go result with the original types and checks the values.
+The extended vectors cover Ruby and Go only. Report any peer difference
+before changing a fixture.

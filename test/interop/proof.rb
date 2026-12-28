@@ -3,6 +3,7 @@
 require 'ic_agent'
 require 'open3'
 require 'json'
+require_relative 'go_check'
 
 key = SecureRandom.random_number(2**240) + 1
 root = [IcAgent::BLS_DER_PREFIX + BLS.get_public_key(key, key_type: :g2).to_hex(compressed: true)].pack('H*')
@@ -28,7 +29,8 @@ rust = ENV.fetch('IC_RUST_PROOF', File.join(__dir__, 'rust/target/debug/proof'))
     abort err unless status.success?
     abort "#{cmd.first} mismatch #{name}" unless output.strip == actual.to_s
   end
-  puts "PASS Ruby, JS, Rust certificate #{name} = #{actual}"
+  abort "Go mismatch #{name}" unless GoPeer.run(root: root.unpack1('H*'), cert: IcAgent::CBOR.encode(cert).unpack1('H*')) == actual.to_s
+  puts "PASS Go, Ruby, JS, Rust certificate #{name} = #{actual}"
 end
 
 fixture = JSON.parse(File.read(File.join(__dir__, 'certificates.json')))
@@ -49,5 +51,6 @@ checker = IcAgent::Certification.new([root_hex].pack('H*'), clock: -> { clock })
     output, _, status = Open3.capture3(*cmd, stdin_data: JSON.generate([root_hex, bytes, clock]))
     abort "Archived #{cmd.first} mismatch #{name}" unless status.success? && output.strip == expected.to_s
   end
-  puts "PASS archived Ruby, JS, Rust #{name} = #{expected}"
+  abort "Archived Go mismatch #{name}" unless GoPeer.run(root: root_hex, cert: bytes, clock: clock) == expected.to_s
+  puts "PASS archived Go, Ruby, JS, Rust #{name} = #{expected}"
 end
