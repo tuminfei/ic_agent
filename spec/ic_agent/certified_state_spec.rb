@@ -37,6 +37,11 @@ RSpec.describe IcAgent::SystemState do
     expect(IcAgent::Actor.new(agent, id, metadata: callback).did_source).to eq(:legacy)
   end
 
+  it 'never treats a malformed intermediate leaf as proof of absence' do
+    allow(agent).to receive(:read_state_raw).and_return(cert('canister' => 'not a subtree'))
+    expect { described_class.did_metadata(agent, allow_legacy: true).call(id) }.to raise_error(IcAgent::VerificationError)
+  end
+
   it 'reads named or packed metrics from a subnet without narrowing cycles' do
     fields = { 'num_canisters' => 2, 'canister_state_bytes' => 1000, 'consumed_cycles_total' => { 0 => 5, 1 => 1 },
                'update_transactions_total' => 3 }
