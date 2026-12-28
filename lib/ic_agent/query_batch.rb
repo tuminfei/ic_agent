@@ -14,7 +14,8 @@ module IcAgent
 
       @deadline = now + timeout
       @cancelled = cancelled
-      @agent = agent
+      @query_raw = agent.method(:query_raw)
+      @keywords = query_keywords if @query_raw.owner != Agent
       @requests = requests.map do |args|
         raise ArgumentError, 'Expected query_raw arguments' unless args.is_a?(Array) && args.size.between?(3, 5)
 
@@ -50,11 +51,34 @@ module IcAgent
       end
     end
 
-    def query(index)
+    # Older Agent subclasses accept only positional arguments. Sending keywords
+    # to those methods can silently replace the optional return type with a Hash.
+    def query_keywords
+      params = @query_raw.parameters
+      return %i[timeout cancelled] if params.any? { |kind, _| kind == :keyrest }
+
+      params.filter_map { |kind, name| name if %i[key keyreq].include?(kind) }
+    end
+
+    def remaining_time
+      raise TimeoutError, 'Batch query cancelled' if @cancelled&.call
+
       remaining = @deadline - now
       raise Timeout::Error unless remaining.positive?
 
-      value = @agent.query_raw(*@requests[index], timeout: remaining, cancelled: @cancelled)
+      remaining
+    end
+
+    def query(index)
+      remaining = remaining_time
+      options = { timeout: remaining, cancelled: @cancelled }
+      if @keywords
+        # An override may do work outside super or implement its own transport.
+        value = Timeout.timeout(remaining) { @query_raw.call(*@requests[index], **options.slice(*@keywords)) }
+        remaining_time
+      else
+        value = @query_raw.call(*@requests[index], **options)
+      end
       Result.new(index, value, nil)
     rescue Timeout::Error
       Result.new(index, nil, TimeoutError.new('Batch deadline reached'))
