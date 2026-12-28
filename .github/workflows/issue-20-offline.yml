@@ -91,3 +91,31 @@ jobs:
           mkdir "$RUNNER_TEMP/baseline"
           git archive 4f29e81e4bca72b6ea8a3e70005a02597001db13 | tar -x -C "$RUNNER_TEMP/baseline"
           ruby test/lint_delta.rb "$RUNNER_TEMP/baseline"
+  pocketic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '4.0'
+          bundler: '4.1.4'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Provision pinned PocketIC and dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y autoconf automake libtool pkg-config libffi-dev
+          BUNDLE_FROZEN=true bundle install --jobs 3
+          npm ci --ignore-scripts --prefix test/pocketic
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o pic.gz https://github.com/dfinity/pocketic/releases/download/16.0.0/pocket-ic-x86_64-linux.gz
+          echo '268ba79ec7fe9a563a575adf4983c69627093cce2711d142e476cdc7ad04249e  pic.gz' | sha256sum -c -
+          gzip -dc pic.gz > pocket-ic
+          chmod 700 pocket-ic
+      - name: Check signed calls on isolated loopback
+        run: |
+          sudo unshare --net bash -ec 'ip link set lo up; exec sudo -u "$1" env PATH="$2" HOME="$3" POCKET_IC_BIN="$4/pocket-ic" BUNDLE_FROZEN=true bundle exec rake test:integration' -- "$USER" "$PATH" "$HOME" "$RUNNER_TEMP"

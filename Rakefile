@@ -28,3 +28,17 @@ task :verify do
 end
 
 task default: :verify
+
+namespace :test do
+  desc 'Run two isolated PocketIC counters on loopback'
+  task :integration do
+    require 'digest'
+    Dir.chdir('test/pocketic') do
+      File.foreach('SHA256SUMS') do |line|
+        digest, path = line.split
+        abort "Invalid fixture #{path}" unless Digest::SHA256.file(path).hexdigest == digest
+      end
+      sh 'node', 'run.cjs'
+    end
+  end
+end

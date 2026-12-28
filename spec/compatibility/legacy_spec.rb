@@ -5,7 +5,7 @@ RSpec.describe 'ic_agent 0.2.1 public contracts' do
   let(:fixture) { JSON.parse(File.read(File.expand_path('../fixtures/legacy/0.2.1.json', __dir__))) }
   let(:identity) { IcAgent::Identity.new('', 'ed25519', true) }
   let(:client) { instance_double(IcAgent::Client) }
-  let(:agent) { IcAgent::Agent.new(identity, client, nil, 300, IcAgent::IC_ROOT_KEY) }
+  let(:agent) { IcAgent::Agent.new(identity, client, nil, 300, IcAgent::IC_ROOT_KEY, verify_query_signatures: false) }
 
   it 'round trips management and anonymous principal bytes' do
     fixture.fetch('principals').each do |text, hex|

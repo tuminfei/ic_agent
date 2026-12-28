@@ -31,9 +31,10 @@ module IcAgent
   class VerificationError < AgentError; end
 
   class RejectError < AgentError
-    attr_reader :reject_code, :reject_message
+    attr_reader :reject_code, :reject_message, :source
 
-    def initialize(request_id:, reject_code: nil, reject_message: nil)
+    def initialize(request_id:, reject_code: nil, reject_message: nil, source: :query)
+      @source = source
       @reject_code = reject_code
       @reject_message = reject_message
       super('Canister rejected request', request_id: request_id)

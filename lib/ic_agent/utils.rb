@@ -75,19 +75,22 @@ module IcAgent
     def self.to_request_id(d)
       return nil unless d.is_a?(Hash)
 
-      vec = []
+      representation_hash(d)
+    end
 
-      d.each do |k, v|
-        v = encode_list(v) if v.is_a?(Array)
-        v = LEB128.encode_unsigned(v).string if v.is_a?(Integer)
-        k = k.hex unless k.is_a?(String)
-        v = v.unpack1('H*') unless v.is_a?(String)
-        h_k = Digest::SHA256.digest(k)
-        h_v = Digest::SHA256.digest(v)
-        vec << h_k + h_v
-      end
-      s = vec.sort.join
-      Digest::SHA256.digest(s)
+    def self.representation_hash(value)
+      bytes = case value
+              when Hash
+                value.map { |k, v| representation_hash(k.to_s) + representation_hash(v) }.sort.join
+              when Array then value.map { |v| representation_hash(v) }.join
+              when Integer
+                raise ValueError, 'Negative request integer' if value.negative?
+
+                LEB128.encode_unsigned(value).string
+              when String then value.b
+              else raise ValueError, 'Unsupported request field'
+              end
+      Digest::SHA256.digest(bytes)
     end
 
     # Decodes a binary blob into a string.

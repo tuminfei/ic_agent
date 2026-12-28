@@ -35,7 +35,7 @@ RSpec.describe IcAgent::HttpTransport do
 
   it 'bounds read retries across 429 and 503 and keeps the request body unchanged' do
     statuses = [429, 503, 200]
-    stubs.post('/api/v2/canister/aaaaa-aa/query') do |env|
+    stubs.post('/api/v3/canister/aaaaa-aa/query') do |env|
       expect(env.body).to eq(bytes)
       [statuses.shift, {}, bytes]
     end
@@ -45,7 +45,7 @@ RSpec.describe IcAgent::HttpTransport do
 
   it 'stops after the configured number of read attempts' do
     count = 0
-    stubs.post('/api/v2/canister/aaaaa-aa/read_state') do
+    stubs.post('/api/v3/canister/aaaaa-aa/read_state') do
       count += 1
       raise Faraday::TimeoutError, 'private-body'
     end
@@ -68,7 +68,7 @@ RSpec.describe IcAgent::HttpTransport do
   [429, 503, :disconnect].each do |failure|
     it "never retries an update after #{failure}" do
       count = 0
-      stubs.post('/api/v2/canister/aaaaa-aa/call') do
+      stubs.post('/api/v4/canister/aaaaa-aa/call') do
         count += 1
         raise Faraday::ConnectionFailed, 'private-body' if failure == :disconnect
 
@@ -83,7 +83,7 @@ RSpec.describe IcAgent::HttpTransport do
   end
 
   it 'preserves the client request ID on acceptance' do
-    stubs.post('/api/v2/canister/aaaaa-aa/call') { [202, {}, nil] }
+    stubs.post('/api/v4/canister/aaaaa-aa/call') { [202, {}, nil] }
     expect(client.call('aaaaa-aa', 'original'.b, bytes)).to eq('original'.b)
   end
 end

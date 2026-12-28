@@ -4,7 +4,7 @@ describe IcAgent::Agent do
   let(:client) { instance_double(IcAgent::Client) }
   let(:id) { 'gvbup-jyaaa-aaaah-qcdwa-cai' }
   let(:identity) { IcAgent::Identity.new('', 'ed25519', true) }
-  let(:agent) { described_class.new(identity, client) }
+  let(:agent) { described_class.new(identity, client, verify_query_signatures: false) }
 
   it 'decodes a tagged query reply through the real CBOR and Candid codecs' do
     bytes = ['4449444c000171085854432054657374'].pack('H*')

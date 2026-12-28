@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative 'http_transport'
+require_relative 'route'
 
 module IcAgent
   class Client
@@ -16,23 +17,28 @@ module IcAgent
     end
 
     def query(canister_id, data)
-      read(:post, "/api/v2/canister/#{canister_id}/query", body: data)
+      read(:post, Route.endpoint(canister_id, :query), body: data)
     end
 
     def call(canister_id, req_id, data)
-      response = @transport.request(:post, "/api/v2/canister/#{canister_id}/call", body: data)
+      submit(canister_id, req_id, data)
+      req_id
+    end
+
+    def submit(canister_id, req_id, data)
+      response = @transport.request(:post, Route.endpoint(canister_id, :call), body: data)
       unless response.status.between?(200, 299)
         raise UnknownOutcomeError.new("Update HTTP status #{response.status}", request_id: req_id)
       end
 
-      req_id
+      response
     rescue TransportError => e
       raise UnknownOutcomeError.new('Update submission outcome unknown', request_id: req_id,
                                     cause_class: e.cause_class || e.class), cause: nil
     end
 
     def read_state(canister_id, data)
-      read(:post, "/api/v2/canister/#{canister_id}/read_state", body: data)
+      read(:post, Route.endpoint(canister_id, :read_state), body: data)
     end
 
     def status(timeout: DEFAULT_TIMEOUT_QUERY)
