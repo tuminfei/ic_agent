@@ -12,8 +12,6 @@ PATH
       logger (~> 1.6)
       rbsecp256k1 (~> 6.0)
       ruby-enum (~> 1.2)
-      rubytree (~> 2.0)
-      treetop (~> 1.6, >= 1.6.12)
 
 GEM
   remote: https://rubygems.org/
@@ -46,7 +44,6 @@ GEM
     net-protocol (0.4.0)
       timeout
     pkg-config (1.6.8)
-    polyglot (0.3.5)
     pry (0.16.1)
       coderay (~> 1.1)
       method_source (~> 1.0)
@@ -72,12 +69,8 @@ GEM
       rspec-support (~> 3.13.0)
     rspec-support (3.13.8)
     ruby-enum (1.2.1)
-    rubytree (2.2.3)
-      json (>= 2.21.2, < 4)
     rubyzip (3.10.0)
     timeout (0.6.1)
-    treetop (1.6.18)
-      polyglot (~> 0.3)
     uri (1.1.4)
 
 PLATFORMS
@@ -114,7 +107,6 @@ CHECKSUMS
   net-http (0.11.1) sha256=2d9b4c8547220c22943efa35447b324a8f84151a98a15159ff62f608981aac48
   net-protocol (0.4.0) sha256=f9f90c8c6f64794a45160bf422177a336db12809de3beeeaa26b88fcd2e8c853
   pkg-config (1.6.8) sha256=7045fa6e185929fa7329f39c6fac934b0df70d643f3e0954c4a2e592355ea2e8
-  polyglot (0.3.5) sha256=59d66ef5e3c166431c39cb8b7c1d02af419051352f27912f6a43981b3def16af
   pry (0.16.1) sha256=d92d82c86e7f2dc34beec6d2892d5cf5ea517eea22eed3ceabb38ee62a98accc
   rake (13.4.2) sha256=cb825b2bd5f1f8e91ca37bddb4b9aaf345551b4731da62949be002fa89283701
   rbsecp256k1 (6.0.2) sha256=a4288bfe6b4f897f75b956bf84c1c8e3ee1c1a92df3e038fbb6d700a0ba33dfb
@@ -125,10 +117,8 @@ CHECKSUMS
   rspec-mocks (3.13.9) sha256=ea5c7ff3054a6098ca6039aacef80aec69d5a8a3ef80be8fc88337359b672a30
   rspec-support (3.13.8) sha256=e4160030309b7e3e9d9863dfe720a35dfcc577162f5402cd68fc8c5258a0ffd6
   ruby-enum (1.2.1) sha256=c8e2e88479b0d23b5f117f0ed96739ccf8abfd9be1bb5902eecd3c0200a1f3aa
-  rubytree (2.2.3) sha256=e007c42d04374b31e21ccee85d756cce0ced708131251a8d0f6c84dc9e1cbdf7
   rubyzip (3.10.0) sha256=b35d285411699f0dfb74adcd69e3016999abd147cbfe6c217b22319d08bcdb87
   timeout (0.6.1) sha256=78f57368a7e7bbadec56971f78a3f5ecbcfb59b7fcbb0a3ed6ddc08a5094accb
-  treetop (1.6.18) sha256=a3043f32f1c652aa2abdf3a3848edb2d2f69897257af2675516ac61355c183da
   uri (1.1.4) sha256=06e7fcaad4d0798128e6e083cd41f73fcfcc2e287b69bbcdabd8a61b01dc5099
 
 BUNDLED WITH

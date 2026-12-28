@@ -20,7 +20,7 @@ Gem::Specification.new do |spec|
   spec.metadata['documentation_uri'] = 'https://tuminfei.github.io/ic_agent.github.com/'
 
   spec.files = Dir.chdir(__dir__) do
-    Dir['lib/**/*.rb', 'lib/**/*.treetop', 'lib/ic_agent/interfaces/*.json', 'sig/**/*.rbs', 'README.md', 'LICENSE.txt'].sort
+    Dir['lib/**/*.rb', 'lib/ic_agent/interfaces/*.json', 'sig/**/*.rbs', 'README.md', 'LICENSE.txt'].sort
   end
   spec.require_paths = ['lib']
 
@@ -34,6 +34,4 @@ Gem::Specification.new do |spec|
   spec.add_dependency 'leb128', '~> 1.0'
   spec.add_dependency 'rbsecp256k1', '~> 6.0'
   spec.add_dependency 'ruby-enum', '~> 1.2'
-  spec.add_dependency 'rubytree', '~> 2.0'
-  spec.add_dependency 'treetop', '~> 1.6', '>= 1.6.12'
 end

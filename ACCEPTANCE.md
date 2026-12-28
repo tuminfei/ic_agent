@@ -1,5 +1,7 @@
 # ic_agent 1.0 验收方案
 
+后续工作见 [Epic #47 · DID 解析器实施与验证](docs/did-epic.md)。
+
 [实施顺序](ROADMAP.md) · [Epic #19](https://github.com/tuminfei/ic_agent/issues/19)
 
 每个任务须通过本行检查及适用的专项用例。数字与实施表、GitHub 清单一一对应。全部为待执行的目标，文档提交不代表验收通过。

@@ -1,5 +1,7 @@
 # ic_agent 1.0 实施方案
 
+后续工作见 [Epic #47 · DID 解析器实施与验证](docs/did-epic.md)。
+
 [总议题 #19](https://github.com/tuminfei/ic_agent/issues/19) · [验收方案](ACCEPTANCE.md) · [AI 协作](AGENTS.md)
 
 2026-12-27 规划基线为 4f29e81 / 0.2.1。保留单 Gem ic_agent、IcAgent 命名空间和 MIT 许可。下表是计划，完成状态以 GitHub 子议题的勾选和证据为准。版本号表示内部验收节点，不自动发布。Rails、MCP、独立 Gem、硬件钱包和通用代码生成留待后续。

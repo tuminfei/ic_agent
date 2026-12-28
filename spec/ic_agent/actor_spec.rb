@@ -16,6 +16,10 @@ RSpec.describe IcAgent::Actor do
     actors = [explicit, cached, metadata, described_class.new(agent, 'a')]
     expect(actors.map(&:did_source)).to eq(%i[explicit cache metadata legacy])
     expect(actors.map(&:did_sha256).uniq.length).to eq(1)
+    expect(agent).to receive(:query_raw).exactly(4).times.with(
+      'a', 'same', '4449444c0001710178', [kind_of(IcAgent::Candid::TextClass)], 'a'
+    ).and_return([{ 'value' => 'x' }])
+    actors.each { |actor| expect(actor.same('x')).to eq(['x']) }
   end
 
   it 'does not shadow Ruby methods' do

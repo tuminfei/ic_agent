@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-require 'treetop'
-
 require_relative 'ic_agent/version'
 require_relative 'ic_agent/errors'
 require_relative 'ic_agent/principal'
@@ -14,13 +12,8 @@ require_relative 'ic_agent/certificate'
 require_relative 'ic_agent/system_state'
 require_relative 'ic_agent/canister'
 
-require_relative 'ic_agent/ast/nodes/named_nodes'
-require_relative 'ic_agent/ast/nodes/statement_nodes'
-require_relative 'ic_agent/ast/nodes/string_literal'
 require_relative 'ic_agent/ast/parser'
-require_relative 'ic_agent/ast/statement_parser'
 require_relative 'ic_agent/ast/writer'
-require_relative 'ic_agent/ast/assembler'
 
 require_relative 'ic_agent/common/ledger'
 require_relative 'ic_agent/common/cycles_wallet'
