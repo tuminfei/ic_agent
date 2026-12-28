@@ -15,3 +15,16 @@ finally blocks. Network proxies must not handle localhost connections.
 Each instance also creates a disposable managed canister. A second identity
 must be rejected when trying to stop it. The controller confirms the running
 state before stopping and deleting the canister. These writes are local only.
+
+### Epic 55 concurrency probe
+
+Run `IC_AGENT_CONCURRENCY=1 bundle exec rake test:integration` with the
+same loopback setup. Each instance submits one increment, waits twice on
+the same receipt, then executes 16 verified reads per concurrency level
+(1, 4, 8 and 16). The opt-in persistent transport records HTTP requests
+and worker IDs. The current uncached path must perform exactly one query
+and one subnet read per result. The elapsed query samples exclude queue
+time. With just 16 samples both nearest-rank p95 and p99 are the maximum.
+This is a smoke test, not a production latency target. Use
+`bundle exec ruby test/agent_concurrency_benchmark.rb` under the offline
+guard for synthetic 20 ms waits without the replica or cryptographic work.

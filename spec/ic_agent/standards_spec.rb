@@ -254,3 +254,14 @@ RSpec.describe IcAgent::Common do
     expect { governance.query(:manage_neuron, {}) }.to raise_error(IcAgent::ProtocolError)
   end
 end
+
+RSpec.describe IcAgent::Interface do
+  it 'shares only immutable schema data between instances' do
+    first, second = Array.new(2) { described_class.new('ICRC-1') }
+    methods = first.instance_variable_get(:@methods)
+    expect(second.instance_variable_get(:@methods)).to equal(methods)
+    expect(methods.fetch('icrc1_balance_of')).to be_frozen
+    first.signature('icrc1_balance_of')[1].clear
+    expect(second.signature('icrc1_balance_of')[1].size).to eq(1)
+  end
+end

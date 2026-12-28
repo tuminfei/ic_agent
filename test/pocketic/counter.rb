@@ -14,7 +14,15 @@ agent = IcAgent::Agent.new(IcAgent::Identity.new, client, nil, 240, root)
 args = IcAgent::Candid.encode([])
 get = -> { agent.query_raw(id, 'get', args).first.fetch('value') }
 abort 'Fresh instance expected' unless get.call.zero?
-abort 'Incorrect reply' unless agent.update_raw(id, 'increment', args).first.fetch('value') == 1
+if ENV['IC_AGENT_CONCURRENCY'] == '1'
+  require_relative 'concurrency'
+  agent.nonce_factory = -> { Random.bytes(16) }
+  receipt = agent.submit_update(id, 'increment', args)
+  2.times { abort 'Incorrect receipt' unless receipt.wait.first.fetch('value') == 1 }
+  CounterConcurrency.run(port, agent, id, args)
+else
+  abort 'Incorrect reply' unless agent.update_raw(id, 'increment', args).first.fetch('value') == 1
+end
 abort 'Counter state mismatch' unless get.call == 1
 begin
   agent.update_raw(id, 'reject', args)
