@@ -79,3 +79,39 @@ non_replicated. Missing terminal results and transport loss preserve the ID.
 Use `agent.wait(effective_id, request_id, timeout: 30)` for subsequent
 status reads. Polling uses monotonic time and can only sleep for its remaining
 budget. HTTP connect and read timeouts remain separate.
+
+## ICP-019 through ICP-025
+
+Use `IcAgent::Standards::Account.new(owner, subaccount: bytes)` with a principal
+and an optional 32-byte string. Ledger amounts and fees are nonnegative
+integers in base units. Timestamps are nanoseconds. Preserve the transfer
+arguments and original request ID for reconciliation. A Duplicate result
+points to an earlier transaction. Never automatically resubmit.
+
+| Class under Standards | Routing and result |
+| --- | --- |
+| Ledger | ICRC-1 balance_of, metadata and fee are queries. ICRC-2 allowance is a query. transfer, approve and transfer_from return the original Ok/Err variant. |
+| CyclesLedger | Inherits ledger operations. withdraw sends integer cycles to a canister. This does not call Wallet or deploy code. |
+| Management | Destination aaaaa-aa. Create and list use explicit subnet routes. Lifecycle, settings, code and status use the argument canister_id. Unsupported methods fail before transport. Provisional creation is for local networks. |
+| Blocks | each_block yields index and value, follows ledger-selected archive query callbacks with a bounded request count, and raises on gaps or duplicate ranges. Use only trusted ledger IDs. |
+| NFT | ICRC-7 owners and transfer, ICRC-37 approve, revoke and transfer_from preserve optional results by batch index. An absent result is not a success. |
+| Governance | Only get_neuron_ids, get_neuron_info, get_proposal_info, list_proposals and get_pending_proposals are exposed. Optional values are [] or [value]. No votes. |
+
+Legacy Common::Ledger uses account identifiers and e8s records. Common::CyclesWallet
+retains its canister-specific commands, roles and decoded actor results. Neither
+is automatically converted to ICRC accounts or bare integer amounts.
+The packaged descriptors are generated from the revision URLs in
+[interfaces.json](protocol/interfaces.json). Check each DID SHA-256 before
+running `cargo run --locked --manifest-path test/interop/rust/Cargo.toml --bin interfaces -- INPUT.did`.
+Compare stdout byte-for-byte with the matching lib/ic_agent/interfaces JSON.
+The offline ledger and NFT tests use simulated state. Only the PocketIC test
+exercises real local management and Counter calls.
+
+### Batch and history consistency
+
+For ICRC-7 and ICRC-37 mutations, a response prefix containing
+`GenericBatchError` preserves its successful and failed entries. Remaining
+indices get empty options. Reconcile before taking any further action.
+An incomplete owner query still raises ProtocolError. ICRC-3 traversal
+uses the first reported ledger length as a bound. A page contradicting
+the requested snapshot raises ProtocolError instead of ending early.

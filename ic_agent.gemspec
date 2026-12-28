@@ -20,7 +20,7 @@ Gem::Specification.new do |spec|
   spec.metadata['documentation_uri'] = 'https://tuminfei.github.io/ic_agent.github.com/'
 
   spec.files = Dir.chdir(__dir__) do
-    Dir['lib/**/*.rb', 'lib/**/*.treetop', 'sig/**/*.rbs', 'README.md', 'LICENSE.txt'].sort
+    Dir['lib/**/*.rb', 'lib/**/*.treetop', 'lib/ic_agent/interfaces/*.json', 'sig/**/*.rbs', 'README.md', 'LICENSE.txt'].sort
   end
   spec.require_paths = ['lib']
 

@@ -149,3 +149,54 @@ module IcAgent
     def request_status_raw: (untyped, String) -> [String?, CBOR::Tagged]
   end
 end
+
+module IcAgent
+  class Interface
+    def initialize: (String) -> void
+    def signature: (String | Symbol) -> [Symbol, Array[untyped], Array[untyped]]
+    def invoke: (Agent, String, String | Symbol, *untyped, ?route: String | Subnet, ?read_only: bool) -> untyped
+  end
+
+  module Standards
+    class Account
+      attr_reader owner: String
+      attr_reader subaccount: String?
+      def initialize: (String | Principal, ?subaccount: String?) -> void
+      def self.bytes: (String?) -> String?
+      def to_h: () -> Hash[String, untyped]
+    end
+    class Service
+      def initialize: (Agent, String) -> void
+    end
+    class Ledger < Service
+      def balance_of: (Account) -> Integer
+      def metadata: () -> Array[untyped]
+      def fee: () -> Integer
+      def transfer: (to: Account, amount: Integer, ?fee: Integer?, ?from_subaccount: String?, ?memo: String?, ?created_at_time: Integer?) -> Hash[String, untyped]
+      def approve: (spender: Account, amount: Integer, ?expected_allowance: Integer?, ?expires_at: Integer?, ?fee: Integer?, ?from_subaccount: String?, ?memo: String?, ?created_at_time: Integer?) -> Hash[String, untyped]
+      def allowance: (owner: Account, spender: Account) -> Hash[String, untyped]
+      def transfer_from: (from: Account, to: Account, amount: Integer, ?fee: Integer?, ?spender_subaccount: String?, ?memo: String?, ?created_at_time: Integer?) -> Hash[String, untyped]
+    end
+    class CyclesLedger < Ledger
+      def withdraw: (to: String, amount: Integer, ?from_subaccount: String?, ?created_at_time: Integer?) -> Hash[String, untyped]
+    end
+    class Management < Service
+      def initialize: (Agent) -> void
+      def call: (String | Symbol, ?Hash[String, untyped], ?subnet: String?) -> untyped
+    end
+    class Governance < Service
+      def query: (String | Symbol, *untyped) -> untyped
+    end
+    class Blocks < Service
+      def each_block: (start: Integer, length: Integer, ?page_size: Integer, ?max_requests: Integer) -> Enumerator[[Integer, untyped], nil]
+                    | (start: Integer, length: Integer, ?page_size: Integer, ?max_requests: Integer) { (Integer, untyped) -> void } -> nil
+    end
+    class NFT < Service
+      def owners: (Array[Integer]) -> Array[untyped]
+      def transfer: (Array[Hash[Symbol, untyped]]) -> Array[untyped]
+      def approve: (Array[Hash[Symbol, untyped]]) -> Array[untyped]
+      def revoke: (Array[Hash[Symbol, untyped]]) -> Array[untyped]
+      def transfer_from: (Array[Hash[Symbol, untyped]]) -> Array[untyped]
+    end
+  end
+end
