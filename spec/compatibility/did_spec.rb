@@ -27,3 +27,27 @@ RSpec.describe IcAgent::Ast::Parser do
     )
   end
 end
+
+RSpec.describe 'DID schema adapters from PR 45' do
+  it 'retains the legacy node constructors and grouped Writer titles' do
+    nodes = IcAgent::Ast::Nodes
+    key = nodes::IcBaseTypeKey.new('id', 0...2, [])
+    value = nodes::IcBaseTypeValue.new('id', 0...2, [])
+    child = nodes::IcBaseTypeChild.new('id', 0...2, [key, value])
+    root = nodes::StatementNode.new('id', 0...2, [child])
+    expect(root.to_array).to eq([:named_node, [:base_type_child, [:base_type_key], [:base_type_value]]])
+    expect(root.to_s).to eq("NAMED_NODE \n")
+    expect(nodes::BaseTypeOther.new('Entry', 0...5, []).opt_code).to eq('Entry')
+    expect(nodes::IcBaseTypeVec.new('vec', 0...3, []).opt_code).to eq('vec')
+  end
+
+  it 'finds nested references without changing dispatch' do
+    did = 'type Entry = text; type Result = variant { ok : Entry; err : text }; service:{}'
+    parser = IcAgent::Ast::Parser.new
+    parser.parse(did)
+    actor = IcAgent::Canister.new(nil, 'a', did)
+    expect(actor.send(:service_param_child, parser, 'Result')).to eq(['Entry'])
+    expect(actor.send(:service_param_child, parser, 'vec Entry')).to eq(['Entry'])
+    expect { actor.send(:service_param_child, parser, 'Missing') }.to raise_error(IcAgent::ValueError)
+  end
+end

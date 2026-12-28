@@ -9,6 +9,7 @@ lib/ic_agent/ast/did_grammar_v1.treetop
 lib/ic_agent/ast/did_grammar_v2.treetop
 lib/ic_agent/ast/lexer.rb
 lib/ic_agent/ast/nested_type_grammar.treetop
+lib/ic_agent/ast/nodes.rb
 lib/ic_agent/ast/nodes/named_nodes.rb
 lib/ic_agent/ast/nodes/statement_nodes.rb
 lib/ic_agent/ast/nodes/string_literal.rb
