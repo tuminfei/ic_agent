@@ -17,6 +17,19 @@ get = -> { agent.query_raw(id, 'get', args).first.fetch('value') }
 abort 'Fresh instance expected' unless get.call.zero?
 binary = agent.query_bytes(id, 'get', [args].pack('H*'), timeout: 30)
 abort 'Invalid binary query' unless IcAgent::Candid.decode_bytes(binary).first.fetch('value').zero?
+if ENV['IC_CLI_BIN']
+  require 'open3'
+  require 'tmpdir'
+  Dir.mktmpdir do |home|
+    result, status = Open3.capture2({ 'HOME' => home, 'DO_NOT_TRACK' => '1' }, ENV.fetch('IC_CLI_BIN'), 'canister', 'call', id, 'get', '()',
+                                    '--query', '--identity', 'anonymous', '--candid', File.join(__dir__, 'counter.did'),
+                                    '--network', "http://127.0.0.1:#{port}", '--root-key', root.unpack1('H*'),
+                                    '--output', 'hex', chdir: home)
+    abort 'ICP CLI counter mismatch' unless status.success? && result.strip == binary.unpack1('H*')
+
+    puts 'PASS ICP CLI and Ruby returned identical Candid bytes'
+  end
+end
 if ENV['IC_AGENT_RECOVERY'] == '1'
   # Drop the response locally after the real gateway accepted the update.
   drops = 0

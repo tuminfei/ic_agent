@@ -4,6 +4,8 @@
 
 **建议先交付认证查询提速和运维读取，再交付开发工具与身份扩展。** 验收场景是 Ruby 服务从本地 DID 生成客户端，执行有界、逐条验签的批量查询，在有权限时读取指标和日志，定位最近部署时间。延续默认单网关、固定根、旧 hex、位置参数、字符串键和 SyetemState。
 
+实施结果见[本地验收记录](v1.3-evidence.md)，以下保留规划时的基线与目标。
+
 ## 实测基线与决策
 
 macOS 27.2.1 arm64，CRuby 4.0.10，Bundler 4.1.4，冻结依赖。先 bundle check，在 macOS sandbox-exec 拒绝网络下执行 ruby test/offline_test.rb（5/5）和 bundle exec ruby test/release_benchmark.rb。[原始 JSONL](benchmarks/1.2.0-macos-arm64.jsonl) 每组 median 与 samples 依次为 CPU 微秒、墙钟微秒、分配对象数，均按单次操作计算。下表取预热后五轮中位数。

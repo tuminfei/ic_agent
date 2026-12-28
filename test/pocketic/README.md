@@ -51,3 +51,8 @@ Run `ruby test/pocketic/summarize.rb base-default.log base-pool.log native-defau
 on four complete harness outputs. It requires two instances per group
 and at least 1,000 samples per transport and width. Keep failed logs
 separate and report incomplete attempts alongside valid comparisons.
+
+Set IC_CLI_BIN to the absolute path to a trusted ICP CLI 1.11.0
+executable for a read-only comparison. The harness uses an isolated
+home, an anonymous query, the counter DID, a loopback URL and its explicit
+test root. The hexadecimal result must equal the Ruby binary response.
