@@ -24,6 +24,6 @@ RUN bundle _4.1.4_ install --jobs 3 --retry 2
 COPY Rakefile .rspec ./
 COPY spec/ spec/
 COPY test/ test/
-COPY bin/verify-offline bin/upstream-report bin/
+COPY bin/check-native bin/verify-offline bin/upstream-report bin/
 COPY docs/protocol/upstream.json docs/protocol/upstream.json
 CMD ["ruby", "bin/verify-offline"]

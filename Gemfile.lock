@@ -1,17 +1,17 @@
 PATH
   remote: .
   specs:
-    ic_agent (1.0.0)
+    ic_agent (1.0.1)
       base32 (~> 0.3.4)
       base64 (~> 0.2)
-      bls12-381 (~> 0.3.0)
+      bls12-381 (~> 0.5.0)
       ecdsa (~> 1.2)
       ed25519 (~> 1.3)
       faraday (~> 2.7, >= 2.7.4)
       leb128 (~> 1.0)
       logger (~> 1.6)
       rbsecp256k1 (~> 6.0)
-      ruby-enum (~> 0.9.0)
+      ruby-enum (~> 1.2)
       rubytree (~> 2.0)
       treetop (~> 1.6, >= 1.6.12)
 
@@ -20,12 +20,9 @@ GEM
   specs:
     base32 (0.3.4)
     base64 (0.3.0)
-    bigdecimal (4.1.4)
-    bls12-381 (0.3.1)
-      bigdecimal
-      h2c (>= 0.2.1, < 0.3)
+    bls12-381 (0.5.0)
+      h2c (~> 0.4.0)
     coderay (1.1.3)
-    concurrent-ruby (1.3.8)
     diff-lcs (1.6.2)
     ecdsa (1.2.0)
     ed25519 (1.4.0)
@@ -35,10 +32,8 @@ GEM
       logger
     faraday-net_http (3.5.0)
       net-http (~> 0.5)
-    h2c (0.2.1)
+    h2c (0.4.0)
       ecdsa (~> 1.2.0)
-    i18n (1.15.2)
-      concurrent-ruby (~> 1.0)
     io-console (0.9.6)
     json (3.3.2)
     leb128 (1.0.0)
@@ -76,11 +71,10 @@ GEM
       diff-lcs (>= 1.2.0, < 2.0)
       rspec-support (~> 3.13.0)
     rspec-support (3.13.8)
-    ruby-enum (0.9.0)
-      i18n
+    ruby-enum (1.2.1)
     rubytree (2.2.3)
       json (>= 2.21.2, < 4)
-    rubyzip (3.9.0)
+    rubyzip (3.10.0)
     timeout (0.6.1)
     treetop (1.6.18)
       polyglot (~> 0.3)
@@ -101,18 +95,16 @@ DEPENDENCIES
 CHECKSUMS
   base32 (0.3.4) sha256=cb9810ab7c79862ed6ead254b3a44fa2535d088396cd412eef38bdc206055aba
   base64 (0.3.0) sha256=27337aeabad6ffae05c265c450490628ef3ebd4b67be58257393227588f5a97b
-  bigdecimal (4.1.4) sha256=786b23cdc1f7d300c68400d618781cf8c812a5eceb657e7792774569a8cae593
-  bls12-381 (0.3.1) sha256=d1525cd319c53f14178d54f355dfe1b4c572fbf5625965c1afccdc425b9896dc
+  bls12-381 (0.5.0) sha256=2b1604d77e64370b6b4c93dd75a242f74adac1d4d5d7ef8c515da33a84a46272
+  bundler (4.1.4) sha256=06422046a19bb67b046795d744a662f01d03a7c5e8ef44afbc3431f31c8dee2f
   coderay (1.1.3) sha256=dc530018a4684512f8f38143cd2a096c9f02a1fc2459edcfe534787a7fc77d4b
-  concurrent-ruby (1.3.8) sha256=b2f1be836e968ccc78ccfce277ea79c72a88633f22306782c16ff23fb415d1e1
   diff-lcs (1.6.2) sha256=9ae0d2cba7d4df3075fe8cd8602a8604993efc0dfa934cff568969efb1909962
   ecdsa (1.2.0) sha256=b8f7c9541b6c587cbe37e705a1b76be6dc1e85336aa23ac3cf2f07b038bcec55
   ed25519 (1.4.0) sha256=16e97f5198689a154247169f3453ef4cfd3f7a47481fde0ae33206cdfdcac506
   faraday (2.17.0) sha256=03133b59bf91442cc161eca7300b5c923024d2f67100b651baf584ce3d6c081d
   faraday-net_http (3.5.0) sha256=2e7094c34e38754ee048cc3df47376f8657005d9375f8473bce1c3b526a22e36
-  h2c (0.2.1) sha256=a53b7dfeb95660c97b615235ea1b29ec8e1856edc571845685682d94b6e8e227
-  i18n (1.15.2) sha256=00f9eb62412fe593b2a65a97daa75300d37abb8f7202ec748e94b6d46a9dd1b5
-  ic_agent (1.0.0)
+  h2c (0.4.0) sha256=1ef0d436a00606281a347c0b9891fe1f6f24a75b293cfd8932f219071f5b21a9
+  ic_agent (1.0.1)
   io-console (0.9.6) sha256=1df4aee1622ab6666cd0a5ae5ad9ccc77bddd32d6c3a325fa452011ef1e4b9c1
   json (3.3.2) sha256=c0bb984ea82012f44b89384d10769b0898030c1068acc5f1cd1b4f2d7ff17759
   leb128 (1.0.0) sha256=26aaa2524761945b47379b610c2a1031a170bb51c63b39f266083e3a8e9eca18
@@ -132,9 +124,9 @@ CHECKSUMS
   rspec-expectations (3.13.6) sha256=bf538ca6d367ff5b0d85a87fdb5c0c6038f2cd1308a0eeba07476caa02d22f35
   rspec-mocks (3.13.9) sha256=ea5c7ff3054a6098ca6039aacef80aec69d5a8a3ef80be8fc88337359b672a30
   rspec-support (3.13.8) sha256=e4160030309b7e3e9d9863dfe720a35dfcc577162f5402cd68fc8c5258a0ffd6
-  ruby-enum (0.9.0) sha256=77a09954184714a9ca0baf2dde91a38b96a8f0f834f1984c7a1e52df2148dadf
+  ruby-enum (1.2.1) sha256=c8e2e88479b0d23b5f117f0ed96739ccf8abfd9be1bb5902eecd3c0200a1f3aa
   rubytree (2.2.3) sha256=e007c42d04374b31e21ccee85d756cce0ced708131251a8d0f6c84dc9e1cbdf7
-  rubyzip (3.9.0) sha256=e5087dd0f4604ae37a55b09b6f9fdc88b276e7c8fe057137591693da5639bf90
+  rubyzip (3.10.0) sha256=b35d285411699f0dfb74adcd69e3016999abd147cbfe6c217b22319d08bcdb87
   timeout (0.6.1) sha256=78f57368a7e7bbadec56971f78a3f5ecbcfb59b7fcbb0a3ed6ddc08a5094accb
   treetop (1.6.18) sha256=a3043f32f1c652aa2abdf3a3848edb2d2f69897257af2675516ac61355c183da
   uri (1.1.4) sha256=06e7fcaad4d0798128e6e083cd41f73fcfcc2e287b69bbcdabd8a61b01dc5099

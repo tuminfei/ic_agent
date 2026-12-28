@@ -1,5 +1,10 @@
 # Changes
 
+## 1.0.1 (unreleased)
+
+- Update BLS and enum dependencies. Refresh the locked h2c and rubyzip versions.
+- Add offline native build checks and system library instructions.
+
 ## 1.0.0
 
 - Requires Ruby 3.4 or newer. Removes implicit global CBOR and bitcoin-ruby dependencies.

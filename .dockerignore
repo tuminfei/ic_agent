@@ -11,5 +11,6 @@
 !spec/
 !test/
 !bin/verify-offline
+!bin/check-native
 !bin/upstream-report
 !docs/protocol/upstream.json
