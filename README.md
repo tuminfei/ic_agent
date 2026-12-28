@@ -7,6 +7,21 @@ a canister's DID to an Actor, sign requests and verify certified responses.
 [IC compatibility](#ic-compatibility) · [Migration](docs/migration.md) ·
 [Performance](#performance-report) · [Tests](#development-and-offline-tests) · [MIT license](LICENSE.txt)
 
+## 1.2.0 candidate
+
+The source branch adds [certified state, multiple gateways and binary calls](docs/migration.md#12-candidate--certified-reads-67).
+The installation instructions below still refer to the released 1.1.0.
+The following example assumes an existing Agent and a canister exposing a
+certified public DID and a query named get returning a single value.
+
+```ruby
+actor = IcAgent::Actor.new(agent, id, metadata: IcAgent::SystemState.did_metadata(agent))
+values = actor.invoke('get')
+payload = IcAgent::Candid.encode_bytes([])
+reply = agent.query_bytes(id, 'get', payload, timeout: 10)
+decoded = IcAgent::Candid.decode_bytes(reply)
+```
+
 ## IC compatibility
 
 For **ic_agent 1.0.0, 1.0.1 and 1.1.0**, check the endpoints your gateway exposes.

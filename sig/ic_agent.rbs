@@ -60,10 +60,10 @@ module IcAgent
 
   class Client
     def initialize: (?String url, ?open_timeout: Numeric, ?read_timeout: Numeric, ?read_retries: Integer, ?transport: (HttpTransport | PersistentTransport | RouteProvider)?) -> void
-    def query: (String canister_id, String data) -> String
+    def query: (String | Principal | Subnet canister_id, String data, ?budget: (^() -> Numeric?)?) -> String
     def submit: (String | Subnet, String, String) -> HttpTransport::Response
     def call: (String canister_id, String req_id, String data) -> String
-    def read_state: (String canister_id, String data) -> String
+    def read_state: (String | Principal | Subnet canister_id, String data, ?budget: (^() -> Numeric?)?) -> String
     def status: (?timeout: Numeric) -> String
   end
 
@@ -154,10 +154,12 @@ module IcAgent
 
   class Agent
     def initialize: (untyped, Client, ?untyped, ?Integer, ?String, ?verify_query_signatures: bool) -> void
-    def query_many: (Array[Array[untyped]], ?concurrency: Integer, ?timeout: Numeric) -> Array[QueryBatch::Result]
+    def query_many: (Array[Array[untyped]], ?concurrency: Integer, ?timeout: Numeric, ?cancelled: (^() -> bool)?) -> Array[QueryBatch::Result]
     def submit_update: (String | Principal, String, String, ?untyped, ?untyped, ?timeout: Numeric) -> UpdateReceipt
-    def resume_update: (String | Principal | Subnet, String, ?untyped) -> UpdateReceipt
-    def query_raw: (String | Principal, String, String, ?untyped, ?untyped) -> untyped
+    def resume_update: (String | Principal | Subnet, String, ?untyped, ?bytes: bool) -> UpdateReceipt
+    def query_raw: (String | Principal, String, String, ?untyped, ?untyped, ?timeout: Numeric?, ?cancelled: (^() -> bool)?) -> untyped
+    def query_bytes: (String | Principal, String, String, ?untyped, ?timeout: Numeric?, ?cancelled: (^() -> bool)?) -> String
+    def update_bytes: (String | Principal, String, String, ?untyped, ?delay: Numeric, ?timeout: Numeric) -> String
     def update_raw: (String | Principal, String, String, ?untyped, ?untyped, ?delay: Numeric, ?timeout: Numeric) -> untyped
     def read_state_raw: (String | Principal | Subnet, Array[Array[String]], ?bool) -> CBOR::Tagged
     def submit: (untyped, String, String) -> HttpTransport::Response?

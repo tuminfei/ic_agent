@@ -85,7 +85,7 @@ module IcAgent
     # @param data [Hash] The data to be sent in the query request.
     # @return [Object] The decoded response from the canister.
     def query_endpoint(canister_id, data)
-      decode_cbor(transport { @client.query(canister_id, data) })
+      decode_cbor(client_read(:query, canister_id, data))
     end
 
     # Calls a method on a canister and returns the request ID.
@@ -108,7 +108,7 @@ module IcAgent
     # @param data [Hash] The data to be sent in the read state request.
     # @return [Object] The response from the canister.
     def read_state_endpoint(canister_id, data)
-      transport { @client.read_state(canister_id, data) }
+      client_read(:read_state, canister_id, data)
     end
 
     # Sends a raw query request to a canister and handles the response.
@@ -119,15 +119,46 @@ module IcAgent
     # @param return_type [Object] The expected type of the return value.
     # @param effective_canister_id [String] The effective canister ID (optional).
     # @return [Object] The decoded response from the canister.
-    def query_raw(canister_id, method_name, arg, return_type = nil, effective_canister_id = nil)
-      operation = clone
-      operation.run_query(canister_id, method_name, arg, return_type, effective_canister_id)
+    def query_raw(canister_id, method_name, arg, return_type = nil, effective_canister_id = nil, timeout: nil, cancelled: nil)
+      clone.bounded_query(canister_id, method_name, arg, return_type, effective_canister_id, timeout, cancelled)
     end
+
+    def query_bytes(canister_id, method_name, bytes, effective_canister_id = nil, timeout: nil, cancelled: nil)
+      clone.run_bytes(:query, canister_id, method_name, bytes, effective_canister_id, timeout: timeout, cancelled: cancelled)
+    end
+
+    def update_bytes(canister_id, method_name, bytes, effective_canister_id = nil, **options)
+      clone.run_bytes(:call, canister_id, method_name, bytes, effective_canister_id, **options)
+    end
+
+    def bounded_query(target, method, arg, returns, route, timeout, cancelled)
+      unless timeout.nil? || (timeout.is_a?(Numeric) && timeout.real? && timeout.finite? && timeout >= 0)
+        raise ArgumentError, 'Invalid query timeout'
+      end
+
+      deadline = monotonic + timeout if timeout
+      if deadline || cancelled
+        @query_budget = lambda do
+          raise TimeoutError, 'Query cancelled' if cancelled&.call
+          next unless deadline
+
+          remaining = deadline - monotonic
+          raise TimeoutError, 'Query deadline reached' unless remaining.positive?
+
+          remaining
+        end
+      end
+      Timeout.timeout(@query_budget&.call) { run_query(target, method, arg, returns, route) }
+    rescue Timeout::Error
+      raise TimeoutError.new('Query deadline reached', request_id: @query_id), cause: nil
+    end
+    protected :bounded_query
 
     def run_query(canister_id, method_name, arg, return_type, effective_canister_id)
       canister_id = snapshot_target(canister_id)
       effective_canister_id = snapshot_target(effective_canister_id) if effective_canister_id
       req_id, data = signed_call(:query, canister_id, method_name, arg, effective_canister_id)
+      @query_id = req_id
       query_canister_id = effective_canister_id || canister_id
       result = query_endpoint(query_canister_id, data)
       response = tagged_map(result)
@@ -137,7 +168,8 @@ module IcAgent
         cert = read_state_raw(query_canister_id, [['subnet']], false)
         Certification.new(@root_key).verify_query!(response, req_id, cert, query_canister_id)
       end
-      query_result(response, req_id, return_type)
+      @query_budget&.call
+      query_result(response, req_id, return_type).tap { @query_budget&.call }
     rescue Error => e
       raise unless req_id
 
@@ -165,17 +197,19 @@ module IcAgent
       clone.run_update(canister_id, method_name, arg, return_type, effective_canister_id, true, timeout: timeout)
     end
 
-    def resume_update(effective_id, request_id, return_type = nil)
+    def resume_update(effective_id, request_id, return_type = nil, bytes: false)
+      raise ArgumentError, 'Unexpected return type for bytes' if bytes && !return_type.nil?
+
       unless request_id.is_a?(String) && request_id.bytesize == 32 && request_id.encoding == Encoding::BINARY
         raise ArgumentError, 'Expected a 32-byte binary request ID'
       end
 
       Route.endpoint(effective_id, :read_state)
-      clone.build_receipt(effective_id, request_id, return_type, nil)
+      clone.build_receipt(effective_id, request_id, return_type, nil, bytes: bytes)
     end
 
-    def query_many(requests, concurrency: 4, timeout: DEFAULT_POLL_TIMEOUT_SECS)
-      QueryBatch.new(clone, requests, concurrency, timeout).run
+    def query_many(requests, concurrency: 4, timeout: DEFAULT_POLL_TIMEOUT_SECS, cancelled: nil)
+      QueryBatch.new(clone, requests, concurrency, timeout, cancelled).run
     end
 
     # Sends a raw read state request to a canister and handles the response.
@@ -256,6 +290,26 @@ module IcAgent
     end
 
     private
+
+    def run_bytes(kind, target, method, bytes, route, **options)
+      unless bytes.is_a?(String) && bytes.encoding == Encoding::BINARY
+        raise ArgumentError, 'Expected binary String'
+      end
+
+      @binary_call = true
+      return run_update(target, method, bytes, nil, route, **options) if kind == :call
+
+      bounded_query(target, method, bytes, nil, route, options[:timeout], options[:cancelled])
+    end
+    protected :run_bytes
+
+    def client_read(kind, target, data)
+      @query_budget&.call
+      options = @query_budget && @client.instance_of?(Client) ? { budget: @query_budget } : {}
+      result = transport { @client.public_send(kind, target, data, **options) }
+      @query_budget&.call
+      result
+    end
 
     def transport
       yield

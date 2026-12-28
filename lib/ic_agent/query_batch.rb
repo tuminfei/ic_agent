@@ -4,7 +4,7 @@ module IcAgent
   class QueryBatch
     Result = Data.define(:index, :value, :error)
 
-    def initialize(agent, requests, concurrency, timeout)
+    def initialize(agent, requests, concurrency, timeout, cancelled = nil)
       unless requests.is_a?(Array) && concurrency.is_a?(Integer) && concurrency.between?(1, 64)
         raise ArgumentError, 'Expected an array and concurrency between 1 and 64'
       end
@@ -13,6 +13,7 @@ module IcAgent
       end
 
       @deadline = now + timeout
+      @cancelled = cancelled
       @agent = agent
       @requests = requests.map do |args|
         raise ArgumentError, 'Expected query_raw arguments' unless args.is_a?(Array) && args.size.between?(3, 5)
@@ -53,7 +54,7 @@ module IcAgent
       remaining = @deadline - now
       raise Timeout::Error unless remaining.positive?
 
-      value = Timeout.timeout(remaining) { @agent.query_raw(*@requests[index]) }
+      value = @agent.query_raw(*@requests[index], timeout: remaining, cancelled: @cancelled)
       Result.new(index, value, nil)
     rescue Timeout::Error
       Result.new(index, nil, TimeoutError.new('Batch deadline reached'))

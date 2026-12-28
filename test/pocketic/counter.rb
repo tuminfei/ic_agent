@@ -14,6 +14,8 @@ agent = IcAgent::Agent.new(IcAgent::Identity.new, client, nil, 240, root)
 args = IcAgent::Candid.encode([])
 get = -> { agent.query_raw(id, 'get', args).first.fetch('value') }
 abort 'Fresh instance expected' unless get.call.zero?
+binary = agent.query_bytes(id, 'get', [args].pack('H*'), timeout: 30)
+abort 'Invalid binary query' unless IcAgent::Candid.decode_bytes(binary).first.fetch('value').zero?
 if ENV['IC_AGENT_RECOVERY'] == '1'
   # Drop the response locally after the real gateway accepted the update.
   drops = 0
@@ -24,11 +26,11 @@ if ENV['IC_AGENT_RECOVERY'] == '1'
     raise IcAgent::TransportError, 'Simulated response loss'
   end
   begin
-    agent.update_raw(id, 'increment', args)
+    agent.update_bytes(id, 'increment', [args].pack('H*'))
     abort 'Missing unknown outcome'
   rescue IcAgent::UnknownOutcomeError => e
-    receipt = agent.resume_update(id, e.request_id)
-    2.times { abort 'Recovery failed' unless receipt.wait.first.fetch('value') == 1 }
+    receipt = agent.resume_update(id, e.request_id, bytes: true)
+    2.times { abort 'Recovery failed' unless IcAgent::Candid.decode_bytes(receipt.wait).first.fetch('value') == 1 }
     abort 'Duplicate submission' unless drops == 1
     puts 'PASS simulated response loss, original ID recovered, one PocketIC submission'
   ensure

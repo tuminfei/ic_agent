@@ -245,3 +245,25 @@ when another origin is available. Writes have one attempt.
 `routes.discover!(agent, effective_id)` explicitly refreshes certified hosts
 (up to 64 total). Failure restores configured hosts and raises. Call
 `routes.close` after use. Active requests release their own pools on return.
+
+### Opaque replies and deadlines (#69)
+
+Use `agent.query_bytes(id, method, payload.b, effective_id, timeout: 5)`
+or `agent.update_bytes(id, method, payload.b, effective_id)` for a binary
+String on both sides. The fourth argument is the optional effective target.
+There is no Candid conversion, even for DIDL-prefixed replies. On
+UnknownOutcomeError call `agent.resume_update(effective_id, error.request_id, bytes: true).wait`
+with the original identity and route. Never submit again to obtain a reply.
+Existing raw methods retain positional return types, hex arguments and
+automatic DIDL decoding.
+
+query_raw and query_bytes accept timeout in seconds (nil keeps the existing
+transport limits). query_many retains its shared timeout, including queue
+time. All three accept a thread-safe `cancelled: -> { ... }` predicate.
+Cancellation is cooperative at phase boundaries and before retries. In-flight
+I/O may run until its timeout. The monotonic deadline covers signing, reads,
+backoff, verification and decoding. Ruby cannot promptly interrupt every
+native extension or third-party adapter. Late results are discarded.
+TimeoutError represents a deadline or local query cancellation. Batch errors
+stay at the input index. UpdateReceipt cancellation still affects only that
+waiter.

@@ -89,6 +89,7 @@ module IcAgent
 
       def decode_reply(bytes, return_type)
         raise ProtocolError, 'Missing reply bytes' unless bytes.is_a?(String)
+        return bytes.b if @binary_call
         return bytes unless bytes.start_with?('DIDL')
 
         begin
