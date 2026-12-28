@@ -181,8 +181,14 @@ module IcAgent
         @fields = field.sort_by { |key, _| field_id(key) }.to_h
       end
 
+      # TypeTable uses names as keys. Quoted labels must not inject field separators.
+      def self.label(key)
+        text = key.to_s
+        /\A[A-Za-z_][A-Za-z_0-9]*\z/.match?(text) ? text : text.dump
+      end
+
       def field_name(key)
-        field_id(key) == Utils.label_hash(key) ? key : key.dump
+        field_id(key) == Utils.label_hash(key) ? FieldIds.label(key) : key.dump
       end
     end
 
@@ -582,7 +588,7 @@ module IcAgent
       end
 
       def name
-        fields = @fields.map { |k, v| "#{k} : #{v.name}" }.join(', ')
+        fields = @fields.map { |k, v| "#{FieldIds.label(k)} : #{v.name}" }.join(', ')
         "service #{fields}"
       end
 

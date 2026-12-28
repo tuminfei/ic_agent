@@ -84,6 +84,30 @@ RSpec.describe 'Agent concurrency' do
     expect(receipt.request_id).to eq(id)
   end
 
+  it 'cancels a follower without interrupting the active reader' do
+    started = Queue.new
+    release = Queue.new
+    allow(agent).to receive(:request_status_raw) do
+      started << true
+      release.pop
+      ['replied', nil]
+    end
+    expect(agent).to receive(:terminal_result).once.and_return(['replied', 'ok'.b])
+    receipt = agent.resume_update('aaaaa-aa', 'i'.b * 32)
+    leader = Thread.new { receipt.wait(timeout: 10) }
+    begin
+      Timeout.timeout(5) { started.pop }
+      checks = 0
+      expect { receipt.wait(timeout: 3, cancelled: -> { (checks += 1) > 2 }) }
+        .to raise_error(IcAgent::UnknownOutcomeError, /cancelled/)
+    ensure
+      release << true
+      leader.join
+    end
+    expect(leader.value).to eq('ok')
+    expect(receipt.wait(cancelled: -> { false })).to eq('ok')
+  end
+
   it 'recovers a lost response with the original binary ID and never posts again' do
     original = nil
     expect(client).to receive(:submit).once do |_, id, _|

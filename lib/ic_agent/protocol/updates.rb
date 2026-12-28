@@ -83,7 +83,7 @@ module IcAgent
         status, result, code = terminal
         case status
         when 'rejected'
-          raise RejectError.new(request_id: id, reject_message: result, reject_code: code, source: :certified)
+          raise RejectError.new(request_id: id, reject_message: result.dup, reject_code: code, source: :certified)
         when 'replied'
           decode_reply(result.dup, returns)
         when 'done'

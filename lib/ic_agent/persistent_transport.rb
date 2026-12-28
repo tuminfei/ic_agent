@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'net/http'
+require 'zlib'
 require_relative 'http_transport'
 
 module IcAgent
@@ -35,7 +36,8 @@ module IcAgent
       response
     rescue Timeout::Error => e
       raise TimeoutError.new('HTTP request timed out', cause_class: e.class), cause: nil
-    rescue IOError, SystemCallError, SocketError, OpenSSL::SSL::SSLError, Net::HTTPBadResponse, Net::ProtocolError => e
+    rescue IOError, SystemCallError, SocketError, OpenSSL::SSL::SSLError, Net::HTTPBadResponse,
+           Net::HTTPHeaderSyntaxError, Net::ProtocolError, Zlib::Error => e
       raise TransportError.new('HTTP request failed', cause_class: e.class), cause: nil
     ensure
       if slot

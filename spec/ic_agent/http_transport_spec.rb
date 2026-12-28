@@ -130,6 +130,19 @@ RSpec.describe IcAgent::PersistentTransport do
     pool.close
   end
 
+  [Net::HTTPHeaderSyntaxError, Zlib::DataError].each do |error|
+    it "retains the submitted ID on #{error} without a second attempt" do
+      http = session
+      expect(Net::HTTP).to receive(:new).once.and_return(http)
+      expect(http).to receive(:request).once.and_raise(error)
+      expect { client.submit('aaaaa-aa', 'id', 'body') }.to raise_error(IcAgent::UnknownOutcomeError) do |e|
+        expect(e.request_id).to eq('id')
+        expect(e.cause_class).to eq(error)
+      end
+      pool.close
+    end
+  end
+
   it 'validates the origin and capacity' do
     expect { described_class.new('file:///tmp') }.to raise_error(ArgumentError)
     expect { described_class.new('https://example.invalid', size: 0) }.to raise_error(ArgumentError)

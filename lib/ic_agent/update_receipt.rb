@@ -22,13 +22,34 @@ module IcAgent
         next @terminal if timeout.zero? && @terminal
         next [nil, nil] if timeout.zero?
 
-        @lock.synchronize do
+        with_reader_lock(cancelled) do
           unless @terminal
             result = read.call
             @terminal = result if %w[replied rejected done].include?(result.first)
           end
           @terminal || result
         end
+      end
+    end
+
+    private
+
+    # A cancelled follower must not block behind another waiter's network read.
+    def with_reader_lock(cancelled)
+      return @lock.synchronize { yield } unless cancelled
+
+      loop do
+        raise UnknownOutcomeError.new('Local wait cancelled', request_id: @request_id) if cancelled.call
+        if @lock.try_lock
+          begin
+            raise UnknownOutcomeError.new('Local wait cancelled', request_id: @request_id) if cancelled.call
+
+            return yield
+          ensure
+            @lock.unlock
+          end
+        end
+        sleep 0.05
       end
     end
   end

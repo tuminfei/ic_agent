@@ -88,6 +88,18 @@ RSpec.describe 'IC synchronous calls' do
     expect(receipt.wait).to eq('ok')
   end
 
+  it 'isolates certified rejection messages across receipt waits' do
+    synchronous('rejected')
+    expect(agent).to receive(:verify).once.and_return(true)
+    receipt = agent.submit_update(*args)
+    2.times do
+      expect { receipt.wait }.to raise_error(IcAgent::RejectError) do |e|
+        expect(e.reject_message).to eq('denied')
+        e.reject_message.replace('changed')
+      end
+    end
+  end
+
   it 'uses certified rejection evidence inside an HTTP success' do
     synchronous('rejected')
     expect(agent).to receive(:verify).once.and_return(true)

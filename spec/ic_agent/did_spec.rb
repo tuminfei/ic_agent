@@ -74,6 +74,20 @@ RSpec.describe IcAgent::Ast::Compiler do
     roundtrip(variant, [{ '_7_' => nil }])
   end
 
+  it 'keeps quoted labels separate from composite type syntax in the wire table' do
+    records = compile('service:{f:(record {a:nat;b:nat},record {"a:nat;b":nat})->()}')['f'].first
+    roundtrip(records, [{ 'a' => 1, 'b' => 2 }, { 'a:nat;b' => 3 }])
+    labels = compile('service:{f:(record {"_7_":nat},record {"\22_7_\22":nat})->()}')['f'].first
+    bytes = roundtrip(labels, [{ '_7_' => 4 }, { '"_7_"' => 5 }])
+    expect(bytes).to start_with('4449444c026c01')
+    %w[_7_ "_7_"].each do |text|
+      id = text.bytes.reduce(0) { |n, byte| (n * 223 + byte) % (2**32) }
+      expect(bytes).to include("6c01#{LEB128.encode_unsigned(id).string.unpack1('H*')}7d")
+    end
+    services = compile('service:{f:(service {a:()->();b:()->()},service {"a : () → () , b":()->()})->()}')['f'].first
+    roundtrip(services, %w[aaaaa-aa aaaaa-aa])
+  end
+
   it 'accepts constructors, nested comments, labels, trailing separators, blob, and service references' do
     source = <<~'DID'
       /* outside /* inside */ end */
