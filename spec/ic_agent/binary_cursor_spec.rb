@@ -29,6 +29,29 @@ RSpec.describe IcAgent::Candid do
     expect(described_class.leb128_string_hex(128)).to eq('8001')
   end
 
+  it 'preserves the original casing and incomplete tail of a legacy hex cursor' do
+    pipe = described_class::Pipe.new('FFABf')
+    expect(pipe.length).to eq(2)
+    expect(described_class.safe_read_byte(pipe)).to eq('FF')
+    expect(pipe.buffer).to eq('ABf')
+    expect(described_class.safe_read(pipe, 1)).to eq('AB')
+    expect(pipe).to be_end
+    expect(pipe.buffer).to eq('f')
+    expect { described_class.decode('FFABf') }.to raise_error(IcAgent::ValueError)
+  end
+
+  it 'allows 128 recursive option levels and rejects the next in both entry points' do
+    # Type 0 is opt 0. Each present flag descends once, the final absent flag terminates it.
+    prefix = '4449444c016e000100'
+    message = prefix + '01' * 127 + '00'
+    deeper = prefix + '01' * 128 + '00'
+    expected = 127.times.reduce([]) { |value, _| [value] }
+    expect(described_class.decode(message).first['value']).to eq(expected)
+    expect(described_class.decode_bytes([message].pack('H*')).first['value']).to eq(expected)
+    expect { described_class.decode(deeper) }.to raise_error(IcAgent::ValueError, /nesting limit/)
+    expect { described_class.decode_bytes([deeper].pack('H*')) }.to raise_error(IcAgent::ValueError, /nesting limit/)
+  end
+
   it 'rejects truncation at every byte boundary and oversized inputs' do
     fields = [{ type: t.vec(t.opt(t.text)), value: [[], ['测试']] }]
     bytes = described_class.encode_bytes(fields)

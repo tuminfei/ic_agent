@@ -4,7 +4,12 @@ module IcAgent
       def initialize(buffer = '', _length = 0, binary: false)
         @depth = 0
         @items = 0
-        @bytes = binary ? buffer : [buffer].pack('H*')
+        if binary
+          @bytes = buffer
+        else
+          @hex = buffer
+          @bytes = [buffer.byteslice(0, buffer.bytesize / 2 * 2)].pack('H*')
+        end
         @offset = 0
       end
 
@@ -24,6 +29,8 @@ module IcAgent
 
       # Hex-facing helpers remain available to legacy codec callers.
       def buffer
+        return @hex.byteslice(@offset * 2..) if @hex
+
         @bytes.byteslice(@offset, length).unpack1('H*')
       end
 
@@ -38,7 +45,11 @@ module IcAgent
       def read(num)
         raise ValueError, 'Wrong: out of bound' if num.negative? || length < num
 
-        read_bytes(num).unpack1('H*')
+        return read_bytes(num).unpack1('H*') unless @hex
+
+        result = @hex.byteslice(@offset * 2, num * 2)
+        @offset += num
+        result
       end
 
       def readbyte
