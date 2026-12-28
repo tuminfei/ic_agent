@@ -52,7 +52,7 @@ For extra X2 inputs, go/main.go and go_check.rb construct independent values
 from the same synthetic definitions. Empty arguments, bytes 00 80 ff, opt
 text "ok", variant ok "yes", record 名 "值" and nat 2^128 + 1 each use a
 single canonical encoding in this corpus. Run check.rb to regenerate both
-in memory. Go decodes each Ruby message and checks against its own encoding.
+in memory. Go checks each decoded value and compares the Ruby bytes with its own encoding.
 Ruby decodes each Go result with the original types and checks the values.
 The extended vectors cover Ruby and Go only. Report any peer difference
 before changing a fixture.

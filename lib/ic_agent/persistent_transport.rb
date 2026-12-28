@@ -22,6 +22,7 @@ module IcAgent
     end
 
     def request(method, path, body: nil, read_timeout: @read_timeout)
+      read_timeout = [read_timeout, @read_timeout].compact.min if method == :post
       message = { get: Net::HTTP::Get, post: Net::HTTP::Post }.fetch(method).new(path, HttpTransport::HEADERS)
       message.body = body&.b
       slot = @slots.pop

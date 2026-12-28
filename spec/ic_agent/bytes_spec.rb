@@ -80,7 +80,7 @@ RSpec.describe 'Explicit byte calls and query deadlines' do
     stop = -> { true }
     expect { agent.query_raw(id, 'q', '', cancelled: stop) }.to raise_error(IcAgent::TimeoutError, /cancel/)
     expect(agent.query_many([[id, 'q', '']], cancelled: stop).first.error).to be_a(IcAgent::TimeoutError)
-    expect(client).to receive(:query).once { sleep 3 }
+    expect(client).to(receive(:query).once { sleep 3 })
     expect { agent.query_bytes(id, 'q', ''.b, timeout: 0.1) }.to raise_error(IcAgent::TimeoutError)
   end
 
@@ -105,5 +105,41 @@ RSpec.describe 'Explicit byte calls and query deadlines' do
     expect { reader.query_bytes(id, 'read', ''.b, timeout: 0.1) }.to raise_error(IcAgent::TimeoutError) do |e|
       expect(e.request_id.size).to eq(32)
     end
+  end
+
+  it 'preserves receipts and query isolation on a frozen Agent' do
+    agent.freeze
+    submitted = []
+    expect(client).to receive(:submit).once do |_, rid, _|
+      submitted << rid
+      IcAgent::HttpTransport::Response.new(202, {}, ''.b)
+    end
+    receipt = agent.submit_update(id, 'write', '')
+    expect(submitted).to eq([receipt.request_id])
+    expect(agent.resume_update(id, receipt.request_id, bytes: true).request_id).to eq(receipt.request_id)
+    expect(client).to receive(:query).twice.and_return(reply("DIDL\0\0".b))
+    expect(agent.query_bytes(id, 'get', ''.b, timeout: 1)).to eq("DIDL\0\0".b)
+    expect(agent.query_raw(id, 'get', '')).to eq([])
+    expect(agent).to be_frozen
+  end
+
+  it 'keeps body-only transport adapters usable with a batch deadline' do
+    adapter = Object.new
+    response = IcAgent::HttpTransport::Response.new(200, {}, reply('ok'.b))
+    adapter.define_singleton_method(:request) { |_verb, _path, body:| response if body }
+    agent.client = IcAgent::Client.new(transport: adapter)
+    item = agent.query_many([[id, 'read', '']], timeout: 1).first
+    expect(item.error).to be_nil
+    expect(item.value).to eq('ok')
+  end
+
+  it 'does not lengthen a persistent transport read timeout to the batch deadline' do
+    http = instance_double(Net::HTTP, started?: false, request: instance_double(Net::HTTPResponse, code: '200', each_header: {}, body: reply('ok'.b)))
+    pool = IcAgent::PersistentTransport.new('https://example.org', read_timeout: 0.25)
+    allow(pool).to receive(:connect).and_return(http)
+    expect(http).to receive(:read_timeout=).with(0.25)
+    expect(http).to receive(:write_timeout=).with(0.25)
+    agent.client = IcAgent::Client.new(transport: pool)
+    expect(agent.query_raw(id, 'read', '', timeout: 10)).to eq('ok')
   end
 end

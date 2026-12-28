@@ -17,6 +17,7 @@ module IcAgent
 
     # One attempt. Only the protocol caller knows whether a POST is safe to retry.
     def request(method, path, body: nil, read_timeout: @read_timeout)
+      read_timeout = [read_timeout, @read_timeout].compact.min if method == :post
       result = @connection.run_request(method, path, body&.b, HEADERS) do |req|
         req.options.open_timeout = @open_timeout
         req.options.read_timeout = read_timeout

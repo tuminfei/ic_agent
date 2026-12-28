@@ -52,7 +52,7 @@ module IcAgent
       remaining = @read_retries
       loop do
         seconds = budget&.call
-        options[:read_timeout] = [@read_timeout, seconds].min if seconds
+        options[:read_timeout] = [@read_timeout, seconds].compact.min if seconds && accepts_read_timeout?
         begin
           response = @transport.request(method, path, **options)
         rescue TransportError => e
@@ -70,6 +70,13 @@ module IcAgent
 
         backoff(remaining, budget)
         remaining -= 1
+      end
+    end
+
+    # A legacy transport may only accept body:. The Agent still enforces its total deadline.
+    def accepts_read_timeout?
+      @transport.method(:request).parameters.any? do |kind, name|
+        kind == :keyrest || ([:key, :keyreq].include?(kind) && name == :read_timeout)
       end
     end
 

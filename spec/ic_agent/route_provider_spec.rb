@@ -83,7 +83,7 @@ RSpec.describe IcAgent::RouteProvider do
       resume.pop
       ok
     end
-    expect(b).to receive(:close).once { closed = true }
+    expect(b).to(receive(:close).once { closed = true })
     reader = Thread.new { routes.request(:get, '/') }
     Timeout.timeout(3) { entered.pop }
     routes.close

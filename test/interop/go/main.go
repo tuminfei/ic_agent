@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"reflect"
 	"time"
 
 	agent "github.com/aviate-labs/agent-go"
@@ -81,6 +82,32 @@ func vector(name string) []byte {
 	return b
 }
 
+// Compare the decoded values independently of the encoder. Candid field
+// names are represented by their numeric wire labels after generic decoding.
+func matches(name string, values []any) bool {
+	if name == "empty" {
+		return len(values) == 0
+	}
+	if len(values) != 1 {
+		return false
+	}
+	switch name {
+	case "blob":
+		return reflect.DeepEqual(values[0], []any{uint8(0), uint8(128), uint8(255)})
+	case "opt":
+		return values[0] == "ok"
+	case "variant":
+		v, ok := values[0].(*idl.Variant)
+		return ok && v.Name == idl.HashString("ok") && v.Value == "yes"
+	case "record":
+		return reflect.DeepEqual(values[0], map[string]any{idl.HashString("名"): "值"})
+	case "nat":
+		n, ok := values[0].(idl.Nat)
+		return ok && n.String() == "340282366920938463463374607431768211457"
+	}
+	return false
+}
+
 func main() {
 	var in input
 	check(json.NewDecoder(os.Stdin).Decode(&in))
@@ -98,8 +125,11 @@ func main() {
 		id, err = identity.NewSecp256k1IdentityFromPEMWithoutParameters([]byte(in.PEM))
 	default:
 		expected := vector(in.Type)
-		_, _, err := candid.Decode(arg)
+		_, values, err := candid.Decode(arg)
 		check(err)
+		if !matches(in.Type, values) {
+			panic("value mismatch")
+		}
 		if !bytes.Equal(expected, arg) {
 			panic("wire mismatch")
 		}

@@ -120,15 +120,15 @@ module IcAgent
     # @param effective_canister_id [String] The effective canister ID (optional).
     # @return [Object] The decoded response from the canister.
     def query_raw(canister_id, method_name, arg, return_type = nil, effective_canister_id = nil, timeout: nil, cancelled: nil)
-      clone.bounded_query(canister_id, method_name, arg, return_type, effective_canister_id, timeout, cancelled)
+      operation_copy.bounded_query(canister_id, method_name, arg, return_type, effective_canister_id, timeout, cancelled)
     end
 
     def query_bytes(canister_id, method_name, bytes, effective_canister_id = nil, timeout: nil, cancelled: nil)
-      clone.run_bytes(:query, canister_id, method_name, bytes, effective_canister_id, timeout: timeout, cancelled: cancelled)
+      operation_copy.run_bytes(:query, canister_id, method_name, bytes, effective_canister_id, timeout: timeout, cancelled: cancelled)
     end
 
     def update_bytes(canister_id, method_name, bytes, effective_canister_id = nil, **options)
-      clone.run_bytes(:call, canister_id, method_name, bytes, effective_canister_id, **options)
+      operation_copy.run_bytes(:call, canister_id, method_name, bytes, effective_canister_id, **options)
     end
 
     def bounded_query(target, method, arg, returns, route, timeout, cancelled)
@@ -188,13 +188,13 @@ module IcAgent
     # @param kwargs [Hash] Additional keyword arguments.
     # @return [Object] The decoded response from the canister.
     def update_raw(canister_id, method_name, arg, return_type = nil, effective_canister_id = nil, **kwargs)
-      clone.run_update(canister_id, method_name, arg, return_type, effective_canister_id, **kwargs)
+      operation_copy.run_update(canister_id, method_name, arg, return_type, effective_canister_id, **kwargs)
     end
 
     # Blocks until the first response. Never retries a write or starts a polling thread.
     def submit_update(canister_id, method_name, arg, return_type = nil, effective_canister_id = nil,
                       timeout: DEFAULT_POLL_TIMEOUT_SECS)
-      clone.run_update(canister_id, method_name, arg, return_type, effective_canister_id, true, timeout: timeout)
+      operation_copy.run_update(canister_id, method_name, arg, return_type, effective_canister_id, true, timeout: timeout)
     end
 
     def resume_update(effective_id, request_id, return_type = nil, bytes: false)
@@ -205,11 +205,11 @@ module IcAgent
       end
 
       Route.endpoint(effective_id, :read_state)
-      clone.build_receipt(effective_id, request_id, return_type, nil, bytes: bytes)
+      operation_copy.build_receipt(effective_id, request_id, return_type, nil, bytes: bytes)
     end
 
     def query_many(requests, concurrency: 4, timeout: DEFAULT_POLL_TIMEOUT_SECS, cancelled: nil)
-      QueryBatch.new(clone, requests, concurrency, timeout, cancelled).run
+      QueryBatch.new(operation_copy, requests, concurrency, timeout, cancelled).run
     end
 
     # Sends a raw read state request to a canister and handles the response.
@@ -291,6 +291,11 @@ module IcAgent
 
     private
 
+    # Per-call state must stay writable even when the shared Agent is frozen.
+    def operation_copy
+      clone(freeze: false)
+    end
+
     def run_bytes(kind, target, method, bytes, route, **options)
       unless bytes.is_a?(String) && bytes.encoding == Encoding::BINARY
         raise ArgumentError, 'Expected binary String'
@@ -305,7 +310,7 @@ module IcAgent
 
     def client_read(kind, target, data)
       @query_budget&.call
-      options = @query_budget && @client.instance_of?(Client) ? { budget: @query_budget } : {}
+      options = @query_budget && @client.is_a?(Client) && @client.method(kind).owner == Client ? { budget: @query_budget } : {}
       result = transport { @client.public_send(kind, target, data, **options) }
       @query_budget&.call
       result
