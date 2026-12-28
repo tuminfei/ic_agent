@@ -7,6 +7,6 @@ require 'ic_agent'
 backend = IcAgent::NativeBLS.new(ENV.fetch('IC_NATIVE_LIB'))
 IcAgent::Certification.prepend(Module.new do
   define_method(:initialize) do |root, **options|
-    super(root, **options.merge(native_bls: backend))
+    super(root, **options.merge(native_bls: options.fetch(:native_bls, backend)))
   end
 end)

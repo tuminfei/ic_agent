@@ -55,6 +55,8 @@ module IcAgent
     # @param ingress_expiry [Integer] The expiration time for ingress requests.
     # @param root_key [String] The IC root key used for verification.
     def initialize(identity, client, nonce_factory = nil, ingress_expiry = 300, root_key = IcAgent::IC_ROOT_KEY, verify_query_signatures: true, observer: nil, native_bls: nil)
+      raise ArgumentError, 'Invalid native verifier' unless native_bls.nil? || native_bls.instance_of?(NativeBLS)
+
       @native_bls = native_bls
       @observer = observer
       @identity = identity

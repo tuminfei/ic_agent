@@ -35,6 +35,12 @@ RSpec.describe IcAgent::Standards::Management do
     expect(requests.map { |r| r['by_idx']['start'] }).to eq([1, 3, 4])
   end
 
+  it 'rejects disorder before yielding any part of a page and defaults the optional filter' do
+    allow(agent).to receive(:query_raw).and_return(logs, logs(2, 1, 3))
+    expect(management.call(:fetch_canister_logs, { 'canister_id' => id })).to eq('canister_log_records' => [])
+    expect { management.each_canister_log(id, by_idx: 1...4) { raise 'unexpected yield' } }.to raise_error(IcAgent::ProtocolError)
+  end
+
   it 'bounds paging and rejects invalid ranges and stalled responses' do
     [1..2, -1...3, 0...2**64, 4...4, false].each do |range|
       expect { management.fetch_canister_logs(id, by_idx: range) }.to raise_error(ArgumentError)

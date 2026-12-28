@@ -43,7 +43,10 @@ module CounterProfile
       count.times.each_slice(width) do |wave|
         started = now
         results = reader.query_many(Array.new(wave.size) { [id, 'get', args] }, concurrency: width)
-        abort 'Unexpected signed query' unless results.all? { |r| !r.error && r.value.first.fetch('value') == 1 }
+        results.each do |result|
+          abort "Signed read failed at width #{width}: #{result.error.class}" if result.error
+          abort 'Unexpected counter' unless result.value.first.fetch('value') == 1
+        end
       end
       elapsed = now - before
       cpu = Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID) - cpu

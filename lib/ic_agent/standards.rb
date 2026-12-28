@@ -151,9 +151,11 @@ module IcAgent
           return if rows.empty?
 
           previous = cursor
-          rows.each do |row|
-            index = row.fetch('idx')
-            raise ProtocolError, 'Invalid log index' unless index.is_a?(Integer) && by_idx.cover?(index)
+          indices = rows.map { |row| row['idx'] if row.is_a?(Hash) }
+          unless indices.all? { |i| i.is_a?(Integer) && by_idx.cover?(i) } && indices.each_cons(2).all? { |a, b| a < b }
+            raise ProtocolError, 'Invalid log index order'
+          end
+          rows.zip(indices).each do |row, index|
             next if index < cursor
 
             yield row
@@ -179,6 +181,7 @@ module IcAgent
         end
         if %w[canister_metrics fetch_canister_logs].include?(name) && !subnet
           target = Principal.from_str(arguments.fetch('canister_id')).to_str
+          arguments = { 'filter' => [] }.merge(arguments) if name == 'fetch_canister_logs'
           return invoke('ic', name, arguments, route: target, read_only: true)
         end
         raise ProtocolError, 'Unsupported management route' unless CANISTER_METHODS.include?(name) && !subnet
