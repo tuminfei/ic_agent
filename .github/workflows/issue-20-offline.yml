@@ -40,6 +40,13 @@ jobs:
           diff -u developer.txt consumer.txt
           "${run[@]}" sdk bash test/rake_groups.sh
           "${run[@]}" sdk bundle exec rake verify
+      - name: Check candidate coverage and installed consumer
+        if: matrix.runner == 'ubuntu-24.04' && matrix.ruby == '4.1.0'
+        run: |
+          docker run --rm --network none sdk bundle exec ruby test/coverage.rb
+          docker run --rm --network none sdk bundle exec ruby test/types/inventory.rb
+          docker run --rm --network none -v "$PWD:/sources:ro" consumer ruby /sources/test/consumer.rb /sources/spec/fixtures/legacy/0.2.1.json 1.0.0
+          docker run --rm --network none -v "$PWD/examples:/examples:ro" consumer ruby /examples/offline.rb
   macos:
     name: macOS ARM64 (${{ matrix.ruby }})
     runs-on: macos-26
@@ -91,6 +98,18 @@ jobs:
           mkdir "$RUNNER_TEMP/baseline"
           git archive 4f29e81e4bca72b6ea8a3e70005a02597001db13 | tar -x -C "$RUNNER_TEMP/baseline"
           ruby test/lint_delta.rb "$RUNNER_TEMP/baseline"
+  types:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '4.0'
+          bundler: none
+      - run: gem install steep -v 2.2.0 --no-document
+      - run: bash test/types/check.sh
   pocketic:
     runs-on: ubuntu-24.04
     timeout-minutes: 20

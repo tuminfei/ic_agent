@@ -180,6 +180,11 @@ module IcAgent
         }
       DIDL_DOC
 
+      # Explicit subnet routing for the pinned management interface.
+      def call(method, arguments = {}, subnet: nil)
+        Standards::Management.new(@agent).call(method, arguments, subnet: subnet)
+      end
+
       attr_accessor :identity, :client, :agent, :canister
 
       # Constructor for the Management class.

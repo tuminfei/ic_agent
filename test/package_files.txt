@@ -44,6 +44,7 @@ lib/ic_agent/interfaces/ICRC-3.json
 lib/ic_agent/interfaces/ICRC-37.json
 lib/ic_agent/interfaces/ICRC-7.json
 lib/ic_agent/interfaces/cycles-ledger.json
+lib/ic_agent/interfaces/governance-legacy.json
 lib/ic_agent/interfaces/governance.json
 lib/ic_agent/interfaces/ic.json
 lib/ic_agent/interfaces/ledger.json

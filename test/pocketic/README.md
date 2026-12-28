@@ -11,3 +11,7 @@ Run `npm ci --ignore-scripts --prefix test/pocketic` followed by
 `bundle exec rake test:integration` from the checkout. Only the harness
 reads a loopback root. Both instances and their servers are disposed in
 finally blocks. Network proxies must not handle localhost connections.
+
+Each instance also creates a disposable managed canister. A second identity
+must be rejected when trying to stop it. The controller confirms the running
+state before stopping and deleting the canister. These writes are local only.

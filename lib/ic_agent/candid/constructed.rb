@@ -474,7 +474,9 @@ module IcAgent
         type_table.add(self, op_code + arg_len + args + ret_len + rets + ann_len + anns)
       end
 
-      def decode_value(b, _t)
+      def decode_value(b, wire)
+        raise ValueError, 'Incompatible func reference' unless WireTypes.compatible?(wire, self)
+
         x = IcAgent::Candid.safe_read_byte(b)
         raise ArgumentError, 'Cannot decode function reference' unless x == '01'
 
@@ -566,7 +568,9 @@ module IcAgent
         type_table.add(self, op_code + length + fields)
       end
 
-      def decode_value(b, _t)
+      def decode_value(b, wire)
+        raise ValueError, 'Incompatible service reference' unless WireTypes.compatible?(wire, self)
+
         res = IcAgent::Candid.safe_read_byte(b)
         raise ArgumentError, 'Cannot decode principal' unless res == '01'
 

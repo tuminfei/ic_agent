@@ -5,7 +5,7 @@ require 'json'
 module IcAgent
   # Only package-owned descriptors are loadable. No remote DID resolution.
   class Interface
-    SOURCES = %w[ICRC-1 ICRC-2 ICRC-3 ICRC-7 ICRC-37 cycles-ledger governance ledger ic].freeze
+    SOURCES = %w[ICRC-1 ICRC-2 ICRC-3 ICRC-7 ICRC-37 cycles-ledger governance governance-legacy ledger ic].freeze
 
     def initialize(name)
       raise ArgumentError, 'Unknown interface' unless SOURCES.include?(name)
@@ -13,6 +13,10 @@ module IcAgent
       schema = JSON.parse(File.read(File.join(__dir__, 'interfaces', "#{name}.json")))
       @definitions = schema.fetch('types')
       @methods = schema.fetch('methods')
+    end
+
+    def query_names
+      @methods.select { |_, definition| definition.last }.keys
     end
 
     def signature(name)

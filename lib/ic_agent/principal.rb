@@ -199,9 +199,10 @@ module IcAgent
       sha224 = OpenSSL::Digest::SHA224.new
       sha224 << "\naccount-id"
       sha224 << principal.bytes
-      format_sub_account = "%08d" % sub_account
-      sub_account = format_sub_account.chars.map { |c| c.to_i }.pack('N*')
-      sha224 << sub_account
+      unless sub_account.is_a?(Integer) && sub_account.between?(0, 2**256 - 1)
+        raise ArgumentError, 'Expected an unsigned 256-bit subaccount'
+      end
+      sha224 << [sub_account.to_s(16).rjust(64, '0')].pack('H*')
       hash = sha224.digest
       checksum = Zlib.crc32(hash) & 0xFFFFFFFF
       account = [checksum].pack('N') + hash

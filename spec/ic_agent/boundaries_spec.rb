@@ -76,3 +76,26 @@ RSpec.describe IcAgent::Candid do
     expect { types.service({}).covariant(nil) }.to raise_error(ArgumentError)
   end
 end
+
+RSpec.describe IcAgent::Principal do
+  it 'orders principals bytewise including proper prefixes' do
+    empty = described_class.management_canister
+    a = described_class.anonymous
+    b = described_class.new(bytes: "\x05".b)
+    [empty, a, b].each_cons(2) do |x, y|
+      expect(x.lt_eq(y)).to be(true)
+      expect(y.gt_eq(x)).to be(true)
+      expect(x.compare_to(x)).to eq('eq')
+    end
+  end
+
+  it 'uses a single big endian subaccount with CRC32 checksum' do
+    owner = described_class.anonymous
+    digest = OpenSSL::Digest::SHA224.digest("\naccount-id\x04".b + ("\x00".b * 31) + "\x0a".b)
+    expected = [Zlib.crc32(digest)].pack('N') + digest
+    expect(owner.to_account_id(10).to_s).to eq("0x#{expected.unpack1('H*')}")
+    expect { owner.to_account_id(-1) }.to raise_error(ArgumentError)
+    expect { owner.to_account_id(2**256) }.to raise_error(ArgumentError)
+    expect { IcAgent::AccountIdentifier.new('') }.to raise_error(RuntimeError)
+  end
+end

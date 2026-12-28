@@ -12,13 +12,17 @@ RSpec.describe IcAgent::Candid do
     end
   end
 
-  it 'checks function modes and service method signatures inside empty vectors' do
+  it 'checks function modes and service method signatures in empty and populated vectors' do
     query = t.func([t.nat], [], ['query'])
     other = t.func([t.text], [], ['query'])
     update = t.func([t.nat], [], [])
     [[query, update], [query, other], [t.service('run' => query), t.service('run' => other)]].each do |wire, view|
-      data = described_class.encode([{ type: t.vec(wire), value: [] }])
-      expect { described_class.decode(data, t.vec(view)) }.to raise_error(IcAgent::ValueError)
+      reference = wire.is_a?(described_class::FuncClass) ? [[4], 'run'] : [4]
+      [[], [reference]].each do |values|
+        data = described_class.encode([{ type: t.vec(wire), value: values }])
+        expect { described_class.decode(data, t.vec(view)) }.to raise_error(IcAgent::ValueError)
+        expect(described_class.decode(data, t.vec(wire)).first.fetch('value').size).to eq(values.size)
+      end
     end
     expect { IcAgent::Actor.new(nil, 'a', "service : {\n  same : (text) -> (nat) oneway;\n}") }
       .to raise_error(IcAgent::ValueError)

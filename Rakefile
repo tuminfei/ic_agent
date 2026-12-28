@@ -17,6 +17,8 @@ namespace :test do
   task :conformance do
     ruby 'test/legacy_fixture_test.rb'
     ruby 'test/cbor_test.rb'
+    ruby 'test/governance_test.rb'
+    ruby 'test/archive_test.rb'
     ruby 'test/install_check.rb'
   end
 end
@@ -40,5 +42,18 @@ namespace :test do
       end
       sh 'node', 'run.cjs'
     end
+  end
+end
+
+namespace :test do
+  desc 'Measure offline release coverage including unloaded Ruby files'
+  task :coverage do
+    ruby 'test/coverage.rb'
+  end
+
+  desc 'Check installed Steep consumer contracts and the negative fixture'
+  task :types do
+    ruby "test/types/inventory.rb"
+    Bundler.with_unbundled_env { sh 'bash test/types/check.sh' }
   end
 end

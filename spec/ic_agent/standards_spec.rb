@@ -236,3 +236,21 @@ RSpec.describe IcAgent::Interface do
     expect(IcAgent::Candid.decode_bytes(bytes, types).first.fetch('value')).to eq(options)
   end
 end
+
+RSpec.describe IcAgent::Common do
+  it 'routes pinned calls through the original agent and keeps the legacy actor' do
+    agent = instance_double(IcAgent::Agent)
+    allow(IcAgent::Agent).to receive(:new).and_return(agent)
+    management = described_class::Management.new
+    expect(agent).to receive(:update_raw).with('aaaaa-aa', 'stop_canister', anything, [], '2vxsx-fae').and_return([])
+    expect(management.call(:stop_canister, { 'canister_id' => '2vxsx-fae' })).to be_nil
+    governance = described_class::Governance.new
+    expect(agent).to receive(:query_raw).with(described_class::Governance::CANISTER_ID, 'get_neuron_ids',
+                                              anything, anything, anything).twice.and_return([{ 'value' => [42] }])
+    expect(governance.query(:get_neuron_ids)).to eq([42])
+    expect(governance.canister.get_neuron_ids).to eq([[42]])
+    expect(governance.canister).not_to respond_to(:manage_neuron)
+    expect { governance.canister.invoke(:manage_neuron, {}) }.to raise_error(IcAgent::ProtocolError)
+    expect { governance.query(:manage_neuron, {}) }.to raise_error(IcAgent::ProtocolError)
+  end
+end
