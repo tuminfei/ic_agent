@@ -29,3 +29,12 @@
 5. 依次回退 1.1.0、1.0.1 的变更并恢复匹配的 gem 与锁文件。先按原请求 ID 对账，禁止重放未决更新。
 
 DID 缓存、标准模块拆分、异步调用与可选 gem 另行规划，不进入这两个 PR。
+
+### 大消息基准复现
+
+将 1.1.0 的 test/candid_benchmark.rb 复制到临时目录。在两个工作树中交替运行
+`/usr/bin/time -l bundle exec ruby /tmp/candid_benchmark.rb`，使用同一 Ruby 和依赖。
+macOS 的 maximum resident set size 单位为字节，包含解释器、Bundler、SDK 和垃圾回收。
+Linux 可用 /usr/bin/time -v 并将 KiB 转为字节。每版独立启动五次，每次预热 5 次、计时
+25 次。断言长度与解码内容一致，分别取吞吐和峰值中位数。小消息另跑
+`bundle exec ruby test/benchmark.rb`。仅比较同一机器同一组输入。

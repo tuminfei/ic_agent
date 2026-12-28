@@ -26,6 +26,16 @@ RSpec.describe IcAgent::Certification do
     IcAgent::CBOR::Tagged.new(55_799, { 'tree' => t, 'signature' => signature, 'delegation' => delegation }.compact)
   end
 
+  it 'rejects ambiguous query signatures and malformed certificate shapes' do
+    cert = signed(secret)
+    [[], [{}, {}]].each do |signatures|
+      expect { verifier.verify_query!({ 'signatures' => signatures }, 'id', cert, target) }
+        .to raise_error(IcAgent::VerificationError, /one node signature/)
+    end
+    expect { verifier.verify_query!({}, 'id', cert, target) }.to raise_error(IcAgent::VerificationError)
+    expect { described_class.decode(IcAgent::CBOR.encode([])) }.to raise_error(IcAgent::VerificationError)
+  end
+
   it 'separates absent and pruned from proven leaves' do
     cert = IcAgent::CBOR::Tagged.new(55_799, { 'tree' => [4, 'x'.b * 32] })
     expect(IcAgent::Certificate.lookup_result(['time'], cert)).to eq([:unknown, nil])

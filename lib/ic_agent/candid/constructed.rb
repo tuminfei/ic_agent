@@ -142,10 +142,10 @@ module IcAgent
         opt = check_type(t)
         raise ValueError, 'Not an option type' unless opt.is_a?(OptClass)
 
-        flag = IcAgent::Candid.safe_read_byte(b)
-        if flag == '00'
+        flag = b.byte
+        if flag == 0
           []
-        elsif flag == '01'
+        elsif flag == 1
           [@type.decode_value(b, opt.instance_variable_get(:@type))]
         else
           raise ValueError, 'Not an option value'
@@ -286,7 +286,7 @@ module IcAgent
       def encode_value(val)
         bufs = ''.b
         @components.each_with_index do |_, i|
-          bufs += @components[i].encode_value(val[i])
+          bufs << @components[i].encode_value(val[i]).b
         end
         bufs
       end
@@ -300,15 +300,9 @@ module IcAgent
           raise ValueError, 'tuple mismatch'
         end
 
-        res = []
-        tup.components.each_with_index do |wireType, i|
-          if i >= @components.length
-            wireType.decode_value(b, wireType)
-          else
-            res << @components[i].decode_value(b, wireType)
-          end
+        tup.components.each_with_index.map do |wire_type, i|
+          @components[i].decode_value(b, wire_type)
         end
-        res
       end
 
       def id
@@ -477,17 +471,17 @@ module IcAgent
       def decode_value(b, wire)
         raise ValueError, 'Incompatible func reference' unless WireTypes.compatible?(wire, self)
 
-        x = IcAgent::Candid.safe_read_byte(b)
-        raise ArgumentError, 'Cannot decode function reference' unless x == '01'
+        x = b.byte
+        raise ArgumentError, 'Cannot decode function reference' unless x == 1
 
-        res = IcAgent::Candid.safe_read_byte(b)
-        raise ArgumentError, 'Cannot decode principal' unless res == '01'
+        res = b.byte
+        raise ArgumentError, 'Cannot decode principal' unless res == 1
 
         length = IcAgent::Candid.leb128u_decode(b)
-        canister = IcAgent::Principal.from_hex(IcAgent::Candid.safe_read(b, length)).to_str
+        canister = IcAgent::Principal.new(bytes: b.read_bytes(length)).to_str
         mLen = IcAgent::Candid.leb128u_decode(b)
-        buf =  IcAgent::Candid.safe_read(b, mLen)
-        method = [buf].pack('H*').force_encoding('UTF-8')
+        buf =  b.read_bytes(mLen)
+        method = buf.force_encoding('UTF-8')
         raise ValueError, 'Invalid function name' unless method.valid_encoding?
 
         [canister, method]
@@ -571,11 +565,11 @@ module IcAgent
       def decode_value(b, wire)
         raise ValueError, 'Incompatible service reference' unless WireTypes.compatible?(wire, self)
 
-        res = IcAgent::Candid.safe_read_byte(b)
-        raise ArgumentError, 'Cannot decode principal' unless res == '01'
+        res = b.byte
+        raise ArgumentError, 'Cannot decode principal' unless res == 1
 
         length = IcAgent::Candid.leb128u_decode(b)
-        IcAgent::Principal.from_hex(IcAgent::Candid.safe_read(b, length)).to_str
+        IcAgent::Principal.new(bytes: b.read_bytes(length)).to_str
       end
 
       def name

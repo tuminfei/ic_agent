@@ -261,6 +261,12 @@ locked Node and Rust dependencies. Run `bundle exec rake test:integration`
 separately with the [PocketIC setup](test/pocketic/README.md) and loopback
 enabled. The default suite runs offline with seeds 17 and 91.
 
+To measure 1.1.0 binary throughput separately, run
+`bundle exec ruby test/candid_benchmark.rb`. This benchmark round trips
+a 1 MiB Candid text value. It does not measure network latency or certificate
+verification. For small messages and certificates use
+`bundle exec ruby test/benchmark.rb`.
+
 For an isolated default suite use Docker. Only the build needs network access.
 
 ```sh

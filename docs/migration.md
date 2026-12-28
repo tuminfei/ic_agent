@@ -140,3 +140,15 @@ indices get empty options. Reconcile before taking any further action.
 An incomplete owner query still raises ProtocolError. ICRC-3 traversal
 uses the first reported ledger length as a bound. A page contradicting
 the requested snapshot raises ProtocolError instead of ending early.
+
+## 1.0.1 to 1.1.0
+
+Use Candid.encode_bytes and decode_bytes for binary payloads. The encoder
+returns an ASCII-8BIT String. Decoding leaves the caller's string untouched.
+Candid.encode and decode still exchange hex, including uppercase input.
+The input limits remain 16 MiB of bytes or 32 MiB of hex. Invalid argument
+errors no longer echo the argument value. Match on error class instead of text.
+Agent.query_raw and update_raw still take hexadecimal arguments. Signed
+replies decode directly from the transport bytes. Timeouts and unknown
+outcomes retain the original request ID. Use wait to resume and avoid
+submitting the same update again.

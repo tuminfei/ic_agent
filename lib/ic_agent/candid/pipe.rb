@@ -1,11 +1,16 @@
 module IcAgent
   class Candid
     class Pipe
-      def initialize(buffer = '', _length = 0)
+      def initialize(buffer = '', _length = 0, binary: false)
         @depth = 0
         @items = 0
-        @buffer = buffer
-        @view = buffer
+        if binary
+          @bytes = buffer
+        else
+          @hex = buffer
+          @bytes = [buffer.byteslice(0, buffer.bytesize / 2 * 2)].pack('H*')
+        end
+        @offset = 0
       end
 
       def nested
@@ -22,33 +27,49 @@ module IcAgent
         raise ValueError, 'Candid collection limit' if @items > 1_000_000
       end
 
+      # Hex-facing helpers remain available to legacy codec callers.
       def buffer
-        @view
+        return @hex.byteslice(@offset * 2..) if @hex
+
+        @bytes.byteslice(@offset, length).unpack1('H*')
       end
 
       def length
-        @view.bytesize / 2
+        @bytes.bytesize - @offset
       end
 
       def end?
-        length == 0
+        length.zero?
       end
 
       def read(num)
-        if num.negative? || length < num
-          raise ValueError, 'Wrong: out of bound'
-        end
+        raise ValueError, 'Wrong: out of bound' if num.negative? || length < num
 
-        read_num = num * 2
-        res = @view[0...read_num]
-        @view = @view[read_num...@view.length]
-        return res
+        return read_bytes(num).unpack1('H*') unless @hex
+
+        result = @hex.byteslice(@offset * 2, num * 2)
+        @offset += num
+        result
       end
 
       def readbyte
-        res = @view[0, 2]
-        @view = @view[2...@view.length]
-        return res
+        read(1)
+      end
+
+      def read_bytes(size)
+        raise ArgumentError, 'unexpected end of buffer' if size.negative? || size > length
+
+        bytes = @bytes.byteslice(@offset, size)
+        @offset += size
+        bytes.force_encoding(Encoding::BINARY)
+      end
+
+      def byte
+        raise ArgumentError, 'unexpected end of buffer' if end?
+
+        value = @bytes.getbyte(@offset)
+        @offset += 1
+        value
       end
     end
   end

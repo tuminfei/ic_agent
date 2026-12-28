@@ -1,5 +1,11 @@
 # Changes
 
+## 1.1.0 (unreleased)
+
+- Read and write binary Candid directly, retaining the hexadecimal entry points.
+- Separate signed request construction, reply handling and update polling from Agent.
+- Add byte-level, schema and protocol regression checks and a large-message benchmark.
+
 ## 1.0.1 (unreleased)
 
 - Update BLS and enum dependencies. Refresh the locked h2c and rubyzip versions.

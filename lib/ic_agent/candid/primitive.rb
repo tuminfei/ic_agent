@@ -143,10 +143,10 @@ module IcAgent
 
       def decode_value(b, t)
         check_type(t)
-        byte = IcAgent::Candid.safe_read_byte(b)
+        byte = b.byte
         case byte
-        when '01' then true
-        when '00' then false
+        when 1 then true
+        when 0 then false
         else
           raise ValueError, 'Boolean value out of range'
         end
@@ -211,8 +211,8 @@ module IcAgent
       def decode_value(b, t)
         check_type(t)
         length = IcAgent::Candid.leb128u_decode(b).to_i
-        buf = IcAgent::Candid.safe_read(b, length)
-        text = [buf].pack('H*').force_encoding(Encoding::UTF_8)
+        buf = b.read_bytes(length)
+        text = buf.force_encoding(Encoding::UTF_8)
         raise ValueError, 'Invalid UTF-8 text' unless text.valid_encoding?
 
         text
@@ -285,6 +285,8 @@ module IcAgent
 
     # Represents an IDL Float
     class FloatClass < PrimitiveType
+      FORMATS = { 32 => 'e', 64 => 'E' }.freeze
+
       def initialize(bits)
         super()
         @bits = bits
@@ -296,34 +298,16 @@ module IcAgent
       end
 
       def encode_value(val)
-        if @bits == 32
-          [val].pack('e')
-        elsif @bits == 64
-          [val].pack('E')
-        else
-          raise ValueError, 'The length of float have to be 32 bits or 64 bits '
-        end
+        [val].pack(FORMATS.fetch(@bits))
       end
 
       def encode_type(_type_table = nil)
-        opcode = if @bits == 32
-                   TypeIds::Float32
-                 else
-                   TypeIds::Float64
-                 end
-        LEB128.encode_signed(opcode).string
+        LEB128.encode_signed(id).string
       end
 
       def decode_value(b, t)
         check_type(t)
-        by = IcAgent::Candid.safe_read(b, @bits / 8)
-        if @bits == 32
-          [by].pack('H*').unpack('e')[0]
-        elsif @bits == 64
-          [by].pack('H*').unpack('E')[0]
-        else
-          raise ValueError, 'The length of float have to be 32 bits or 64 bits '
-        end
+        b.read_bytes(@bits / 8).unpack1(FORMATS.fetch(@bits))
       end
 
       def name
@@ -341,6 +325,8 @@ module IcAgent
 
     # Represents an IDL fixed-width Int(n)
     class FixedIntClass < PrimitiveType
+      FORMATS = { 8 => 'c', 16 => 's<', 32 => 'l<', 64 => 'q<' }.freeze
+
       def initialize(bits)
         super()
         @bits = bits
@@ -360,41 +346,16 @@ module IcAgent
       end
 
       def encode_value(val)
-        case @bits
-        when 8
-          buf = [val].pack('c') # signed char -> Int8
-        when 16
-          buf = [val].pack('s<') # short -> Int16
-        when 32
-          buf = [val].pack('l<') # int -> Int32
-        when 64
-          buf = [val].pack('q<') # long long -> Int64
-        else
-          raise ArgumentError, 'bits only support 8, 16, 32, 64'
-        end
-        buf
+        [val].pack(FORMATS.fetch(@bits))
       end
 
       def encode_type(_type_table = nil)
-        offset = (Math.log2(@bits) - 3).to_i
-        LEB128.encode_signed(-9 - offset).string
+        LEB128.encode_signed(id).string
       end
 
       def decode_value(b, t)
         check_type(t)
-        by = IcAgent::Candid.safe_read(b, @bits / 8)
-        case @bits
-        when 8
-          [by].pack('H*').unpack('c')[0] # signed char -> Int8
-        when 16
-          [by].pack('H*').unpack('s<')[0] # short -> Int16
-        when 32
-          [by].pack('H*').unpack('l<')[0] # int -> Int32
-        when 64
-          [by].pack('H*').unpack('q<')[0] # long long -> Int64
-        else
-          raise ArgumentError, 'bits only support 8, 16, 32, 64'
-        end
+        b.read_bytes(@bits / 8).unpack1(FORMATS.fetch(@bits))
       end
 
       def name
@@ -417,6 +378,8 @@ module IcAgent
 
     # Represents an IDL fixed-width Nat(n)
     class FixedNatClass < PrimitiveType
+      FORMATS = { 8 => 'C', 16 => 'S<', 32 => 'L<', 64 => 'Q<' }.freeze
+
       def initialize(bits)
         super()
         @bits = bits
@@ -431,41 +394,16 @@ module IcAgent
       end
 
       def encode_value(val)
-        case @bits
-        when 8
-          buf = [val].pack('C') # unsigned char -> Nat8
-        when 16
-          buf = [val].pack('S<') # unsigned short -> Nat16
-        when 32
-          buf = [val].pack('L<') # unsigned int -> Nat32
-        when 64
-          buf = [val].pack('Q<') # unsigned long long -> Nat64
-        else
-          raise ArgumentError, 'bits only support 8, 16, 32, 64'
-        end
-        buf
+        [val].pack(FORMATS.fetch(@bits))
       end
 
       def encode_type(_type_table = nil)
-        offset = Math.log2(@bits).to_i - 3
-        LEB128.encode_signed(-5 - offset).string
+        LEB128.encode_signed(id).string
       end
 
       def decode_value(b, t)
         check_type(t)
-        by = IcAgent::Candid.safe_read(b, @bits / 8)
-        case @bits
-        when 8
-          return [by].pack('H*').unpack('C').first # unsigned char -> Nat8
-        when 16
-          return [by].pack('H*').unpack('S<').first # unsigned short -> Nat16
-        when 32
-          return [by].pack('H*').unpack('L<').first # unsigned int -> Nat32
-        when 64
-          return [by].pack('H*').unpack('Q<').first # unsigned long long -> Nat64
-        else
-          raise ArgumentError, 'bits only support 8, 16, 32, 64'
-        end
+        b.read_bytes(@bits / 8).unpack1(FORMATS.fetch(@bits))
       end
 
       def name
@@ -526,13 +464,13 @@ module IcAgent
 
       def decode_value(b, t)
         check_type(t)
-        res = IcAgent::Candid.safe_read_byte(b)
-        if res != '01'
+        res = b.byte
+        if res != 1
           raise ValueError, 'Cannot decode principal'
         end
 
         length = IcAgent::Candid.leb128u_decode(b)
-        IcAgent::Principal.from_hex(IcAgent::Candid.safe_read(b, length)).to_str
+        IcAgent::Principal.new(bytes: b.read_bytes(length)).to_str
       end
 
       def name
