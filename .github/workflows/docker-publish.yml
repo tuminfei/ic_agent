@@ -1,6 +1,10 @@
 name: Docker
 
 on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths: [.github/workflows/docker-publish.yml]
   push:
     tags:
       - 'v*'
@@ -16,24 +20,37 @@ jobs:
     env:
       IMAGE: tuminfei1981/ruby_ic_agent
     steps:
+      - name: Select the latest published release for retries and PR smoke tests
+        if: github.event_name != 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "RELEASE_TAG=$tag" >> "$GITHUB_ENV"
       - uses: actions/checkout@v6
         with:
+          ref: ${{ github.event_name == 'push' && github.sha || format('refs/tags/{0}', env.RELEASE_TAG) }}
           persist-credentials: false
       - name: Build and verify the tagged image offline
         run: |
           set -euo pipefail
-          version="${GITHUB_REF_NAME#v}"
+          tag="${RELEASE_TAG:-$GITHUB_REF_NAME}"
+          version="${tag#v}"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           docker build -t "$IMAGE:$version" .
           docker run --rm --network none "$IMAGE:$version" ruby test/package_check.rb ic_agent.gem
-          docker run --rm --network none "$IMAGE:$version" bundle exec ruby -ric_agent -e 'abort unless IcAgent::VERSION == ARGV.fetch(0)' "$version"
+          docker run --rm --network none "$IMAGE:$version" bundle exec ruby -Ilib -e 'require "ic_agent"; abort unless IcAgent::VERSION == ARGV.fetch(0)' "$version"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
       - name: Publish version and latest
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
         env:
           DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
           DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
         run: |
           set -euo pipefail
-          version="${GITHUB_REF_NAME#v}"
+          version="$VERSION"
           printf '%s' "$DOCKER_PASSWORD" | docker login --username "$DOCKER_USERNAME" --password-stdin
           docker push "$IMAGE:$version"
           docker tag "$IMAGE:$version" "$IMAGE:latest"
