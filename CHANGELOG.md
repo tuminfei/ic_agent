@@ -1,6 +1,6 @@
 # Changes
 
-## 1.6.0 (unreleased)
+## 1.6.0
 
 - Encode high-level Candid arguments directly as bytes and preserve typed results.
 - Add per-call budgets to Actors, generated clients and Interface.

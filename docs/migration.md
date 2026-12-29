@@ -339,7 +339,7 @@ reconcile every outstanding write using its effective route and request ID,
 return to hex submissions and remove calls to the new helpers. Retain the
 same pinned root and network isolation. The batch experiment is test-only.
 
-## 1.6.0 development
+## 1.6.0 release
 
 Existing positional calls and hex inputs remain valid. The built-in Agent uses
 binary arguments for typed calls. Subclasses and overridden raw methods keep
