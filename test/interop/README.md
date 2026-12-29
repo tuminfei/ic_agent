@@ -73,3 +73,26 @@ directory, select agent-go v0.9.2 there, and verify its Go module sum
 Set IC_GO_CHECK to that absolute peer path. Keep its nonzero result separate
 from alpha. The Unicode record mismatch must remain visible alongside the
 remaining vector results.
+
+## Portable vectors (ICP-078)
+
+Use the locked Rust crate (ic-agent 0.51.0) and a separate Python 3.13 environment
+with icp-py-core 2.3.1 (PyPI wheel SHA-256
+`a669700acaf3ac5cc628e37454c5badc495b88ac05f03ee5c4afaf3c6f2c5e8a`).
+Install dependencies before isolating the processes. From the project root:
+
+    cargo run --locked --offline --manifest-path test/interop/rust/Cargo.toml --bin portable | jq -S . | cmp - test/interop/portable.json
+    python test/interop/portable.py | cmp - test/interop/portable.json
+    bundle exec rspec spec/ic_agent/portable_spec.rb
+
+Both generators independently encode synthetic arguments and compute request IDs
+over those exact argument bytes, with anonymous sender and a fixed timestamp.
+The rejection fixture is the untagged CBOR payload. The consumer adds tag 55799.
+Both generators also decode the alternate child-first type table for opt vec nat32.
+The value is equivalent but the wire bytes and thus request IDs are distinct.
+
+Build the independent signed query producer with
+`cargo build --offline --locked --manifest-path test/interop/rust/Cargo.toml --bin signed_query`.
+Run `bundle exec ruby test/interop/signed_query.rb test/interop/rust/target/debug/signed_query`
+in isolation, adjusting the path for CARGO_TARGET_DIR. The harness uses anonymous
+pipes for a disposable identity and the signed query. Do not invoke the producer directly.

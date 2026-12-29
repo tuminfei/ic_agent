@@ -7,9 +7,16 @@ a canister's DID to an Actor, sign requests and verify certified responses.
 [IC compatibility](#ic-compatibility) · [Migration](docs/migration.md) ·
 [Performance](#performance-report) · [Tests](#development-and-offline-tests) · [MIT license](LICENSE.txt)
 
+## 1.7.0 development
+
+The [development guide](docs/sdk-guide.md#working-with-170) covers resumable
+snapshot imports, bounded asynchronous queries and offline query signing.
+Run [14 examples](examples/README.md) from this checkout. The published
+installation commands below still target 1.6.0.
+
 ## 1.6.0 release
 
-Try the [eleven runnable examples](examples/README.md), including local AI application mocks.
+Try the [runnable examples](examples/README.md), including local AI application mocks.
 The [new APIs](docs/sdk-guide.md#calling-applications-in-160) add high-level
 call budgets, binary argument encoding, a certified subnet directory and
 optional latency-based routing. Query verification remains per request.

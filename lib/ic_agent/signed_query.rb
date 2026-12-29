@@ -1,0 +1,145 @@
+# frozen_string_literal: true
+
+module IcAgent
+  class SignedQuery
+    attr_reader :request_id, :ingress_expiry, :sender, :canister_id, :method_name, :argument_hash
+
+    Leaf = Data.define(:der_pubkey)
+    private_constant :Leaf
+
+    def initialize(bytes, canister_id:, method_name:, sender:, argument_hash:, request_id:)
+      raise ArgumentError unless binary?(bytes) && bytes.bytesize.between?(1, 2 << 20)
+
+      @bytes = bytes.b.freeze
+      envelope = CBOR.decode(@bytes, max_items: 32_768)
+      envelope = envelope.value if envelope.is_a?(CBOR::Tagged) && envelope.tag == 55_799
+      keys!(envelope, %w[content sender_pubkey sender_sig], %w[sender_delegation])
+      content = envelope.fetch('content')
+      keys!(content, %w[request_type canister_id method_name sender arg ingress_expiry], %w[nonce])
+      if content.key?('nonce')
+        raise ArgumentError unless binary?(content['nonce']) && content['nonce'].bytesize <= 32
+      end
+      raise ArgumentError unless text?(content['request_type']) && content['request_type'] == 'query'
+      raise ArgumentError unless text?(content['method_name']) && content['method_name'] == method_name
+      raise ArgumentError unless binary?(content['arg']) && Digest::SHA256.digest(content['arg']) == argument_hash
+
+      target = content.fetch('canister_id')
+      raise ArgumentError unless binary?(target) && target.bytesize.between?(1, 29)
+      raise ArgumentError unless Principal.new(bytes: target).to_str == canister_id
+
+      root = envelope.fetch('sender_pubkey')
+      raise ArgumentError unless binary?(root) && [44, 88, 91].include?(root.bytesize)
+      principal = Principal.self_authenticating(root)
+      raise ArgumentError unless binary?(content['sender']) && content['sender'] == principal.bytes && principal.to_str == sender
+
+      @ingress_expiry = content.fetch('ingress_expiry')
+      @request_id = Utils.to_request_id(content).freeze
+      raise ArgumentError unless @request_id == request_id
+
+      key = envelope.key?('sender_delegation') ? delegated_key(root, envelope['sender_delegation'], target) : root
+      signature = envelope.fetch('sender_sig')
+      raise ArgumentError unless binary?(signature) && Signing.verify(key, IC_REQUEST_DOMAIN_SEPARATOR + @request_id, signature)
+
+      now = Process.clock_gettime(Process::CLOCK_REALTIME, :nanosecond)
+      raise ArgumentError unless @ingress_expiry.is_a?(Integer) && @ingress_expiry.between?(now + 1, now + 300_000_000_000)
+
+      @sender = principal.to_str.freeze
+      @method_name = content['method_name'].freeze
+      @canister_id = Principal.new(bytes: target).to_str.freeze
+      @argument_hash = Digest::SHA256.digest(content['arg']).freeze
+      freeze
+    rescue StandardError
+      raise VerificationError, 'Invalid, mismatched or expired signed query', cause: nil
+    end
+
+    def to_bytes
+      @bytes
+    end
+
+    def inspect
+      '#<IcAgent::SignedQuery>'
+    end
+    alias to_s inspect
+
+    private
+
+    def binary?(value)
+      value.is_a?(String) && value.encoding == Encoding::BINARY
+    end
+
+    def text?(value)
+      value.is_a?(String) && value.encoding == Encoding::UTF_8
+    end
+
+    def keys!(map, required, optional = [])
+      raise ArgumentError unless map.is_a?(Hash) && map.keys.all? { |key| text?(key) }
+      raise ArgumentError unless (required - map.keys).empty? && (map.keys - required - optional).empty?
+    end
+
+    def delegated_key(root, chain, target)
+      raise ArgumentError unless chain.is_a?(Array) && chain.length.between?(1, 20)
+
+      chain.each do |link|
+        keys!(link, %w[delegation signature])
+        data = link.fetch('delegation')
+        keys!(data, %w[pubkey expiration], %w[targets permissions])
+        raise ArgumentError unless binary?(link['signature']) && binary?(data['pubkey'])
+        raise ArgumentError unless data['expiration'].is_a?(Integer) && data['expiration'] >= @ingress_expiry
+        raise ArgumentError if data.key?('permissions') && !text?(data['permissions'])
+        next unless data.key?('targets')
+
+        targets = data['targets']
+        raise ArgumentError unless targets.is_a?(Array) && targets.all? { |t| binary?(t) } && targets.include?(target)
+      end
+      leaf = Leaf.new(chain.last.fetch('delegation').fetch('pubkey'))
+      DelegateIdentity.new(leaf, { 'publicKey' => root, 'delegations' => chain })
+      leaf.der_pubkey
+    end
+  end
+
+  class Agent
+    def sign_query(canister_id, method_name, bytes)
+      raise ArgumentError, 'Expected binary arguments' unless bytes.is_a?(String) && bytes.encoding == Encoding::BINARY
+
+      target = Principal.from_str(canister_id)
+      raise ArgumentError, 'Management routes are not supported' if target.bytes.empty?
+      raise ArgumentError, 'Expected authenticated sender' if get_principal.bytes == Principal.anonymous.bytes
+
+      expiry = get_expiry_date
+      if @identity.is_a?(DelegateIdentity)
+        expiry = [expiry, *@identity.delegations.map { |link| link.fetch('delegation').fetch('expiration') }].min
+      end
+      content = { 'request_type' => 'query', 'canister_id' => target.bytes, 'method_name' => method_name,
+                  'sender' => get_principal.bytes, 'arg' => bytes.b, 'ingress_expiry' => expiry }
+      id, wire = Request.sign_request(content, @identity)
+      inspect_signed_query(wire, canister_id: canister_id, method_name: method_name, sender: get_principal.to_str,
+                                 argument_hash: Digest::SHA256.digest(bytes), request_id: id)
+    end
+
+    def inspect_signed_query(bytes, **expected)
+      SignedQuery.new(bytes, **expected)
+    end
+
+    def query_signed(bytes, **expected)
+      raise VerificationError, 'Signed queries require response verification' unless @verify_query_signatures
+
+      query = SignedQuery.new(bytes, **expected)
+      operation_copy.dispatch_signed_query(query)
+    end
+
+    protected
+
+    def dispatch_signed_query(query)
+      @binary_call = true
+      @query_budget = lambda do
+        remaining = query.ingress_expiry - Process.clock_gettime(Process::CLOCK_REALTIME, :nanosecond)
+        raise TimeoutError, 'Signed query expired' unless remaining.positive?
+
+        remaining / 1_000_000_000.0
+      end
+      verified_query_reply(query.canister_id, query.request_id, query.to_bytes, nil)
+    rescue Error => e
+      raise e.with_request_id(query.request_id), cause: nil
+    end
+  end
+end

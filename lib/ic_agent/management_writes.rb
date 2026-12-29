@@ -146,7 +146,7 @@ module IcAgent
         %w[chunk arg].each { |name| schema[name] = Candid::BaseTypes.blob if schema.key?(name) }
         args = [{ type: Candid::BaseTypes.record(schema), value: fields.merge(key => route) }]
         sender = submitter_for(method)
-        if %w[upload_chunk install_chunked_code].include?(method) && sender.is_a?(Agent) &&
+        if %w[upload_chunk install_chunked_code upload_canister_snapshot_data].include?(method) && sender.is_a?(Agent) &&
            sender.method(:submit_update).owner == Agent
           sender.submit_update(@id, method, Candid.encode_bytes(args), returns, route, binary: true, **submission_options)
         else

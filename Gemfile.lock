@@ -1,7 +1,7 @@
 PATH
   remote: .
   specs:
-    ic_agent (1.6.0)
+    ic_agent (1.7.0)
       base32 (~> 0.3.4)
       base64 (~> 0.2)
       bls12-381 (~> 0.5.0)
@@ -97,7 +97,7 @@ CHECKSUMS
   faraday (2.17.0) sha256=03133b59bf91442cc161eca7300b5c923024d2f67100b651baf584ce3d6c081d
   faraday-net_http (3.5.0) sha256=2e7094c34e38754ee048cc3df47376f8657005d9375f8473bce1c3b526a22e36
   h2c (0.4.0) sha256=1ef0d436a00606281a347c0b9891fe1f6f24a75b293cfd8932f219071f5b21a9
-  ic_agent (1.6.0)
+  ic_agent (1.7.0)
   io-console (0.9.6) sha256=1df4aee1622ab6666cd0a5ae5ad9ccc77bddd32d6c3a325fa452011ef1e4b9c1
   json (3.3.2) sha256=c0bb984ea82012f44b89384d10769b0898030c1068acc5f1cd1b4f2d7ff17759
   leb128 (1.0.0) sha256=26aaa2524761945b47379b610c2a1031a170bb51c63b39f266083e3a8e9eca18

@@ -46,6 +46,15 @@ if ENV['IC_CLI_BIN']
   end
 end
 if ENV['IC_AGENT_RECOVERY'] == '1'
+  require_relative "async"
+  AsyncCheck.run(agent, id, args)
+  signed = agent.sign_query(id, 'get', [args].pack('H*'))
+  receiver = IcAgent::Agent.new(IcAgent::Identity.anonymous, client, nil, 240, root)
+  result = receiver.query_signed(signed.to_bytes, canister_id: id, method_name: 'get', sender: identity.sender.to_str,
+                                                  argument_hash: Digest::SHA256.digest([args].pack('H*')),
+                                                  request_id: signed.request_id)
+  abort 'Signed result changed' unless result == binary
+  puts 'PASS offline signed query and authenticated reply'
   # Drop the response locally after the real gateway accepted the update.
   drops = 0
   original = client.method(:submit)

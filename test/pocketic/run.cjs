@@ -15,7 +15,9 @@ async function run() {
       const canisterId = await pic.createCanister(multi ? {targetSubnetId: topology[0].id} : {});
       await pic.installCode({canisterId, wasm: readFileSync(join(__dirname, 'counter.wasm'))});
       const port = await pic.makeLive({httpGateway: {ipAddr: '127.0.0.1'}});
-      const result = spawnSync('bundle', ['exec', 'ruby', join(__dirname, 'counter.rb'), String(port), canisterId.toText(), ...topology.map(s => s.id.toText())],
+      const command = process.env.IC_TYPED_PROFILE && process.env.IC_PEAK_RSS === '1'
+        ? ['/usr/bin/time', '-l', 'bundle'] : ['bundle'];
+      const result = spawnSync(command[0], [...command.slice(1), 'exec', 'ruby', join(__dirname, 'counter.rb'), String(port), canisterId.toText(), ...topology.map(s => s.id.toText())],
         {stdio: 'inherit', timeout: profile ? 3500000 : 90000});
       if (result.status !== 0) throw Error('Counter contract failed');
     } finally {

@@ -348,3 +348,16 @@ the optional options keyword. Remove it to roll back. Use the default route
 strategy for round robin. Preserve outstanding update IDs when switching
 versions. No change to Ruby support or the subnet_info return shape.
 See the [guide](sdk-guide.md#calling-applications-in-160).
+
+## 1.7.0 development
+
+The [new operations](sdk-guide.md#working-with-170) are opt-in. Existing
+positional routes, hex arguments, synchronous methods and runtime dependencies
+remain available. Async handles return the regular query result. Signed queries
+accept binary envelope bytes and return binary replies. Snapshot imports return
+the new binary ID. Keep the journal private and preserve it during rollback.
+
+To revert, stop accepting new operations, cancel and drain pools, and reconcile
+pending uploads with their original controller, root, target and request IDs
+before switching back to 1.6.0. Retain a 1.7.0 worker for incomplete imports.
+Never automatically replay writes, load a partial snapshot or clear shared chunks.

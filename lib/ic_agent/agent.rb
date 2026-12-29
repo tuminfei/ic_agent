@@ -210,8 +210,15 @@ module IcAgent
       canister_id = snapshot_target(canister_id)
       effective_canister_id = snapshot_target(effective_canister_id) if effective_canister_id
       req_id, data = signed_call(:query, canister_id, method_name, arg, effective_canister_id)
+      verified_query_reply(effective_canister_id || canister_id, req_id, data, return_type)
+    rescue Error => e
+      raise unless req_id
+
+      raise e.with_request_id(req_id), cause: nil
+    end
+
+    def verified_query_reply(query_canister_id, req_id, data, return_type)
       @query_id = req_id
-      query_canister_id = effective_canister_id || canister_id
       result = query_endpoint(query_canister_id, data)
       response = tagged_map(result)
       if @verify_query_signatures
@@ -226,11 +233,8 @@ module IcAgent
       value = Instrumentation.measure(@observer, :decode) { query_result(response, req_id, return_type) }
       @query_budget&.call
       value
-    rescue Error => e
-      raise unless req_id
-
-      raise e.with_request_id(req_id), cause: nil
     end
+    private :verified_query_reply
 
     protected :run_query
 
