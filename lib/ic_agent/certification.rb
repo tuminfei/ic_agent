@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'bls'
+require_relative 'native_bls'
 require_relative 'certificate'
 require_relative 'signing'
 
@@ -11,7 +12,10 @@ module IcAgent
     DELEGATION_AGE = 14 * 86_400 * NS
     FUTURE_SKEW = 60 * NS
 
-    def initialize(root_key, clock: -> { Process.clock_gettime(Process::CLOCK_REALTIME, :nanosecond) })
+    def initialize(root_key, native_bls: nil, clock: -> { Process.clock_gettime(Process::CLOCK_REALTIME, :nanosecond) })
+      raise ArgumentError, 'Invalid native verifier' unless native_bls.nil? || native_bls.instance_of?(NativeBLS)
+
+      @native_bls = native_bls
       @root = root_key.b.freeze
       @clock = clock
     end
@@ -117,14 +121,9 @@ module IcAgent
       raise VerificationError, 'Invalid signature length' unless sig.bytesize == 48
 
       pub = extract_der(der)
-      key = BLS::PointG2.from_hex(pub.unpack1('H*'))
-      signature = BLS::PointG1.from_hex(sig.unpack1('H*'))
-      if key == BLS::PointG2::ZERO || signature == BLS::PointG1::ZERO ||
-         key.to_hex(compressed: true) != pub.unpack1('H*') || signature.to_hex(compressed: true) != sig.unpack1('H*')
-        raise VerificationError, 'Invalid BLS encoding'
-      end
-      message = IC_STATE_ROOT_DOMAIN_SEPARATOR + Certificate.reconstruct(Certificate.tree(cert)).unpack1('H*')
-      raise VerificationError, 'Invalid state signature' unless BLS.verify(signature, message, key)
+      digest = Certificate.reconstruct(Certificate.tree(cert))
+      valid = @native_bls ? @native_bls.verify(sig, pub, digest) : ruby_verify(sig, pub, digest)
+      raise VerificationError, 'Invalid state signature' unless valid
 
       time = fetch(cert, ['time'])
       raise VerificationError, 'Invalid time' unless time.bytesize.between?(1, 10)
@@ -133,6 +132,17 @@ module IcAgent
       raise VerificationError, 'Invalid time encoding' unless LEB128.encode_unsigned(value).string.b == time.b
 
       check_time!(value, age)
+    end
+
+    def ruby_verify(sig, pub, digest)
+      key = BLS::PointG2.from_hex(pub.unpack1('H*'))
+      signature = BLS::PointG1.from_hex(sig.unpack1('H*'))
+      if key == BLS::PointG2::ZERO || signature == BLS::PointG1::ZERO ||
+         key.to_hex(compressed: true) != pub.unpack1('H*') || signature.to_hex(compressed: true) != sig.unpack1('H*')
+        raise VerificationError, 'Invalid BLS encoding'
+      end
+      message = IC_STATE_ROOT_DOMAIN_SEPARATOR + digest.unpack1('H*')
+      BLS.verify(signature, message, key)
     end
 
     def fetch(cert, path)

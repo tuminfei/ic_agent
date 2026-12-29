@@ -121,6 +121,8 @@ func main() {
 	switch in.Type {
 	case "ed25519":
 		id, err = identity.NewEd25519IdentityFromPEM([]byte(in.PEM))
+	case "p256":
+		id, err = identity.NewPrime256v1IdentityFromPEM([]byte(in.PEM))
 	case "secp256k1":
 		id, err = identity.NewSecp256k1IdentityFromPEMWithoutParameters([]byte(in.PEM))
 	default:
@@ -153,4 +155,5 @@ func main() {
 	check(err)
 	rid := agent.NewRequestID(agent.Request{Type: "query", Sender: id.Sender(), IngressExpiry: 127, Arguments: encoded})
 	fmt.Printf("%s\n%x\n%x\n%x\n", id.Sender().String(), signed, rid[:], encoded)
+	fmt.Printf("%x\n", id.PublicKey())
 }

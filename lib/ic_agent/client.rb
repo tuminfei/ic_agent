@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require_relative 'instrumentation'
 require_relative 'route_provider'
 require_relative 'route'
 
@@ -9,7 +10,8 @@ module IcAgent
     DEFAULT_TIMEOUT_QUERY = 30
 
     def initialize(url = 'https://ic0.app', open_timeout: DEFAULT_TIMEOUT_QUERY, read_timeout: DEFAULT_TIMEOUT,
-                   read_retries: 0, transport: nil)
+                   read_retries: 0, transport: nil, observer: nil)
+      @observer = observer
       raise ArgumentError, 'Expected 0..3 read retries' unless read_retries.is_a?(Integer) && read_retries.between?(0, 3)
 
       @transport = transport || HttpTransport.new(url, open_timeout: open_timeout, read_timeout: read_timeout)
@@ -27,7 +29,9 @@ module IcAgent
     end
 
     def submit(canister_id, req_id, data)
-      response = @transport.request(:post, Route.endpoint(canister_id, :call), body: data)
+      response = Instrumentation.measure(@observer, :submit) do
+        @transport.request(:post, Route.endpoint(canister_id, :call), body: data)
+      end
       unless response.status.between?(200, 299)
         raise UnknownOutcomeError.new("Update HTTP status #{response.status}", request_id: req_id)
       end
@@ -54,7 +58,7 @@ module IcAgent
         seconds = budget&.call
         options[:read_timeout] = [@read_timeout, seconds].compact.min if seconds && accepts_read_timeout?
         begin
-          response = @transport.request(method, path, **options)
+          response = Instrumentation.measure(@observer, :http) { @transport.request(method, path, **options) }
         rescue TransportError => e
           raise unless remaining.positive? && (@transport.is_a?(RouteProvider) || e.is_a?(TimeoutError) || e.cause_class == Faraday::ConnectionFailed)
 
@@ -85,7 +89,7 @@ module IcAgent
       seconds = budget&.call
       raise TimeoutError, 'No remaining retry budget' if seconds && delay >= seconds
 
-      sleep(delay)
+      Instrumentation.measure(@observer, :retry) { sleep(delay) }
     end
   end
 end

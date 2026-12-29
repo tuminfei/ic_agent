@@ -1,6 +1,13 @@
 # Changes
 
-## 1.2.0 (unreleased)
+## 1.3.0 (unreleased)
+
+- Add opt-in timing events and an experimental native certificate verifier.
+- Read certified creation and installation times, canister metrics and filtered logs.
+- Generate Ruby clients and RBS from local DID files with ic-agent generate.
+- Support P-256 user identities, PEM imports, external signers and delegations.
+
+## 1.2.0
 
 - Add an offline Go peer alongside Rust and JS.
 - Read certified canister metadata, subnet metrics and boundary nodes.

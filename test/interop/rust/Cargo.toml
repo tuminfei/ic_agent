@@ -18,3 +18,4 @@ serde_cbor_2 = "=0.13.0"
 ic-verify-bls-signature = "=0.6.0"
 ic-certification = "=3.2.0"
 leb128 = "0.2"
+p256 = { version = "=0.14.0", features = ["ecdsa"] }

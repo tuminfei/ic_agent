@@ -122,6 +122,51 @@ module IcAgent
         super(agent, 'aaaaa-aa')
       end
 
+      def canister_metrics(id)
+        call('canister_metrics', { 'canister_id' => id })
+      end
+
+      # IC ranges have an exclusive upper bound. An unfiltered read returns the newest logs.
+      def fetch_canister_logs(id, by_idx: nil, by_timestamp_nanos: nil)
+        raise ArgumentError, 'Choose one log filter' unless by_idx.nil? || by_timestamp_nanos.nil?
+
+        range = by_idx.nil? ? by_timestamp_nanos : by_idx
+        filter = []
+        unless range.nil?
+          check_range(range)
+          name = by_idx.nil? ? 'by_timestamp_nanos' : 'by_idx'
+          filter << { name => { 'start' => range.begin, 'end' => range.end } }
+        end
+        call('fetch_canister_logs', { 'canister_id' => id, 'filter' => filter }).fetch('canister_log_records')
+      end
+
+      def each_canister_log(id, by_idx:, max_requests: 32)
+        check_range(by_idx)
+        raise ArgumentError, 'Invalid request limit' unless max_requests.is_a?(Integer) && max_requests.positive?
+        return enum_for(__method__, id, by_idx: by_idx, max_requests: max_requests) unless block_given?
+
+        cursor = by_idx.begin
+        max_requests.times do
+          rows = fetch_canister_logs(id, by_idx: cursor...by_idx.end)
+          return if rows.empty?
+
+          previous = cursor
+          indices = rows.map { |row| row['idx'] if row.is_a?(Hash) }
+          unless indices.all? { |i| i.is_a?(Integer) && by_idx.cover?(i) } && indices.each_cons(2).all? { |a, b| a < b }
+            raise ProtocolError, 'Invalid log index order'
+          end
+          rows.zip(indices).each do |row, index|
+            next if index < cursor
+
+            yield row
+            cursor = index + 1
+          end
+          return if cursor == by_idx.end
+          raise ProtocolError, 'No log progress' if cursor == previous
+        end
+        raise ProtocolError, 'Log request limit reached'
+      end
+
       def call(method, arguments = {}, subnet: nil)
         name = method.to_s
         if name == 'list_canisters'
@@ -134,10 +179,24 @@ module IcAgent
 
           return invoke('ic', name, arguments, route: Subnet.new(subnet))
         end
+        if %w[canister_metrics fetch_canister_logs].include?(name) && !subnet
+          target = Principal.from_str(arguments.fetch('canister_id')).to_str
+          arguments = { 'filter' => [] }.merge(arguments) if name == 'fetch_canister_logs'
+          return invoke('ic', name, arguments, route: target, read_only: true)
+        end
         raise ProtocolError, 'Unsupported management route' unless CANISTER_METHODS.include?(name) && !subnet
 
         target = Principal.from_str(arguments.fetch('canister_id')).to_str
         invoke('ic', name, arguments, route: target)
+      end
+
+      private
+
+      def check_range(range)
+        return if range.is_a?(Range) && range.exclude_end? && range.begin.is_a?(Integer) &&
+                  range.end.is_a?(Integer) && range.begin >= 0 && range.begin < range.end && range.end < 2**64
+
+        raise ArgumentError, 'Expected a nonempty start...end range of nat64 values'
       end
     end
 

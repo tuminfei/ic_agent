@@ -43,8 +43,8 @@ module IcAgent
     #
     # Returns: The self-authenticating Principal instance.
     def self.self_authenticating(pubkey)
-      # check pubkey.size for is ed25519 or secp256k1
-      pubkey = [pubkey].pack('H*') if pubkey.size != 44 && pubkey.size != 88
+      # DER lengths for Ed25519, secp256k1 and P-256. Preserve legacy hex input.
+      pubkey = [pubkey].pack('H*') unless [44, 88, 91].include?(pubkey.bytesize)
 
       hash_ = OpenSSL::Digest::SHA224.digest(pubkey)
       hash_ += [PrincipalSort::SELF_AUTHENTICATING].pack('C')

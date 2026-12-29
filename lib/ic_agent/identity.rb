@@ -27,7 +27,9 @@ module IcAgent
         return
       end
       @key_type = type
-      if type == 'secp256k1'
+      if type == 'p256'
+        initialize_p256(privkey)
+      elsif type == 'secp256k1'
         data = privkey.length > 0 ? privkey : Secp256k1::Context.create.generate_key_pair.private_key.data
         @sk = Secp256k1::PrivateKey.from_data(data)
         @privkey = @sk.data.unpack1('H*')
@@ -82,6 +84,10 @@ module IcAgent
       elsif @key_type == 'ed25519'
         sig = @sk.sign(msg)
         [@der_pubkey, sig]
+      elsif @key_type == 'p256'
+        pair = OpenSSL::ASN1.decode(@sk.sign('SHA256', msg)).value
+        signature = pair.map { |integer| integer.value.to_s(2).rjust(32, "\x00".b) }.join
+        [@der_pubkey, signature]
       elsif @key_type == 'secp256k1'
         context = Secp256k1::Context.create
         sig = context.sign(@sk, Digest::SHA256.digest(msg)).compact
@@ -108,6 +114,8 @@ module IcAgent
       key = OpenSSL::PKey.read(pem, password)
       if key.is_a?(OpenSSL::PKey::EC) && key.group.curve_name == 'secp256k1' && key.private?
         new(key.private_key.to_s(16).rjust(64, '0'), 'secp256k1')
+      elsif key.is_a?(OpenSSL::PKey::EC) && key.group.curve_name == 'prime256v1' && key.private? && key.check_key
+        new(key.private_key.to_s(16).rjust(64, '0'), 'p256')
       elsif key.oid == 'ED25519'
         inner = OpenSSL::ASN1.decode(key.private_to_der).value.fetch(2).value
         new(OpenSSL::ASN1.decode(inner).value.unpack1('H*'))
@@ -118,9 +126,11 @@ module IcAgent
       raise ArgumentError, 'Invalid or unsupported private key', cause: nil
     end
 
-    # PKCS#8 for both curves. Never place private material in inspection output.
+    # PKCS#8 for all supported curves. Never place private material in inspection output.
     def to_pem
       raise ArgumentError, 'Anonymous identity has no private key' if @anonymous
+
+      return @sk.private_to_pem if @key_type == 'p256'
 
       asn = OpenSSL::ASN1
       if @key_type == 'ed25519'
@@ -137,5 +147,26 @@ module IcAgent
       "#<IcAgent::Identity #{@key_type || 'anonymous'}>"
     end
     alias inspect to_s
+
+    private
+
+    def initialize_p256(bytes)
+      @sk = if bytes.empty?
+              OpenSSL::PKey::EC.generate('prime256v1')
+            else
+              asn = OpenSSL::ASN1
+              curve = asn::ASN1Data.new([asn.ObjectId('prime256v1')], 0, :CONTEXT_SPECIFIC)
+              OpenSSL::PKey.read(asn.Sequence([asn.Integer(1), asn.OctetString(bytes), curve]).to_der)
+            end
+      raise ArgumentError unless @sk.check_key
+
+      @key_type = 'p256'.freeze
+      @privkey = @sk.private_key.to_s(16).rjust(64, '0').downcase.freeze
+      @der_pubkey = @sk.public_to_der.b.freeze
+      @vk = OpenSSL::PKey.read(@der_pubkey)
+      @pubkey = @vk.public_key.to_octet_string(:uncompressed).unpack1('H*').freeze
+    rescue OpenSSL::OpenSSLError, ArgumentError
+      raise ArgumentError, 'Invalid P-256 private key', cause: nil
+    end
   end
 end

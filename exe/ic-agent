@@ -1,0 +1,21 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require 'optparse'
+require 'ic_agent'
+
+options = { output: '.', check: false }
+parser = OptionParser.new do |cli|
+  cli.banner = 'Usage: ic-agent generate FILE.did --name CLASS [--output DIR] [--check]'
+  cli.on('--name CLASS') { |value| options[:name] = value }
+  cli.on('--output DIR') { |value| options[:output] = value }
+  cli.on('--check') { options[:check] = true }
+end
+
+begin
+  parser.parse!(ARGV)
+  abort parser.to_s unless ARGV.size == 2 && ARGV.first == 'generate' && options[:name]
+  abort 'Generated client differs or is missing' unless IcAgent::Codegen.generate(ARGV.last, **options)
+rescue IcAgent::Error, ArgumentError, SystemCallError, OptionParser::ParseError => e
+  abort e.message
+end

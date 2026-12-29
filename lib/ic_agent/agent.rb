@@ -1,3 +1,4 @@
+require_relative 'instrumentation'
 require_relative 'route'
 require_relative 'update_receipt'
 require_relative 'query_batch'
@@ -53,7 +54,11 @@ module IcAgent
     # @param nonce_factory [NonceFactory] The factory for generating nonces.
     # @param ingress_expiry [Integer] The expiration time for ingress requests.
     # @param root_key [String] The IC root key used for verification.
-    def initialize(identity, client, nonce_factory = nil, ingress_expiry = 300, root_key = IcAgent::IC_ROOT_KEY, verify_query_signatures: true)
+    def initialize(identity, client, nonce_factory = nil, ingress_expiry = 300, root_key = IcAgent::IC_ROOT_KEY, verify_query_signatures: true, observer: nil, native_bls: nil)
+      raise ArgumentError, 'Invalid native verifier' unless native_bls.nil? || native_bls.instance_of?(NativeBLS)
+
+      @native_bls = native_bls
+      @observer = observer
       @identity = identity
       @client = client
       @ingress_expiry = ingress_expiry
@@ -166,10 +171,14 @@ module IcAgent
         raise VerificationError, 'Missing query signature' unless response['signatures'].is_a?(Array)
 
         cert = read_state_raw(query_canister_id, [['subnet']], false)
-        Certification.new(@root_key).verify_query!(response, req_id, cert, query_canister_id)
+        Instrumentation.measure(@observer, :verify_query) do
+          certification.verify_query!(response, req_id, cert, query_canister_id)
+        end
       end
       @query_budget&.call
-      query_result(response, req_id, return_type).tap { @query_budget&.call }
+      value = Instrumentation.measure(@observer, :decode) { query_result(response, req_id, return_type) }
+      @query_budget&.call
+      value
     rescue Error => e
       raise unless req_id
 
@@ -209,7 +218,7 @@ module IcAgent
     end
 
     def query_many(requests, concurrency: 4, timeout: DEFAULT_POLL_TIMEOUT_SECS, cancelled: nil)
-      QueryBatch.new(operation_copy, requests, concurrency, timeout, cancelled).run
+      QueryBatch.new(operation_copy, requests, concurrency, timeout, cancelled, @observer).run
     end
 
     # Sends a raw read state request to a canister and handles the response.
@@ -282,7 +291,7 @@ module IcAgent
     end
 
     def verify(cert, canister_id)
-      Certification.new(@root_key).verify!(cert, canister_id)
+      certification.verify!(cert, canister_id)
     end
 
     def extract_der(der)
@@ -290,6 +299,12 @@ module IcAgent
     end
 
     private
+
+    def certification
+      return Certification.new(@root_key) unless @native_bls
+
+      Certification.new(@root_key, native_bls: @native_bls)
+    end
 
     # Per-call state must stay writable even when the shared Agent is frozen.
     def operation_copy
@@ -326,7 +341,7 @@ module IcAgent
 
     def verify_certificate(cert, canister_id)
       valid = begin
-        verify(cert, canister_id)
+        Instrumentation.measure(@observer, :verify_state) { verify(cert, canister_id) }
       rescue StandardError => e
         raise VerificationError.new('Certificate verification failed', cause_class: e.class), cause: nil
       end

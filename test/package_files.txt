@@ -1,5 +1,6 @@
 LICENSE.txt
 README.md
+exe/ic-agent
 lib/ic_agent.rb
 lib/ic_agent/agent.rb
 lib/ic_agent/ast/compiler.rb
@@ -23,6 +24,7 @@ lib/ic_agent/cbor.rb
 lib/ic_agent/certificate.rb
 lib/ic_agent/certification.rb
 lib/ic_agent/client.rb
+lib/ic_agent/codegen.rb
 lib/ic_agent/common/cycles_wallet.rb
 lib/ic_agent/common/governance.rb
 lib/ic_agent/common/ledger.rb
@@ -31,6 +33,7 @@ lib/ic_agent/delegate_identity.rb
 lib/ic_agent/errors.rb
 lib/ic_agent/http_transport.rb
 lib/ic_agent/identity.rb
+lib/ic_agent/instrumentation.rb
 lib/ic_agent/interfaces.rb
 lib/ic_agent/interfaces/ICRC-1.json
 lib/ic_agent/interfaces/ICRC-2.json
@@ -42,6 +45,7 @@ lib/ic_agent/interfaces/governance-legacy.json
 lib/ic_agent/interfaces/governance.json
 lib/ic_agent/interfaces/ic.json
 lib/ic_agent/interfaces/ledger.json
+lib/ic_agent/native_bls.rb
 lib/ic_agent/persistent_transport.rb
 lib/ic_agent/principal.rb
 lib/ic_agent/protocol/requests.rb

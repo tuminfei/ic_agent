@@ -14,6 +14,9 @@ jobs:
       matrix:
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
         ruby: ['3.4', '4.0', '4.1.0']
+        include:
+          - runner: ubuntu-24.04
+            ruby: '4.1'
     steps:
       - uses: actions/checkout@v6
         with:
@@ -107,9 +110,12 @@ jobs:
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: '4.0'
-          bundler: none
+          bundler: '4.1.4'
+      - run: sudo apt-get install -y autoconf automake libtool pkg-config libffi-dev
+      - run: BUNDLE_FROZEN=true bundle install
       - run: gem install steep -v 2.2.0 --no-document
       - run: bash test/types/check.sh
+      - run: bash test/types/codegen.sh
   pocketic:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -142,6 +148,30 @@ jobs:
             sudo unshare --net bash -ec '
               ip link set lo up
               exec sudo -u "$1" env PATH="$2" HOME="$3" POCKET_IC_BIN="$4/pocket-ic" \
-                IC_AGENT_RECOVERY="$5" BUNDLE_FROZEN=true bundle exec rake test:integration
+                IC_AGENT_RECOVERY="$5" IC_P256="$5" IC_MANAGEMENT_READS=1 BUNDLE_FROZEN=true bundle exec rake test:integration
             ' -- "$USER" "$PATH" "$HOME" "$RUNNER_TEMP" "$recovery"
           done
+  native-verification:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '4.0'
+          bundler: '4.1.4'
+      - name: Build optional verifier
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y autoconf automake libtool pkg-config libffi-dev
+          BUNDLE_GEMFILE="$PWD/native/Gemfile" BUNDLE_FROZEN=true bundle install
+          cargo build --release --locked --manifest-path native/Cargo.toml
+      - name: Replay the trust fixtures offline
+        run: |
+          sudo unshare --net sudo -u "$USER" env PATH="$PATH" HOME="$HOME" BUNDLE_FROZEN=true \
+            BUNDLE_GEMFILE="$PWD/native/Gemfile" IC_NATIVE_LIB="$PWD/native/target/release/libic_agent_bls.so" \
+            bash -ec 'ruby test/offline_test.rb
+              bundle exec ruby native/check.rb
+              bundle exec rspec -r ./native/replay.rb spec/ic_agent/{certification,certified_state,management_reads,native_bls,async}_spec.rb'

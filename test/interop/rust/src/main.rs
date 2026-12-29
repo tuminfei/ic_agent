@@ -1,4 +1,4 @@
-use ic_agent::identity::{BasicIdentity, Identity, Secp256k1Identity};
+use ic_agent::identity::{BasicIdentity, Identity, Prime256v1Identity, Secp256k1Identity};
 use std::io::{self, Read};
 
 fn main() {
@@ -8,6 +8,7 @@ fn main() {
     let ruby = hex::decode(ruby).unwrap();
     let id: Box<dyn Identity> = match std::env::args().nth(1).as_deref() {
         Some("ed25519") => Box::new(BasicIdentity::from_pem(pem).expect("Ed25519 import")),
+        Some("p256") => Box::new(Prime256v1Identity::from_pem(pem).expect("P-256 import")),
         Some("secp256k1") => Box::new(Secp256k1Identity::from_pem(pem).expect("EC import")),
         _ => panic!("Expected key type"),
     };
@@ -17,6 +18,11 @@ fn main() {
             use ed25519_consensus::{Signature, VerificationKey};
             let key = VerificationKey::try_from(&der[12..]).unwrap();
             key.verify(&Signature::try_from(ruby.as_slice()).unwrap(), message)
+                .is_ok()
+        } else if der.len() == 91 {
+            use p256::ecdsa::{signature::Verifier, Signature, VerifyingKey};
+            let key = VerifyingKey::from_sec1_bytes(&der[26..]).unwrap();
+            key.verify(message, &Signature::from_slice(&ruby).unwrap())
                 .is_ok()
         } else {
             use k256::ecdsa::{signature::Verifier, Signature, VerifyingKey};
@@ -43,6 +49,7 @@ fn main() {
         hex::encode(ic_agent::to_request_id(&req).unwrap().as_slice())
     );
     println!("{}", hex::encode(candid::encode_one("测试").unwrap()));
+    println!("{}", hex::encode(der));
 }
 
 #[derive(serde::Serialize)]

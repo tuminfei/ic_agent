@@ -17,8 +17,9 @@ module GoPeer
 
   def identity(type, identity, arg, signature, expected)
     pem = identity.to_pem
-    pem = OpenSSL::PKey.read(pem).to_pem if type == 'secp256k1'
-    sender, signed, request, encoded = run(type: type, pem: pem, arg: arg, ruby: signature).lines.map(&:strip)
+    pem = OpenSSL::PKey.read(pem).to_pem if %w[secp256k1 p256].include?(type)
+    sender, signed, request, encoded, public_key = run(type: type, pem: pem, arg: arg, ruby: signature).lines.map(&:strip)
+    abort 'Go DER mismatch' unless public_key == identity.der_pubkey.unpack1('H*')
     abort 'Go principal or request mismatch' unless [sender, request] == expected
     bytes = [signed].pack('H*')
     abort 'Go signature mismatch' unless identity.verify('ic-agent-ruby-fixture'.b, bytes) && !identity.verify('changed'.b, bytes)

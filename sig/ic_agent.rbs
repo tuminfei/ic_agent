@@ -59,7 +59,7 @@ module IcAgent
   end
 
   class Client
-    def initialize: (?String url, ?open_timeout: Numeric, ?read_timeout: Numeric, ?read_retries: Integer, ?transport: (HttpTransport | PersistentTransport | RouteProvider)?) -> void
+    def initialize: (?String url, ?open_timeout: Numeric, ?read_timeout: Numeric, ?read_retries: Integer, ?transport: (HttpTransport | PersistentTransport | RouteProvider)?, ?observer: observer?) -> void
     def query: (String | Principal | Subnet canister_id, String data, ?budget: (^() -> Numeric?)?) -> String
     def submit: (String | Subnet, String, String) -> HttpTransport::Response
     def call: (String canister_id, String req_id, String data) -> String
@@ -145,15 +145,20 @@ module IcAgent
     def bytes: () -> String
   end
 
+  class NativeBLS
+    def initialize: (String) -> void
+    def verify: (String, String, String) -> bool
+  end
+
   class Certification
-    def initialize: (String, ?clock: ^() -> Integer) -> void
+    def initialize: (String, ?native_bls: NativeBLS?, ?clock: ^() -> Integer) -> void
     def verify!: (CBOR::Tagged, String | Principal | Subnet) -> bool
     def certified_data!: (CBOR::Tagged, String | Principal, String) -> bool
     def verify_query!: (Hash[String, untyped], String, CBOR::Tagged, String | Principal | Subnet) -> bool
   end
 
   class Agent
-    def initialize: (untyped, Client, ?untyped, ?Integer, ?String, ?verify_query_signatures: bool) -> void
+    def initialize: (untyped, Client, ?untyped, ?Integer, ?String, ?verify_query_signatures: bool, ?observer: observer?, ?native_bls: NativeBLS?) -> void
     def query_many: (Array[Array[untyped]], ?concurrency: Integer, ?timeout: Numeric, ?cancelled: (^() -> bool)?) -> Array[QueryBatch::Result]
     def submit_update: (String | Principal, String, String, ?untyped, ?untyped, ?timeout: Numeric) -> UpdateReceipt
     def resume_update: (String | Principal | Subnet, String, ?untyped, ?bytes: bool) -> UpdateReceipt
@@ -201,6 +206,10 @@ module IcAgent
     end
     class Management < Service
       def initialize: (Agent) -> void
+      def canister_metrics: (String) -> Hash[String, untyped]
+      def fetch_canister_logs: (String, ?by_idx: Range[Integer]?, ?by_timestamp_nanos: Range[Integer]?) -> Array[Hash[String, untyped]]
+      def each_canister_log: (String, by_idx: Range[Integer], ?max_requests: Integer) -> Enumerator[Hash[String, untyped], nil]
+                           | (String, by_idx: Range[Integer], ?max_requests: Integer) { (Hash[String, untyped]) -> void } -> nil
       def call: (String | Symbol, ?Hash[String, untyped], ?subnet: String?) -> untyped
     end
     class Governance < Service
@@ -293,6 +302,8 @@ module IcAgent
     def self.sign_request: (Hash[String, untyped], Identity | DelegateIdentity | ExternalIdentity, ?effective_id: untyped) -> [String, String]
   end
   class SyetemState
+    def self.canister_creation_timestamp: (Agent, String) -> Integer?
+    def self.last_install_timestamp: (Agent, String) -> Integer?
     def self.canister_metadata: (Agent, String, String) -> String?
     def self.did_metadata: (Agent, ?allow_legacy: bool) -> ^(String) -> String?
     def self.subnet_metrics: (Agent, String | Principal) -> Hash[String, Integer]
@@ -497,6 +508,12 @@ module IcAgent
     def wait: (?timeout: Numeric, ?delay: Numeric, ?cancelled: ^() -> bool) -> untyped
   end
 
+  type observer = ^(Hash[Symbol, untyped]) -> void
+  module Instrumentation
+    def self.measure: [A] (observer?, Symbol) { () -> A } -> A
+    def self.emit: (observer, Symbol, Float, bool) -> untyped
+  end
+
   class QueryBatch
     def run: () -> Array[Result]
     class Result
@@ -504,5 +521,11 @@ module IcAgent
       attr_reader value: untyped
       attr_reader error: StandardError?
     end
+  end
+end
+
+module IcAgent
+  class Codegen
+    def self.generate: (String, name: String, ?output: String, ?check: bool) -> bool
   end
 end

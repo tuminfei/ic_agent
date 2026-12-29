@@ -10,12 +10,26 @@ status = IcAgent::CBOR.decode(client.status)
 status = status.value if status.is_a?(IcAgent::CBOR::Tagged)
 root = status.fetch('root_key')
 abort 'Expected a disposable root' if root == IcAgent::IC_ROOT_KEY
-agent = IcAgent::Agent.new(IcAgent::Identity.new, client, nil, 240, root)
+identity = ENV['IC_P256'] == '1' ? IcAgent::Identity.new('', 'p256') : IcAgent::Identity.new
+agent = IcAgent::Agent.new(identity, client, nil, 240, root)
 args = IcAgent::Candid.encode([])
 get = -> { agent.query_raw(id, 'get', args).first.fetch('value') }
 abort 'Fresh instance expected' unless get.call.zero?
 binary = agent.query_bytes(id, 'get', [args].pack('H*'), timeout: 30)
 abort 'Invalid binary query' unless IcAgent::Candid.decode_bytes(binary).first.fetch('value').zero?
+if ENV['IC_CLI_BIN']
+  require 'open3'
+  require 'tmpdir'
+  Dir.mktmpdir do |home|
+    result, status = Open3.capture2({ 'HOME' => home, 'DO_NOT_TRACK' => '1' }, ENV.fetch('IC_CLI_BIN'), 'canister', 'call', id, 'get', '()',
+                                    '--query', '--identity', 'anonymous', '--candid', File.join(__dir__, 'counter.did'),
+                                    '--network', "http://127.0.0.1:#{port}", '--root-key', root.unpack1('H*'),
+                                    '--output', 'hex', chdir: home)
+    abort 'ICP CLI counter mismatch' unless status.success? && result.strip == binary.unpack1('H*')
+
+    puts 'PASS ICP CLI and Ruby returned identical Candid bytes'
+  end
+end
 if ENV['IC_AGENT_RECOVERY'] == '1'
   # Drop the response locally after the real gateway accepted the update.
   drops = 0
@@ -41,7 +55,12 @@ elsif ENV['IC_AGENT_CONCURRENCY'] == '1'
   agent.nonce_factory = -> { Random.bytes(16) }
   receipt = agent.submit_update(id, 'increment', args)
   2.times { abort 'Incorrect receipt' unless receipt.wait.first.fetch('value') == 1 }
-  CounterConcurrency.run(port, agent, id, args)
+  if ENV['IC_PROFILE']
+    require_relative 'profile'
+    CounterProfile.run(port, agent, id, args)
+  else
+    CounterConcurrency.run(port, agent, id, args)
+  end
 else
   abort 'Incorrect reply' unless agent.update_raw(id, 'increment', args).first.fetch('value') == 1
 end
@@ -59,6 +78,17 @@ options = %w[amount settings specified_id sender_canister_version].to_h { |key| 
 created = service.call('provisional_create_canister_with_cycles', options, subnet: ARGV.fetch(2))
 target = { 'canister_id' => created.fetch('canister_id') }
 abort 'Not running' unless service.call('canister_status', target).fetch('status').key?('running')
+if ENV['IC_MANAGEMENT_READS'] == '1'
+  managed = target.fetch('canister_id')
+  created_at = IcAgent::SystemState.canister_creation_timestamp(agent, managed)
+  abort 'Missing creation time' unless created_at.is_a?(Integer) && created_at.positive?
+  abort 'Unexpected deployment' unless IcAgent::SystemState.last_install_timestamp(agent, managed).nil?
+  abort 'Missing install time' unless IcAgent::SystemState.last_install_timestamp(agent, id).is_a?(Integer)
+  puts 'PASS certified creation and installation timestamps'
+  abort 'Missing metrics' unless service.canister_metrics(managed).key?('cycles_consumed')
+  abort 'Unexpected logs' unless service.fetch_canister_logs(managed, by_idx: 0...10).empty?
+  puts 'PASS managed metrics and log query'
+end
 other = IcAgent::Agent.new(IcAgent::Identity.new, client, nil, 240, root)
 begin
   IcAgent::Standards::Management.new(other).call('stop_canister', target)

@@ -4,7 +4,9 @@ module IcAgent
   class QueryBatch
     Result = Data.define(:index, :value, :error)
 
-    def initialize(agent, requests, concurrency, timeout, cancelled = nil)
+    def initialize(agent, requests, concurrency, timeout, cancelled = nil, observer = nil)
+      @observer = observer
+      @queued_at = now if observer
       unless requests.is_a?(Array) && concurrency.is_a?(Integer) && concurrency.between?(1, 64)
         raise ArgumentError, 'Expected an array and concurrency between 1 and 64'
       end
@@ -70,6 +72,7 @@ module IcAgent
     end
 
     def query(index)
+      Instrumentation.emit(@observer, :queue, @queued_at, true) if @observer
       remaining = remaining_time
       options = { timeout: remaining, cancelled: @cancelled }
       if @keywords
