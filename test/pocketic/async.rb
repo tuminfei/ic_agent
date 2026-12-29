@@ -8,6 +8,9 @@ module AsyncCheck
     handles = requests.map { |params| agent.query_async(*params, pool: pool) }
     actual = handles.map(&:value)
     abort 'Async response differs' unless actual == baseline.map(&:value) && actual.all? { |r| r.first.fetch('value') == 0 }
+    actor = IcAgent::Actor.new(agent, id, File.read(File.join(__dir__, 'counter.did')))
+    typed = requests.map { actor.query_async(:get, pool: pool) }
+    abort 'Async actor mismatch' unless typed.map(&:value) == Array.new(4, [0])
     puts 'PASS signed async queries and batch parity'
   ensure
     abort 'Async shutdown timeout' unless pool&.close

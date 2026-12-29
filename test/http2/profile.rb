@@ -22,6 +22,7 @@ end
 def compare(origin, cert, width)
   pool = IcAgent::PersistentTransport.new(origin, size: width)
   h2 = HTTPX.with(ssl: { ca_file: cert, alpn_protocols: ['h2'] })
+  httpx_pool = Array.new(width) { HTTPX.with(ssl: { ca_file: cert, alpn_protocols: ['http/1.1'] }).plugin(:persistent) }
   h2.wrap do |session|
     h1_wave = lambda do
       Array.new(width) do
@@ -30,6 +31,17 @@ def compare(origin, cert, width)
           raise 'Wrong HTTP/1.1' unless response.headers['x-protocol'] == 'http/1.1' && response.body == 'ok'
 
           response.headers.fetch('x-connection')
+        end
+      end.map(&:value)
+    end
+    httpx_wave = lambda do
+      httpx_pool.map do |connection|
+        Thread.new do
+          response = connection.post("#{origin}/query", body: 'abc'.b)
+          response.raise_for_status
+          raise 'Wrong HTTPX HTTP/1.1' unless response.headers['x-protocol'] == 'http/1.1' && response.to_s == 'ok'
+
+          response.headers['x-connection']
         end
       end.map(&:value)
     end
@@ -42,7 +54,8 @@ def compare(origin, cert, width)
         response.headers['x-connection']
       end
     end
-    [[:http1, h1_wave], [:h2, h2_wave], [:h2, h2_wave], [:http1, h1_wave]].each do |name, wave|
+    [[:http1, h1_wave], [:httpx1, httpx_wave], [:h2, h2_wave],
+     [:h2, h2_wave], [:httpx1, httpx_wave], [:http1, h1_wave]].each do |name, wave|
       measure(name, width, &wave)
     end
   end
@@ -53,6 +66,7 @@ def compare(origin, cert, width)
     warn "#{action}: #{result.error.class}"
   end
 ensure
+  httpx_pool&.each(&:close)
   pool&.close
   h2&.close
 end

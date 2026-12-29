@@ -140,6 +140,31 @@ module IcAgent
   end
 
   class Agent
+    def schedule_candid(pool, options, target, name, route, args, returns)
+      raise ArgumentError, 'Expected QueryPool' unless pool.is_a?(QueryPool)
+
+      reader = operation_copy
+      deadline = monotonic + options.timeout
+      id = snapshot_target(target)
+      effective = snapshot_target(route)
+      bytes = Instrumentation.measure(@observer, :encode) { Candid.encode_bytes(args).freeze }
+      left = deadline - monotonic
+      raise TimeoutError, 'Query expired before queueing' unless left.positive?
+      budget = CallOptions.new(timeout: left, cancelled: options.cancelled)
+      observer = @observer
+      queued = monotonic if observer
+      pool.send(:schedule, budget) do |_remaining, stop|
+        Instrumentation.emit(observer, :queue, queued, true) if queued
+        remaining = deadline - monotonic
+        raise TimeoutError, 'Query expired in queue' unless remaining.positive?
+
+        result = reader.invoke_candid(:query_raw, id, name, bytes, returns, effective,
+                                      timeout: remaining, cancelled: stop)
+        result.is_a?(Array) ? result.map { |item| item.fetch('value') } : result
+      end
+    end
+    protected :schedule_candid
+
     def query_async(canister_id, method_name, arg, return_type = nil, effective_canister_id = nil,
                     pool:, options: CallOptions.new)
       raise ArgumentError, 'Expected QueryPool and CallOptions' unless pool.is_a?(QueryPool) && options.is_a?(CallOptions)
@@ -150,7 +175,14 @@ module IcAgent
       method = method_name.dup.freeze
       hex = arg.dup.freeze
       returns = return_type.is_a?(Array) ? return_type.dup.freeze : return_type
+      observer = @observer
+      queued = monotonic if observer
       pool.send(:schedule, options) do |remaining, stop|
+        if queued
+          Instrumentation.emit(observer, :queue, queued, true)
+          remaining = options.timeout - (monotonic - queued)
+          raise TimeoutError, 'Query expired in queue' unless remaining.positive?
+        end
         reader.query_raw(target, method, hex, returns, route, timeout: remaining, cancelled: stop)
       end
     end

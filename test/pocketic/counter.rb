@@ -136,3 +136,9 @@ service.call('stop_canister', target)
 abort 'Not stopped' unless service.call('canister_status', target).fetch('status').key?('stopped')
 service.call('delete_canister', target)
 puts 'PASS PocketIC Management create/status/stop/delete'
+
+if ENV['IC_AGENT_RECOVERY'] == '1'
+  require_relative 'signed_update'
+  SignedUpdateCheck.run(agent, receiver, id, [args].pack('H*'), port, root)
+  abort 'Duplicate increment' unless get.call == 2
+end

@@ -1,6 +1,6 @@
 # ic_agent 1.0 实施方案
 
-当前基线为 [v1.6.0](https://github.com/tuminfei/ic_agent/releases/tag/v1.6.0)，[Epic #95](https://github.com/tuminfei/ic_agent/issues/95) 已关闭。[v1.7.0 方案](docs/roadmap-1.7.md)已立项 [Epic #105](https://github.com/tuminfei/ic_agent/issues/105)，对照 Rust 与 Python SDK，继续跟踪 [#97](https://github.com/tuminfei/ic_agent/issues/97) 和 [#86](https://github.com/tuminfei/ic_agent/issues/86)，优先稳定小请求并补齐快照导入。历史提案见 [v1.6.0](docs/roadmap-1.6.md)、[v1.5.0](docs/roadmap-1.5.md) 和 [v1.4.0](docs/roadmap-1.4.md)。
+当前基线为 [v1.7.0](https://github.com/tuminfei/ic_agent/releases/tag/v1.7.0)，[Epic #105](https://github.com/tuminfei/ic_agent/issues/105) 已关闭。[v1.8.0 方案](docs/roadmap-1.8.md)已立项 [Epic #112](https://github.com/tuminfei/ic_agent/issues/112)。按 #113、#97、#86、#114、#115、#116、#109 推进。历史提案见 [v1.7.0](docs/roadmap-1.7.md)、[v1.6.0](docs/roadmap-1.6.md) 和 [v1.5.0](docs/roadmap-1.5.md)。
 
 历史方案见 [1.x](docs/roadmap-1.x.md)、[DID 解析器](docs/did-epic.md)、[Agent 并发](docs/agent-epic.md) 和 [1.1.0 之后的 Rust / Go 对齐提案](docs/sdk-parity.md)。
 

@@ -23,6 +23,19 @@ RSpec.describe IcAgent::Codegen do
     scope.const_get(name)
   end
 
+  it 'preserves the explicit query helper when the service defines query_async' do
+    generate('service : { query_async : () -> (nat) query; put : () -> () }', 'Demo')
+    agent = IcAgent::Agent.new(IcAgent::Identity.anonymous, instance_double(IcAgent::Client))
+    agent.define_singleton_method(:invoke_candid) { |*_, **_| [{ 'value' => 42 }] }
+    actor = client('Demo').new(agent, '2vxsx-fae')
+    pool = IcAgent::QueryPool.new
+    expect(actor.query_async(:query_async, pool: pool).value).to eq([42])
+    expect(actor.invoke('query_async')).to eq([42])
+    expect { actor.query_async(:put, pool: pool) }.to raise_error(ArgumentError)
+  ensure
+    pool&.close
+  end
+
   it 'generates deterministic bindings and detects drift without writing' do
     source = 'service : { get : (nat) -> (text) query }'
     expect(generate(source, 'Demo', check: true)).to be(false)

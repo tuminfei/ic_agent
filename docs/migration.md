@@ -366,3 +366,17 @@ Development checkpoints created by the first PR #111 commit used a JSON
 metadata digest. The reviewed implementation binds Candid bytes, including
 non-finite floating-point globals. Finish any in-flight development imports
 with their original checkout and journal. Do not reset a journal on mismatch.
+
+## 1.8.0 release
+
+Keep the synchronous and hex APIs. The new query_async helper reserves that
+Ruby name on Actors and regenerated clients. If the DID has a method named
+`query_async`, call `invoke('query_async', ...)` explicitly. Regenerate the
+client and its RBS together. Root key assignments now copy and freeze the
+binary value. Assign a new trusted key explicitly instead of mutating bytes.
+
+The [signed update flow](sdk-guide.md#working-with-180) is opt-in. It requires
+a durable private record and independent expected values. Keep the record,
+trusted root, original sender, route and request ID during rollback. Drain
+query pools and stop new submissions first. Retain a compatible reader for
+pending updates until reconciliation. Never repeat an uncertain update.

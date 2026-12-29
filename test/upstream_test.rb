@@ -18,12 +18,19 @@ out, err, status = report([change, change, { source: 'ruby', revision: '4.1.0' }
 abort err unless status.success?
 abort out unless out.lines.size == 1 && ['https://docs.internetcomputer.org', 'P0',
   'Protocol / Certification', 'C1-C4', 'fixture.1'].all? { |part| out.include?(part) }
-go_pin = { source: 'agent-go', revision: 'cbc210abfc24766ef7854632a61d87f1f4e87cfe' }
-go_change = go_pin.merge(revision: 'a' * 40)
-out, err, status = report([go_pin, go_change, go_change])
+py_pin = { source: 'icp-py-core', revision: '2.3.1' }
+out, _, status = report([py_pin])
+abort out unless status.success? && out.include?('BLOCKED')
+py_pin[:sha256] = 'b9148fb5f23923eeacfee638426d6baf207b32225b0dbfac2b01893f1ca87dfd'
+out, _, status = report([py_pin.merge(sha256: '0' * 64)])
+abort out unless status.success? && out.include?('SHA-256 changed')
+out, _, status = report([change, py_pin.merge(sha256: 'invalid')])
+abort 'Invalid checksum emitted a partial report' if status.success? || !out.empty?
+py_change = py_pin.merge(revision: '2.3.2')
+out, err, status = report([py_pin, py_change, py_change])
 abort err unless status.success?
-abort out unless out.lines.size == 1 && out.include?('[agent-go](https://github.com/aviate-labs/agent-go)') &&
-                 out.include?("#{go_pin[:revision]} -> #{go_change[:revision]}")
+abort out unless out.lines.size == 1 && out.include?('[icp-py-core](https://pypi.org/project/icp-py-core/)') &&
+                 out.include?("#{py_pin[:revision]} -> #{py_change[:revision]}")
 bad, _, status = report([change, { source: 'unknown', revision: '1' }])
 abort 'Unknown source emitted a partial report' if status.success? || !bad.empty?
 puts 'PASS: one recommendation, duplicate and unchanged suppressed, unknown source rejected'

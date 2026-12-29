@@ -142,3 +142,35 @@ without changing when reads begin. PHASES rows report diagnostic totals.
 The snapshot test injects lost replies after submission and launches a fresh
 Ruby interpreter with disposable controller material sent over an anonymous
 pipe. Run it only through the isolated counter harness.
+
+## v1.8.0 measurements
+
+Use the same typed workload as above in three rounds. Reverse the four
+independent modes to `0 1 1 0` in the second round. Keep just the JSON
+lines, add the one-based integer `round` to each row and store as gzipped
+JSONL. On macOS match the maximum resident set size (bytes) from stderr
+to rows in execution order as `peak_rss_bytes`. Linux reads VmHWM in
+the Ruby process. Paired modes share process resource totals. For example:
+
+    ruby test/pocketic/typed_summary.rb docs/benchmarks/1.8.0-macos.jsonl.gz
+
+Set `IC_TYPED_PHASES=1` in separate independent runs for per-call phase
+durations. Each successful counter read has two HTTP timings. The authenticated
+state read overlaps the second HTTP interval. The binary encoding event
+covers the frozen empty argument fast path. The legacy adapter has no
+separate encoding event. Warmup events are discarded.
+
+Run `ruby test/pocketic/replay_overlap.rb` offline to compare the previous
+wave model with optimistic admission at query completion. The columns give
+transport, wave width, sample count, original leaders and early leaders.
+A partial final wave is kept within its own process.
+
+To collect all three rounds on either platform, set `IC_NATIVE_LIB` and
+`POCKET_IC_BIN` to the checked local artifacts and use a fresh output path.
+Run from the checkout root with the native bundle installed.
+
+    ruby test/pocketic/typed_matrix.rb /tmp/typed-run.jsonl.gz
+    ruby test/pocketic/typed_summary.rb /tmp/typed-run.jsonl.gz
+
+Keep the raw samples and record the git revision, runtime, operating system,
+CPU and dependency versions separately. Do not combine platforms.
