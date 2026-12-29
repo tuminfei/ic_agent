@@ -1,0 +1,51 @@
+name: Native typed query measurements
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  matrix:
+    if: github.event_name == 'workflow_dispatch' || (github.head_ref == 'feat/v1.9-sdk' && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '4.0'
+          bundler: '4.1.4'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Provision pinned PocketIC and dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y autoconf automake libtool pkg-config libffi-dev
+          BUNDLE_GEMFILE="$PWD/native/Gemfile" BUNDLE_FROZEN=true bundle install --jobs 3
+          cargo build --locked --release --manifest-path native/Cargo.toml
+          npm ci --ignore-scripts --prefix test/pocketic
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o pic.gz https://github.com/dfinity/pocketic/releases/download/16.1.0/pocket-ic-x86_64-linux.gz
+          echo '131219d90dcf9bf6f3ed8ee02d8f55504ea24a6db382f5680675b7bd6b7ed3bf  pic.gz' | sha256sum -c -
+          gzip -dc pic.gz > pocket-ic
+          chmod 700 pocket-ic
+      - name: Record environment and compare on loopback
+        run: |
+          mkdir results
+          BUNDLE_GEMFILE="$PWD/native/Gemfile" BUNDLE_FROZEN=true bundle exec ruby test/pocketic/prepare.rb >results/prepare.jsonl
+          { git rev-parse HEAD; uname -a; lscpu; ruby -v; bundle -v; node -v; sha256sum native/target/release/libic_agent_bls.so test/pocketic/counter.wasm "$RUNNER_TEMP/pocket-ic"; } > results/environment.txt
+          sudo unshare --net bash -ec '
+            ip link set lo up
+            exec sudo -u "$1" env PATH="$2" HOME="$3" POCKET_IC_BIN="$4/pocket-ic" BUNDLE_FROZEN=true IC_NATIVE_LIB="$PWD/native/target/release/libic_agent_bls.so" ruby test/pocketic/typed_matrix.rb results/matrix.jsonl.gz
+          ' -- "$USER" "$PATH" "$HOME" "$RUNNER_TEMP"
+          ruby test/pocketic/typed_summary.rb results/matrix.jsonl.gz > results/report.txt
+          ruby test/pocketic/typed_gate.rb results/matrix.jsonl.gz results/prepare.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: typed-query-${{ github.sha }}-${{ github.run_attempt }}
+          path: results/

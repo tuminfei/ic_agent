@@ -15,6 +15,7 @@ require_relative 'ic_agent/signed_update'
 require_relative 'ic_agent/certificate'
 require_relative 'ic_agent/system_state'
 require_relative 'ic_agent/canister'
+require_relative 'ic_agent/typed_operations'
 require_relative 'ic_agent/codegen'
 
 require_relative 'ic_agent/ast/parser'
@@ -40,3 +41,4 @@ module IcAgent
   BLS_KEY_LENGTH = 96
   BLS_DER_PREFIX = '308182301d060d2b0601040182dc7c0503010201060c2b0601040182dc7c05030201036100'
 end
+require_relative 'ic_agent/public_canisters'

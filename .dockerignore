@@ -15,3 +15,4 @@
 !bin/upstream-report
 !docs/protocol/upstream.json
 !exe/
+!docs/protocol/public-canisters-1.9.json

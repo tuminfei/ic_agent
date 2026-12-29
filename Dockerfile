@@ -8,6 +8,7 @@ RUN gem install bundler -v 4.1.4 --no-document
 COPY Gemfile ic_agent.gemspec README.md LICENSE.txt ./
 COPY exe/ exe/
 COPY lib/ lib/
+COPY docs/protocol/public-canisters-1.9.json docs/protocol/public-canisters-1.9.json
 COPY sig/ sig/
 COPY Gemfile.lock ./
 RUN gem build ic_agent.gemspec --output /sdk/ic_agent.gem

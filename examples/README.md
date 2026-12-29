@@ -1,12 +1,12 @@
 # Ruby SDK examples
 
 Start with the [SDK guide](../docs/sdk-guide.md) or return to the [project README](../README.md).
-Run commands from the v1.8.0 checkout with CRuby 3.4 or later and the frozen bundle.
+Run commands from the v1.9.0 checkout with CRuby 3.4 or later and the frozen bundle.
 No wallets, private keys, model downloads or production credentials are needed.
 
 ## Offline
 
-Run all six with `bundle exec ruby test/examples.rb`. For one example use
+Run all thirteen with `bundle exec ruby test/examples.rb`. For one example use
 `bundle exec ruby examples/offline/candid.rb`, replacing the path as needed.
 Each script checks its result before printing it. None sends requests.
 
@@ -27,7 +27,7 @@ for the scripts. They are not part of the installed library.
 
 Follow [PocketIC setup](../test/pocketic/README.md) to verify the binary, set
 `POCKET_IC_BIN` and install the locked Node dependencies. Use Node 24.
-Run all eleven with `node test/pocketic/examples.cjs` or append a case below.
+Run all twelve with `node test/pocketic/examples.cjs` or append a case below.
 The launcher creates a loopback gateway and a fresh canister per case, runs
 each Ruby script in a separate process and tears down the instance on exit.
 Setup writes are confined to that instance. Each success prints PASS.
@@ -51,3 +51,28 @@ the Ruby file alone. Never replace its local trust root with a public status res
 The [mock application](../test/pocketic/ai.mo) has its own [DID](ai/ai.did).
 It performs no inference and executes no tools. See the [AI notes](../docs/sdk-guide.md#ai-applications)
 before substituting a backend.
+
+## Public services and recovery in 1.9.0
+
+The offline cases use [synthetic responses](public_fixture.rb). No tokens,
+wallets, paid RPC or model credits are required.
+
+| Case under offline/ | What to check |
+| --- | --- |
+| [discovery](offline/discovery.rb) | ckWBTC uses Ethereum and ckBTC uses Bitcoin. |
+| [ckusdt](offline/ckusdt.rb) | Read integer balances with ledger precision. |
+| [history](offline/history.rb) | Read an ICP Index page with a page limit. |
+| [ckbtc](offline/ckbtc.rb) | Distinguish Bitcoin, Minter and ledger fees. |
+| [ckerc20](offline/ckerc20.rb) | Cross-check the contract, token and gas ledgers. |
+| [cksol](offline/cksol.rb) | Check the deposit ID without submitting a withdrawal. |
+| [proxy](offline/proxy.rb) | Reject stale, inconsistent, expensive or oversized results. |
+
+Run `node test/pocketic/examples.cjs pocketic/typed_recovery` for the
+[second-process status check](pocketic/typed_recovery.rb). Both processes use
+the same anonymous identity on a disposable instance. For a Rails job, persist
+the network, caller, target, method, DID digest and request ID before enqueuing
+a status-only job. Recreate the agent from the same credential provider.
+Check the caller and DID digest before resuming. Retries may only read status.
+For [mock AI tools](ai/tools.rb), require explicit user approval before a
+side effect, bind it to the tool ID and arguments, and persist its receipt.
+Never put a signing key or signed envelope in job arguments.

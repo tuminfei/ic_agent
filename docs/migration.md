@@ -380,3 +380,15 @@ a durable private record and independent expected values. Keep the record,
 trusted root, original sender, route and request ID during rollback. Drain
 query pools and stop new submissions first. Retain a compatible reader for
 pending updates until reconciliation. Never repeat an uncertain update.
+
+## 1.9.0 release
+
+The Ruby minimum remains 3.4. Regenerate clients for typed submission,
+recovery and query batches. If a DID exports `submit_update`, `resume_update`
+or `query_many`, call the remote method with `invoke` to avoid Ruby helper
+collisions. A DID defining `submit_update` disables the new submission helper.
+Use the original DID for pending receipts. The mainnet catalog
+requires an explicit network and chain ID for ERC-20 assets.
+See [return values and errors](sdk-guide.md#working-with-190).
+Before rolling back, stop submissions and retain the current status reader
+until every pending request is reconciled. Keep local roots isolated.

@@ -4,6 +4,10 @@
 require 'tmpdir'
 require 'json'
 
+DELAY = Integer(ENV.fetch('IC_DELAY_MS', '5'))
+LIMIT = Integer(ENV.fetch('IC_H1_LIMIT', '16'))
+abort 'Invalid benchmark settings' unless DELAY.between?(1, 1000) && LIMIT.between?(1, 16)
+
 def measure(kind, width)
   samples = []
   ports = []
@@ -16,13 +20,13 @@ def measure(kind, width)
     ports.concat(connections)
     samples << duration
   end
-  puts JSON.generate(protocol: kind, width: width, connections: ports.uniq.size, seconds: samples)
+  puts JSON.generate(protocol: kind, delay_ms: DELAY, h1_limit: LIMIT, width: width, connections: ports.uniq.size, seconds: samples)
 end
 
 def compare(origin, cert, width)
-  pool = IcAgent::PersistentTransport.new(origin, size: width)
+  pool = IcAgent::PersistentTransport.new(origin, size: [LIMIT, width].min)
   h2 = HTTPX.with(ssl: { ca_file: cert, alpn_protocols: ['h2'] })
-  httpx_pool = Array.new(width) { HTTPX.with(ssl: { ca_file: cert, alpn_protocols: ['http/1.1'] }).plugin(:persistent) }
+  httpx_pool = Array.new([LIMIT, width].min) { HTTPX.with(ssl: { ca_file: cert, alpn_protocols: ['http/1.1'] }).plugin(:persistent) }
   h2.wrap do |session|
     h1_wave = lambda do
       Array.new(width) do
@@ -35,15 +39,17 @@ def compare(origin, cert, width)
       end.map(&:value)
     end
     httpx_wave = lambda do
-      httpx_pool.map do |connection|
-        Thread.new do
-          response = connection.post("#{origin}/query", body: 'abc'.b)
-          response.raise_for_status
-          raise 'Wrong HTTPX HTTP/1.1' unless response.headers['x-protocol'] == 'http/1.1' && response.to_s == 'ok'
+      Array.new(width) { |i| httpx_pool.fetch(i % httpx_pool.size) }.each_slice(LIMIT).flat_map do |batch|
+        batch.map do |connection|
+          Thread.new do
+            response = connection.post("#{origin}/query", body: 'abc'.b)
+            response.raise_for_status
+            raise 'Wrong HTTPX HTTP/1.1' unless response.headers['x-protocol'] == 'http/1.1' && response.to_s == 'ok'
 
-          response.headers['x-connection']
-        end
-      end.map(&:value)
+            response.headers['x-connection']
+          end
+        end.map(&:value)
+      end
     end
     h2_wave = lambda do
       requests = Array.new(width) { [:post, "#{origin}/query", { body: 'abc'.b }] }

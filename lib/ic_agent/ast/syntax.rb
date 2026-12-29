@@ -28,7 +28,7 @@ module IcAgent
           name = identifier
           expect('=')
           body = type
-          expect(';')
+          expect(';') unless at?('service')
           definitions << node(:definition, start, name, [body])
         end
         actor = parse_actor if at?('service')

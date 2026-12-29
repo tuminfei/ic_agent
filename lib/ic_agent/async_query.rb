@@ -147,7 +147,12 @@ module IcAgent
       deadline = monotonic + options.timeout
       id = snapshot_target(target)
       effective = snapshot_target(route)
-      bytes = Instrumentation.measure(@observer, :encode) { Candid.encode_bytes(args).freeze }
+      bytes = Instrumentation.measure(@observer, :encode) { TypedCall.encode(args).freeze }
+      reader.enqueue_candid(pool, options, deadline, id, name, effective, bytes, returns)
+    end
+
+    # Called on the operation snapshot with immutable targets and encoded bytes.
+    def enqueue_candid(pool, options, deadline, id, name, effective, bytes, returns)
       left = deadline - monotonic
       raise TimeoutError, 'Query expired before queueing' unless left.positive?
       budget = CallOptions.new(timeout: left, cancelled: options.cancelled)
@@ -158,12 +163,12 @@ module IcAgent
         remaining = deadline - monotonic
         raise TimeoutError, 'Query expired in queue' unless remaining.positive?
 
-        result = reader.invoke_candid(:query_raw, id, name, bytes, returns, effective,
-                                      timeout: remaining, cancelled: stop)
+        result = invoke_candid(:query_raw, id, name, bytes, returns, effective,
+                               timeout: remaining, cancelled: stop)
         result.is_a?(Array) ? result.map { |item| item.fetch('value') } : result
       end
     end
-    protected :schedule_candid
+    protected :schedule_candid, :enqueue_candid
 
     def query_async(canister_id, method_name, arg, return_type = nil, effective_canister_id = nil,
                     pool:, options: CallOptions.new)

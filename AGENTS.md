@@ -162,3 +162,13 @@ Keep upstream retrieval outside SDK tests. Do not apply recommendations automati
 - Before release, reconcile README, the SDK guide, migration notes and changelog
   against the installed gem. Keep native verification optional and independently
   review changes to certificate handling.
+
+## Public canisters
+
+- Keep the network, source chain, contract, ledger and index together. Review
+  changes against certified DID bytes and the upstream deployment records.
+  Run the public directory and read specs offline. Never discover a payment
+  destination from a symbol or a dashboard at runtime.
+- Keep history, certified blocks and settlement distinct. Do not dispatch a
+  Minter update through a preview. Require independent review and separately
+  authorized isolated assets before enabling a new redemption flow.

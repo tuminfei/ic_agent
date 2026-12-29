@@ -12,11 +12,11 @@ and a status check fit together.
 
 ## Install
 
-Use CRuby 3.4 or later. The examples target [ic_agent 1.8.0](#working-with-180). For a Bundler application, add the gem to your
+Use CRuby 3.4 or later. The examples target [ic_agent 1.9.0](#working-with-190). For a Bundler application, add the gem to your
 Gemfile and run `bundle install`.
 
 ```ruby
-gem 'ic_agent', '1.8.0'
+gem 'ic_agent', '1.9.0'
 ```
 
 To work from a local checkout, replace the Gemfile entry above, adjusting
@@ -686,6 +686,98 @@ For individual receipts, use `upload_canister_snapshot_metadata(id, metadata)`
 and `upload_canister_snapshot_data(id, snapshot, bytes, kind: :wasm_module, offset: 0)`.
 These lower-level operations require the caller to track progress and reconcile
 outstanding IDs. Data can only be written to snapshots created by metadata upload.
+
+## Working with 1.9.0
+
+The following examples use a configured, verifying mainnet agent. Constructing
+the catalog reads the packaged snapshot. Calls to ledger, index and minter
+methods can contact the network. Keep the mainnet root pinned. The network
+selector picks a directory and does not change your client's endpoint or trust.
+
+```ruby
+catalog = IcAgent::PublicCanisters.new(agent, network: :ic)
+asset = catalog.assets.fetch('ckUSDT', chain_id: 1)
+account = IcAgent::Standards::Account.new(agent.get_principal.to_str)
+units = asset.ledger.balance_of(account)
+precision = asset.decimals
+standards = asset.supported_standards
+history = asset.index
+page = history.transactions(account, limit: 20)
+following = history.transactions(account, start: page.next_cursor) if page.next_cursor
+bridge = catalog.bridges.for_asset(asset)
+quote = bridge.preview_withdrawal(amount: 10**precision, recipient: ethereum_address)
+```
+
+Only the pinned IC mainnet catalog is supported. Use case-sensitive symbols.
+ERC-20 entries require chain ID 1. Omit it for ckETH, ckBTC, ckDOGE, ckSOL,
+ICP and TCYCLES. Unknown names raise `KeyError`. A mismatched chain raises
+`ArgumentError`. Use integer base units and a 32-byte subaccount if needed.
+The existing Standards ledger returned by `ledger` also has explicit write
+methods. No bridge operation authorizes a transfer.
+
+The Index checks its ledger before reading. Its exclusive cursor moves toward
+older transactions. `each_transaction` raises on a stalled page or exhausted
+page budget. Compare `synced_blocks` with your required height. History can
+lag and does not prove settlement. ICP accepts an ICRC account and returns
+legacy operations. Its Index does not list subaccounts.
+
+| Category | Supported use |
+| --- | --- |
+| assets | Ledger balances, decimals, fees and Index history for 18 registered assets |
+| bridges | BTC and DOGE UTXOs, ETH token mappings, SOL deposit status, fee previews |
+| rpc | Bitcoin, EVM and Solana application proxy policies |
+| system | CMC query reference, Registry and Internet Identity directory |
+| governance | NNS proposal and SNS discovery query references |
+| oracle | XRC proxy reference for an application that attaches cycles |
+| ai | LLM proxy reference and local mock tools |
+
+For the last five groups use e.g. `catalog.rpc.fetch(:evm)`. The optional
+`methods` map describes selected methods only. A missing entry means directory
+only. No calls are dispatched by these groups. An application proxy must enforce
+a cycles budget, provider agreement, response size and deadline.
+
+`withdrawal_status` accepts a ledger block index for BTC and DOGE and a
+ckETH burn index for Ethereum. The result must match the selected asset
+and the requested ID. ERC-20 limits exclude the ETH minimum withdrawal.
+The ledger fee uses `ledger_fee_asset` and the gas estimate uses `fee_asset`. SOL withdrawal status requires an update and is
+blocked. Use `deposit_status` for SOL. Results retain the DID variants.
+A preview always has `executable: false`. It reports the ledger fee separately
+from Minter estimates. Ethereum gas is priced in ckETH. The ERC-20 path
+checks the Minter and orchestrator. Quotes do not validate address ownership,
+non-Ethereum address syntax, funds, allowances or final costs. Never use a
+preview as payment instructions. External deposits may require a separately
+signed wallet transaction. No new bridge writes are provided.
+
+### Typed updates and query batches
+
+```ruby
+pool = IcAgent::QueryPool.new(concurrency: 2, capacity: 8)
+begin
+  receipt = actor.submit_update(:increment)
+  # Persist the binary request ID with the original sender, target and DID.
+  values = receipt.wait_async(pool: pool).value
+  rows = actor.query_many([[:get], [:get]], pool: pool)
+  rows.each { |row| raise row.error if row.error }
+ensure
+  pool.close
+end
+```
+
+Use a built-in Agent and an ordinary update on a non-management canister.
+A wait returns the same array as a typed method. A zero timeout checks
+cached terminal state without scheduling network I/O. Non-Candid replies
+raise `DecodeError`. If the DID defines `submit_update`, the submission helper
+is disabled to prevent an old method call from dispatching a different update.
+Use `invoke` for the remote method. Local cancellation does not
+cancel a submitted update. On an unknown outcome, keep the exception's request
+ID. After a restart, reconstruct the original actor and use
+`actor.resume_update(:increment, request_id: original_id).wait` only.
+The method selects the decoder. The ID alone cannot reconstruct the sender,
+method or DID. Never resubmit an uncertain update.
+A batch validates and encodes all requests before dispatch. It accepts queries
+and composite queries only. Inspect each result's index, value and error.
+Saturation or closure can fail individual slots. Keep input sizes bounded.
+
 
 ## Working with 1.8.0
 
