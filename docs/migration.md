@@ -349,7 +349,7 @@ strategy for round robin. Preserve outstanding update IDs when switching
 versions. No change to Ruby support or the subnet_info return shape.
 See the [guide](sdk-guide.md#calling-applications-in-160).
 
-## 1.7.0 development
+## 1.7.0 release
 
 The [new operations](sdk-guide.md#working-with-170) are opt-in. Existing
 positional routes, hex arguments, synchronous methods and runtime dependencies

@@ -12,11 +12,11 @@ and a status check fit together.
 
 ## Install
 
-Use CRuby 3.4 or later. The released examples target **ic_agent 1.6.0**. Use the development checkout for [1.7.0](#working-with-170). For a Bundler application, add the gem to your
+Use CRuby 3.4 or later. The examples target [ic_agent 1.7.0](#working-with-170). For a Bundler application, add the gem to your
 Gemfile and run `bundle install`.
 
 ```ruby
-gem 'ic_agent', '1.6.0'
+gem 'ic_agent', '1.7.0'
 ```
 
 To work from a local checkout, replace the Gemfile entry above, adjusting

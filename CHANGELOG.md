@@ -1,6 +1,6 @@
 # Changes
 
-## 1.7.0 (unreleased)
+## 1.7.0
 
 - Import snapshots from rewindable binary sources with a local checkpoint and verified segment readback.
 - Run read-only queries on a bounded pool with cancellation and wait deadlines.
