@@ -7,18 +7,18 @@ a canister's DID to an Actor, sign requests and verify certified responses.
 [IC compatibility](#ic-compatibility) · [Migration](docs/migration.md) ·
 [Performance](#performance-report) · [Tests](#development-and-offline-tests) · [MIT license](LICENSE.txt)
 
-## 1.9.0 development
+## 1.9.0 release
 
 Explore the [classified public canisters](docs/sdk-guide.md#working-with-190),
 typed update recovery and bounded batches in the [25 examples](examples/README.md).
-See [acceptance status](docs/v1.9-evidence.md) before using the development branch.
-Bridge previews never submit withdrawals. RubyGems installation below targets the last release.
+Bridge previews never submit withdrawals. See the [performance results](docs/v1.9-evidence.md)
+and [open latency target](https://github.com/tuminfei/ic_agent/issues/97).
 
 ## 1.8.0 release
 
 The [SDK guide](docs/sdk-guide.md#working-with-180) covers signed status reads,
 offline updates with durable submission records and typed asynchronous reads.
-Run [17 examples](examples/README.md) from the v1.8.0 checkout.
+Run [17 examples](https://github.com/tuminfei/ic_agent/blob/v1.8.0/examples/README.md) from the v1.8.0 checkout.
 
 ## 1.7.0 release
 
@@ -74,7 +74,7 @@ decoded = IcAgent::Candid.decode_bytes(reply)
 
 ## IC compatibility
 
-For **ic_agent 1.0.0, 1.0.1, 1.1.0, 1.2.0, 1.3.0, 1.4.0, 1.4.1, 1.5.0, 1.6.0, 1.7.0 and 1.8.0**, check the endpoints your gateway exposes.
+For **ic_agent 1.0.0, 1.0.1, 1.1.0, 1.2.0, 1.3.0, 1.4.0, 1.4.1, 1.5.0, 1.6.0, 1.7.0, 1.8.0 and 1.9.0**, check the endpoints your gateway exposes.
 The SDK uses several versions of the [IC HTTPS interface](https://docs.internetcomputer.org/references/ic-interface-spec/https-interface/).
 A successful status request alone does not establish query or update support.
 No minimum replica build or dfx version has been established.
@@ -139,6 +139,7 @@ simulated state. No mainnet writes are part of this test suite.
 | 1.6.0 | Binary arguments, per-call budgets, certified subnet directory and optional latency routing. |
 | 1.7.0 | Resumable snapshot imports, bounded asynchronous queries and offline query signing. |
 | 1.8.0 | Signed status reads, offline updates with recovery records and typed asynchronous queries. |
+| 1.9.0 | Public canister catalog, asset history, bridge previews, typed update recovery and query batches. |
 
 Use Ruby 3.4.0 or later. For native build prerequisites, see
 [building from source](#building-a-candidate-from-source) below. Check the
@@ -146,15 +147,15 @@ Use Ruby 3.4.0 or later. For native build prerequisites, see
 [RubyGems listing](https://rubygems.org/gems/ic_agent) separately before
 selecting a version. A branch version may be unreleased.
 
-Install the 1.8.0 release from RubyGems or download the gem
+Install the 1.9.0 release from RubyGems or download the gem
 and its SHA-256 file from [GitHub Releases](https://github.com/tuminfei/ic_agent/releases).
 The [Docker image](https://hub.docker.com/r/tuminfei1981/ruby_ic_agent) contains
 the development environment and runs offline checks by default.
 
 ```sh
-gem install ic_agent -v 1.8.0
-ruby -e 'gem "ic_agent", "= 1.8.0"; require "ic_agent"; puts IcAgent::VERSION'
-docker pull tuminfei1981/ruby_ic_agent:1.8.0
+gem install ic_agent -v 1.9.0
+ruby -e 'gem "ic_agent", "= 1.9.0"; require "ic_agent"; puts IcAgent::VERSION'
+docker pull tuminfei1981/ruby_ic_agent:1.9.0
 ```
 
 ### Building a candidate from source

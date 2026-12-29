@@ -1,6 +1,6 @@
 # Changes
 
-## 1.9.0 (unreleased)
+## 1.9.0
 
 - Add a seven-category mainnet catalog, ledger and Index reads, and four Minter query adapters.
 - Support typed update receipts, status-only recovery and indexed query batches.

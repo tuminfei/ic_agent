@@ -381,7 +381,7 @@ trusted root, original sender, route and request ID during rollback. Drain
 query pools and stop new submissions first. Retain a compatible reader for
 pending updates until reconciliation. Never repeat an uncertain update.
 
-## 1.9.0 development
+## 1.9.0 release
 
 The Ruby minimum remains 3.4. Regenerate clients for typed submission,
 recovery and query batches. If a DID exports `submit_update`, `resume_update`
