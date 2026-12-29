@@ -1,0 +1,4 @@
+2a4971be8df0af2b7d2eef39b0a49fd176b4d0042ec3a7583e87bbf5177a6829  rust/Cargo.lock
+13023b4ebabb3ae92800fcc4f3899ed9e15df49676141718d30de5b29e4a043a  js/package-lock.json
+558e91f681c25cf13586ec59fc2c90118094f0c3de164f62f63cf56b7c691d42  go/go.sum
+507d5a39e0165e48c7ccc8ff7f79133bab6b3926761c512afb4a45c156bd27ee  ../../docs/protocol/interfaces.json

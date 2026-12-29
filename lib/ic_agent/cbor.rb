@@ -54,12 +54,17 @@ module IcAgent
       end
     end
 
-    def self.decode(bytes)
-      Decoder.new(bytes).decode
+    def self.decode(bytes, max_items: nil)
+      unless max_items.nil? || (max_items.is_a?(Integer) && max_items >= 0)
+        raise ArgumentError, 'Expected nonnegative CBOR item budget'
+      end
+
+      Decoder.new(bytes, max_items).decode
     end
 
     class Decoder
-      def initialize(bytes)
+      def initialize(bytes, max_items)
+        @remaining = max_items
         @bytes = bytes.b
         @offset = 0
       end
@@ -82,6 +87,9 @@ module IcAgent
       def read(depth)
         raise MalformedFormatError, 'CBOR nesting limit' if depth > MAX_DEPTH
 
+        raise MalformedFormatError, 'CBOR item budget exceeded' if @remaining == 0
+
+        @remaining -= 1 if @remaining
         byte = take(1).ord
         return false if byte == 244
         return true if byte == 245
@@ -115,6 +123,8 @@ module IcAgent
           text
         when 4
           raise MalformedFormatError, 'Truncated array' if n > @bytes.bytesize - @offset
+
+          raise MalformedFormatError, 'CBOR item budget exceeded' if @remaining && n > @remaining
 
           Array.new(n) { read(depth + 1) }
         when 5

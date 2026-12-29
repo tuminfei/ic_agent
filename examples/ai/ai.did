@@ -1,0 +1,25 @@
+type Response =
+ variant {
+   done: text;
+   tool: record {
+           id: text;
+           name: text;
+         };
+ };
+type Message =
+ variant {
+   assistant: text;
+   user: text;
+ };
+type Action =
+ variant {
+   request;
+   result: record {
+             id: text;
+             value: text;
+           };
+ };
+service : {
+  chat: (history: vec Message) -> (text);
+  tools: (action: Action) -> (Response);
+}

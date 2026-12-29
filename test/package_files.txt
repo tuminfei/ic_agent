@@ -59,6 +59,7 @@ lib/ic_agent/route_provider.rb
 lib/ic_agent/signing.rb
 lib/ic_agent/standards.rb
 lib/ic_agent/system_state.rb
+lib/ic_agent/typed_call.rb
 lib/ic_agent/update_receipt.rb
 lib/ic_agent/utils.rb
 lib/ic_agent/version.rb

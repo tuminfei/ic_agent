@@ -2,10 +2,10 @@
 
 Compiled from counter.mo using dfx 0.30.1 bundled moc with
 `moc -c --idl counter.mo -o counter.wasm`. Verify SHA256SUMS after rebuilding.
-Use the [PocketIC 16.0.0 release](https://github.com/dfinity/pocketic/releases/tag/16.0.0).
+Use the [PocketIC 16.1.0 release](https://github.com/dfinity/pocketic/releases/tag/16.1.0).
 Check the compressed archive SHA-256 against GitHub before extracting it.
 On macOS ARM64 the digest is
-`41cf77e24effc381e21f5e07e908ed078783646e6de05ed52fd6973221f07e64`.
+`9ae843fbb7ae6c6eb30137671c8629a80ef53b3a3652eb85b344847ac39f9fcd`.
 Set POCKET_IC_BIN to its absolute executable path.
 Run `npm ci --ignore-scripts --prefix test/pocketic` followed by
 `bundle exec rake test:integration` from the checkout. Only the harness
@@ -89,3 +89,26 @@ IC_SUBNETS=1 creates two application subnets and checks the route against
 the simulator topology. IC_DEPLOY=1 also verifies cancelled receipt recovery
 on both transports, replacement, unauthorized and deleted snapshot reads,
 and byte-for-byte reassembly of a Wasm snapshot.
+
+## v1.6 harnesses
+
+Rebuild the deterministic mock with the same moc using
+`moc -c --idl ai.mo -o ai.wasm`. Normalize trailing whitespace on the DID
+and move it to examples/ai/ai.did before checking SHA256SUMS.
+The mock application implements its own contract. The separate upstream
+fixture is from [caffeinelabs/llm e54792b](https://github.com/caffeinelabs/llm/blob/e54792ba2cd550878076ae5963be4d27640417fe/examples/quickstart-agent-motoko/deps/candid/w36hm-eqaaa-aaaal-qr76a-cai.did).
+From the checkout root, replay its independent JS encodings with
+`node test/pocketic/ai-vectors.mjs | cmp - test/fixtures/ai/vectors.json`.
+The local [examples](../../examples/README.md) require no model or paid service.
+
+For #86 use IC_REUSE_WORKERS=1 and IC_SAMPLES=250. Run all four combinations
+of transport and sharing, then repeat in reverse and compare all eight logs.
+Only the homogeneous counter workload uses a fixed worker pool. No production
+code imports this experiment.
+
+For #97 use the native bundle and IC_NATIVE_LIB as above. Set IC_TYPED_PROFILE
+to default or pool, and IC_TYPED_HEX to 1, 0 or paired. Run
+`node test/pocketic/run.cjs` for each case. The paired mode alternates
+order within one process, retaining 500 samples per path per instance.
+Run `bundle exec ruby test/pocketic/routes.rb` separately for the loopback
+latency probe. It uses no external hosts.

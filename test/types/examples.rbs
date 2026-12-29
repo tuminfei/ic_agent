@@ -1,0 +1,8 @@
+module LocalExample
+  def self.connect: () -> [IcAgent::Agent, String]
+  def self.mock: () -> IcAgent::Actor
+end
+
+module LEB128
+  def self.encode_unsigned: (Integer) -> untyped
+end

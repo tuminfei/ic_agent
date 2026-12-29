@@ -3,9 +3,16 @@
 A Ruby client for the Internet Computer (IC). Encode Candid arguments, bind
 a canister's DID to an Actor, sign requests and verify certified responses.
 
-[**SDK usage guide**](docs/sdk-guide.md) · [API reference](https://tuminfei.github.io/ic_agent/) · [Installation](#installation) · [Offline quick start](#offline-quick-start) ·
+[**SDK usage guide**](docs/sdk-guide.md) · [API reference](https://tuminfei.github.io/ic_agent/) · [Examples](examples/README.md) · [Installation](#installation) · [Offline quick start](#offline-quick-start) ·
 [IC compatibility](#ic-compatibility) · [Migration](docs/migration.md) ·
 [Performance](#performance-report) · [Tests](#development-and-offline-tests) · [MIT license](LICENSE.txt)
+
+## 1.6.0 release
+
+Try the [eleven runnable examples](examples/README.md), including local AI application mocks.
+The [new APIs](docs/sdk-guide.md#calling-applications-in-160) add high-level
+call budgets, binary argument encoding, a certified subnet directory and
+optional latency-based routing. Query verification remains per request.
 
 ## 1.5.0 release
 
@@ -48,7 +55,7 @@ decoded = IcAgent::Candid.decode_bytes(reply)
 
 ## IC compatibility
 
-For **ic_agent 1.0.0, 1.0.1, 1.1.0, 1.2.0, 1.3.0, 1.4.0, 1.4.1 and 1.5.0**, check the endpoints your gateway exposes.
+For **ic_agent 1.0.0, 1.0.1, 1.1.0, 1.2.0, 1.3.0, 1.4.0, 1.4.1, 1.5.0 and 1.6.0**, check the endpoints your gateway exposes.
 The SDK uses several versions of the [IC HTTPS interface](https://docs.internetcomputer.org/references/ic-interface-spec/https-interface/).
 A successful status request alone does not establish query or update support.
 No minimum replica build or dfx version has been established.
@@ -94,7 +101,7 @@ simulated state. No mainnet writes are part of this test suite.
 | Component | Version and scope |
 | --- | --- |
 | CRuby | 3.4, 4.0 and 4.1.0 on Linux x86_64, Linux ARM64 and macOS ARM64 |
-| [PocketIC](test/pocketic/README.md) | Server 16.0.0 with `@dfinity/pic` 0.25.0. Two disposable instances exercise signed queries, updates, rejection and management calls. |
+| [PocketIC](test/pocketic/README.md) | Server 16.1.0 with `@dfinity/pic` 0.25.0. Two disposable instances exercise signed queries, updates, rejection and management calls. |
 | [Reference SDKs](test/interop/README.md) | Rust `ic-agent` 0.51.0 and JavaScript `@icp-sdk/core` 6.1.5 for selected signatures, principals, request IDs, Candid and certificate samples |
 | dfx | 0.30.1 supplied the Motoko compiler for the checked-in Counter fixture. Using the gem does not require dfx. |
 
@@ -110,6 +117,7 @@ simulated state. No mainnet writes are part of this test suite.
 | 1.4.0 | Binary blobs, chunked deployment and snapshot receipts. |
 | 1.4.1 | Fresh chunk inventory on same-second resume. |
 | 1.5.0 | Certified subnet discovery, binary uploads, deployment deadlines and snapshot downloads. |
+| 1.6.0 | Binary arguments, per-call budgets, certified subnet directory and optional latency routing. |
 
 Use Ruby 3.4.0 or later. For native build prerequisites, see
 [building from source](#building-a-candidate-from-source) below. Check the
@@ -117,15 +125,15 @@ Use Ruby 3.4.0 or later. For native build prerequisites, see
 [RubyGems listing](https://rubygems.org/gems/ic_agent) separately before
 selecting a version. A branch version may be unreleased.
 
-Install the 1.5.0 release from RubyGems or download the gem
+Install the 1.6.0 release from RubyGems or download the gem
 and its SHA-256 file from [GitHub Releases](https://github.com/tuminfei/ic_agent/releases).
 The [Docker image](https://hub.docker.com/r/tuminfei1981/ruby_ic_agent) contains
 the development environment and runs offline checks by default.
 
 ```sh
-gem install ic_agent -v 1.5.0
-ruby -e 'gem "ic_agent", "= 1.5.0"; require "ic_agent"; puts IcAgent::VERSION'
-docker pull tuminfei1981/ruby_ic_agent:1.5.0
+gem install ic_agent -v 1.6.0
+ruby -e 'gem "ic_agent", "= 1.6.0"; require "ic_agent"; puts IcAgent::VERSION'
+docker pull tuminfei1981/ruby_ic_agent:1.6.0
 ```
 
 ### Building a candidate from source

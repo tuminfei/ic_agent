@@ -22,7 +22,7 @@ module IcAgent
           'sender' => @identity.sender.bytes,
           'canister_id' => target,
           'method_name' => method_name,
-          'arg' => @binary_call ? arg.b.freeze : [arg].pack('H*'),
+          'arg' => (@binary_call || @binary_input) ? arg.b.freeze : [arg].pack('H*'),
           'ingress_expiry' => get_expiry_date
         }
         request['nonce'] = update_nonce if kind == :call && !@nonce_factory.nil?

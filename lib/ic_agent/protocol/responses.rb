@@ -71,10 +71,10 @@ module IcAgent
         raise DecodeError.new('Malformed update certificate', cause_class: e.class), cause: nil
       end
 
-      def decode_cbor(bytes)
+      def decode_cbor(bytes, max_items: nil)
         raise ProtocolError, 'Expected CBOR bytes' unless bytes.is_a?(String)
 
-        CBOR.decode(bytes)
+        CBOR.decode(bytes, max_items: max_items)
       rescue CBOR::MalformedFormatError => e
         raise DecodeError.new('Invalid CBOR response', cause_class: e.class), cause: nil
       end

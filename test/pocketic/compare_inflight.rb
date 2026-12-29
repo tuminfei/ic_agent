@@ -18,7 +18,7 @@ abort 'No benchmark logs supplied' if groups.empty?
 report = groups.map do |(version, transport, native, experiment, width), runs|
   times = runs.flat_map { |r| r.fetch('seconds') }.sort
   valid = runs.all? { |r| r.fetch('count') == r.fetch('seconds').size }
-  abort 'Incomplete group' unless valid && runs.size == 2 && (!native || times.size >= 1000)
+  abort 'Incomplete group' unless valid && [2, 4].include?(runs.size) && (!native || times.size >= 1000)
 
   stats = [50, 95, 99].to_h { |p| ["p#{p}_ms", (times.fetch((p * times.size / 100.0).ceil - 1) * 1000).round(3)] }
   duration = runs.sum { |r| r.fetch('count') / r.fetch('qps') }

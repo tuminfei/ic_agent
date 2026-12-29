@@ -21,16 +21,17 @@ module IcAgent
       size.times { @slots << [] }
     end
 
-    def request(method, path, body: nil, read_timeout: @read_timeout)
+    def request(method, path, body: nil, read_timeout: @read_timeout, &before_send)
       read_timeout = [read_timeout, @read_timeout].compact.min if method == :post
       message = { get: Net::HTTP::Get, post: Net::HTTP::Post }.fetch(method).new(path, HttpTransport::HEADERS)
       message.body = body&.b
-      slot = @slots.pop
+      slot = checkout(&before_send)
       raise TransportError, 'Pool closed' unless slot
 
       http = slot.pop || connect
       http.read_timeout = read_timeout
       http.write_timeout = read_timeout
+      before_send&.call
       result = http.request(message)
       response = HttpTransport::Response.new(result.code.to_i, result.each_header.to_h, result.body.to_s.b)
       slot << http
@@ -55,6 +56,16 @@ module IcAgent
     end
 
     private
+
+    def checkout
+      return @slots.pop unless block_given?
+
+      loop do
+        yield
+        slot = @slots.pop(timeout: 0.05)
+        return slot if slot || @slots.closed?
+      end
+    end
 
     def connect
       http = Net::HTTP.new(@origin.hostname, @origin.port)

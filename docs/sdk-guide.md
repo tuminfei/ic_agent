@@ -12,11 +12,11 @@ and a status check fit together.
 
 ## Install
 
-Use CRuby 3.4 or later. These examples target **ic_agent 1.5.0**. For a Bundler application, add the gem to your
+Use CRuby 3.4 or later. These examples target **ic_agent 1.6.0**. For a Bundler application, add the gem to your
 Gemfile and run `bundle install`.
 
 ```ruby
-gem 'ic_agent', '1.5.0'
+gem 'ic_agent', '1.6.0'
 ```
 
 To work from a local checkout, replace the Gemfile entry above, adjusting
@@ -543,3 +543,58 @@ Use `offset:` to select the source window and `kind:` to choose
 private and discard it on failure. No automatic retry occurs. For individual
 receipts use `read_canister_snapshot_data(id, snapshot, offset: 0, length: n)`.
 Its wait result contains a binary String at `dig(0, 'value', 'chunk')`.
+
+## Calling applications in 1.6.0
+
+Use the [runnable examples](../examples/README.md) from a matching checkout.
+The built-in Agent sends binary Candid directly and still returns decoded values.
+An Actor returns an array, while Interface unwraps a single return value.
+Use a separate options object so a record can still have a field named timeout.
+
+```ruby
+# agent, id and did belong to your local counter.
+options = IcAgent::CallOptions.new(timeout: 10, cancelled: -> { false })
+counter = IcAgent::Actor.new(agent, id, did, options: options)
+value, = counter.get
+ledger = IcAgent::Interface.new('ICRC-1', options: options)
+```
+
+A fresh budget starts before argument encoding on each invocation. It excludes
+DID discovery. Encoding and synchronous callbacks are not interruptible.
+Cancellation is cooperative. The built-in pool checks cancellation while
+queued and again before sending. A request already on the wire may finish
+before the next check. Custom transports may not interrupt their queues.
+If a cancellation callback fails while waiting for an accepted update,
+UnknownOutcomeError carries the original request ID and exception class. Preserve the effective route and original ID after submission.
+Resume status checks with the same identity. Never replay an uncertain write.
+Generated clients accept the same constructor keyword after regeneration.
+
+`IcAgent::SystemState.subnets(agent)` reads a complete list of subnet IDs from
+the root subnet. `IcAgent::SystemState.subnet_type(agent, id)` performs a fresh
+root read and returns a type string, or nil for proven absence. Pruned directory
+labels, unsupported types and incomplete proofs raise VerificationError.
+Use subnet_for_canister for a single target. Directory reads do not issue separate metrics queries. They accept up to
+4 MiB per response, 131,072 CBOR items per layer and 4,096 directory entries.
+A CBOR limit violation raises DecodeError.
+
+To sample gateway latency, pass `strategy: :latency` to RouteProvider.new
+with your trusted HTTPS origins. Successful requests update a moving average.
+The provider samples alternatives periodically and retains the existing cooldown.
+Round robin remains the default. Close the provider in an ensure block.
+
+## AI applications
+
+Run `node test/pocketic/examples.cjs ai/chat ai/tools` after
+[local setup](../examples/README.md#local-network-and-simulated-ai).
+These deterministic, non-streaming examples call a custom application using
+updates. The application owns authorization, model selection and payment.
+External ingress cannot attach cycles like an inter-canister call.
+Do not assume direct access to the shared inference service.
+
+The separate [upstream fixture](../test/fixtures/ai/llm.did) describes v1_chat.
+A present optional vector uses two array layers. Use [] for absent and [[]]
+for present but empty. A reply may include tool calls without text.
+Keep history on the caller, validate tool names and arguments against a local
+allowlist, and correlate results by ID. Keep prompts, replies and tool arguments
+out of logs. A verified reply authenticates the application response, not the
+factual accuracy of generated text.

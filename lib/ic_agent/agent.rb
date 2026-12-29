@@ -132,6 +132,49 @@ module IcAgent
       operation_copy.bounded_query(canister_id, method_name, arg, return_type, effective_canister_id, timeout, cancelled)
     end
 
+    # Binary Candid input with the same typed reply as query_raw/update_raw.
+    def invoke_candid(operation, id, name, bytes, returns, route, timeout: nil, cancelled: nil)
+      raise ArgumentError, 'Expected binary String' unless bytes.is_a?(String) && bytes.encoding == Encoding::BINARY
+
+      raise ArgumentError, 'Expected cancellation callback' unless cancelled.nil? || cancelled.respond_to?(:call)
+      if !timeout.nil? && !(timeout.is_a?(Numeric) && timeout.real? && timeout.finite? && timeout.positive?)
+        raise ArgumentError, 'Invalid Candid timeout'
+      end
+
+      operation_copy.run_candid(operation, id, name, bytes, returns, route, timeout, cancelled)
+    end
+
+    def run_candid(operation, id, name, bytes, returns, route, timeout, cancelled)
+      @binary_input = true
+      case operation
+      when :query_raw then bounded_query(id, name, bytes, returns, route, timeout, cancelled)
+      when :update_raw
+        return run_update(id, name, bytes, returns, route) unless timeout || cancelled
+
+        timeout ||= DEFAULT_POLL_TIMEOUT_SECS
+        deadline = monotonic + timeout
+        receipt = run_submission(id, name, bytes, returns, route, timeout, true, cancelled)
+        remaining = deadline - monotonic
+        unless remaining.positive?
+          raise UnknownOutcomeError.new('Deadline after submission', request_id: receipt.request_id)
+        end
+
+        guard = lambda do
+          cancelled.call
+        rescue StandardError => e
+          raise UnknownOutcomeError.new('Cancellation check failed after submission',
+                                        request_id: receipt.request_id, cause_class: e.class), cause: nil
+        end if cancelled
+        # This operation owns its Agent copy. Status reads may queue behind
+        # another request after the write has already been accepted.
+        @query_budget = -> { check_cancelled(guard, receipt.request_id) } if guard
+        receipt.wait(timeout: remaining, cancelled: guard)
+      else raise ArgumentError, 'Unsupported Candid operation'
+      end
+    end
+
+    protected :run_candid
+
     def query_bytes(canister_id, method_name, bytes, effective_canister_id = nil, timeout: nil, cancelled: nil)
       operation_copy.run_bytes(:query, canister_id, method_name, bytes, effective_canister_id, timeout: timeout, cancelled: cancelled)
     end
@@ -237,21 +280,33 @@ module IcAgent
     #
     # @param canister_id [String] The ID of the target canister.
     # @param paths [Array] The paths to read from the canister's state.
-    # @param [TrueClass] bls_verify
+    # @param bls_verify [Boolean] verify the state certificate before returning it
+    # @param max_bytes [Integer, nil] maximum encoded HTTP body size
+    # @param max_items [Integer, nil] item cap for each of the envelope and certificate
+    # @param root_only [Boolean] reject delegations and require verification
     # @return [Object] The decoded response from the canister.
-    def read_state_raw(canister_id, paths, bls_verify = true)
+    def read_state_raw(canister_id, paths, bls_verify = true, max_bytes: nil, max_items: nil, root_only: false)
+      unless [max_bytes, max_items].compact.all? { |n| n.is_a?(Integer) && n >= 0 }
+        raise ArgumentError, 'Expected nonnegative state budgets'
+      end
       req_id, data = signed_state(canister_id, paths)
       ret = read_state_endpoint(canister_id, data)
+      raise ProtocolError, 'Expected CBOR bytes' unless ret.is_a?(String)
+      raise VerificationError, 'State response exceeds budget' if max_bytes && ret.bytesize > max_bytes
+
       if ['Invalid path requested.', 'Could not parse body as read request: invalid type: byte array, expected a sequence'].include?(ret)
         raise ProtocolError, 'Invalid read_state request'
       end
 
-      encoded = tagged_map(decode_cbor(ret))['certificate']
+      limits = max_items ? { max_items: max_items } : {}
+      encoded = tagged_map(decode_cbor(ret, **limits))['certificate']
       raise ProtocolError, 'Missing read_state certificate' unless encoded.is_a?(String)
 
-      cert = Certification.decode(encoded)
+      cert = Certification.decode(encoded, **limits)
       tagged_map(cert)
-      verify_certificate(cert, canister_id) if bls_verify
+      raise VerificationError, 'Delegated directory' if root_only && Certificate.delegation(cert)
+
+      verify_certificate(cert, canister_id) if bls_verify || root_only
       cert
     rescue CBOR::MalformedFormatError => e
       raise DecodeError.new('Malformed state certificate', request_id: req_id, cause_class: e.class), cause: nil
@@ -286,9 +341,10 @@ module IcAgent
       poll_until(canister_id, req_id, delay, timeout)
     end
 
-    def submit(effective_id, request_id, envelope)
+    def submit(effective_id, request_id, envelope, &before_send)
       if @client.respond_to?(:submit)
-        transport { @client.submit(effective_id, request_id, envelope) }
+        before_send = nil unless @client.is_a?(Client) && @client.method(:submit).owner == Client
+        transport { @client.submit(effective_id, request_id, envelope, &before_send) }
       else
         call_endpoint(effective_id, request_id, envelope)
         nil

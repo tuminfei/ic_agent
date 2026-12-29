@@ -134,3 +134,72 @@ RSpec.describe IcAgent::SystemState do
     end
   end
 end
+
+RSpec.describe 'Root subnet directory' do
+  let(:agent) { instance_double(IcAgent::Agent, root_key: 'test'.b) }
+  let(:root) { OpenSSL::Digest.digest('SHA224', 'test') + "\x02".b }
+  let(:id) { IcAgent::Principal.new(bytes: root).to_str }
+  let(:state) { IcAgent::SystemState }
+
+  def directory(branch)
+    cert = IcAgent::CBOR::Tagged.new(55_799, { 'tree' => [2, 'subnet'.b, branch] })
+    expect(agent).to receive(:read_state_raw).with(an_instance_of(IcAgent::Subnet), [['subnet']], max_bytes: 4 << 20, max_items: 131_072, root_only: true)
+      .once.and_return(cert)
+  end
+
+  it 'bounds the response before decoding a certificate' do
+    client = instance_double(IcAgent::Client)
+    reader = IcAgent::Agent.new(IcAgent::Identity.anonymous, client)
+    expect(client).to receive(:read_state).once.and_return('x'.b * ((4 << 20) + 1))
+    expect { state.subnets(reader) }.to raise_error(IcAgent::VerificationError, /budget/)
+  end
+
+  it 'bounds nested directory items independently of the envelope size' do
+    client = instance_double(IcAgent::Client)
+    reader = IcAgent::Agent.new(IcAgent::Identity.anonymous, client)
+    body = IcAgent::CBOR.encode('tree' => [2, 'subnet'.b, [2, root, Array.new(131_073, 0)]])
+    envelope = IcAgent::CBOR.encode(IcAgent::CBOR::Tagged.new(55_799, { 'certificate' => body }))
+    expect(envelope.bytesize).to be < (4 << 20)
+    expect(client).to receive(:read_state).once.and_return(envelope)
+    expect(reader).not_to receive(:verify)
+    expect { state.subnets(reader) }.to raise_error(IcAgent::DecodeError)
+  end
+
+  it 'rejects a delegated directory before traversing a parent certificate' do
+    client = instance_double(IcAgent::Client)
+    reader = IcAgent::Agent.new(IcAgent::Identity.anonymous, client)
+    body = IcAgent::CBOR.encode('delegation' => { 'certificate' => 'unexpected'.b })
+    envelope = IcAgent::CBOR.encode(IcAgent::CBOR::Tagged.new(55_799, { 'certificate' => body }))
+    expect(client).to receive(:read_state).once.and_return(envelope)
+    expect(reader).not_to receive(:verify)
+    expect { state.subnets(reader) }.to raise_error(IcAgent::VerificationError, /Delegated/)
+  end
+
+  it 'counts all CBOR items across sibling branches' do
+    wire = IcAgent::CBOR.encode([[0], [1]])
+    expect(IcAgent::CBOR.decode(wire, max_items: 5)).to eq([[0], [1]])
+    expect { IcAgent::CBOR.decode(wire, max_items: 4) }.to raise_error(IcAgent::CBOR::MalformedFormatError)
+    expect { IcAgent::CBOR.decode(wire, max_items: -1) }.to raise_error(ArgumentError)
+  end
+
+  it 'rejects missing root, duplicate IDs and pruned labels' do
+    item = [2, root, [0]]
+    [[2, 'bad', [0]], [1, item, item], [1, item, [4, 'x' * 32]]].each do |branch|
+      directory(branch)
+      expect { state.subnets(agent) }.to raise_error(IcAgent::VerificationError)
+    end
+  end
+
+  it 'distinguishes known, absent, unknown and incomplete types' do
+    %w[application verified_application system cloud_engine].each do |kind|
+      directory([2, root, [2, 'type', [3, kind]]])
+      expect(state.subnet_type(agent, id)).to eq(kind)
+    end
+    directory([2, root, [0]])
+    expect(state.subnet_type(agent, id)).to be_nil
+    [[4, 'x' * 32], [2, 'type', [3, 'future']]].each do |fields|
+      directory([2, root, fields])
+      expect { state.subnet_type(agent, id) }.to raise_error(IcAgent::VerificationError)
+    end
+  end
+end

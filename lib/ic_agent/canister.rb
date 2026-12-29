@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative 'ast/compiler'
+require_relative 'typed_call'
 
 module IcAgent
   class Canister
@@ -12,7 +13,8 @@ module IcAgent
     # - candid: (Optional) The Candid description of the canister. If not provided, it will be queried.
     attr_reader :did_source, :did_sha256
 
-    def initialize(agent, canister_id, candid = nil, version: nil, cache: {}, metadata: nil)
+    def initialize(agent, canister_id, candid = nil, version: nil, cache: {}, metadata: nil, options: nil)
+      @options = TypedCall.validate(options)
       @agent = agent
       @canister_id = canister_id
       @did_source, @candid = resolve_did(candid, version, cache, metadata)
@@ -37,7 +39,7 @@ module IcAgent
         route = values.first['canister_id'] || values.first[:canister_id] || route
       end
       operation = %w[query composite_query].include?(mode) ? :query_raw : :update_raw
-      result = @agent.public_send(operation, @canister_id, name.to_s, Candid.encode(args), returns, route)
+      result = TypedCall.invoke(@agent, operation, @canister_id, name.to_s, args, returns, route, @options)
       result.is_a?(Array) ? result.map { |item| item.fetch('value') } : result
     end
 

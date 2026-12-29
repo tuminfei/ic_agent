@@ -96,3 +96,32 @@ RSpec.describe IcAgent::RouteProvider do
     reader&.join
   end
 end
+
+RSpec.describe 'Passive latency routing' do
+  it 'learns from requests, explores again, and never replays a failed write' do
+    clock = 0.0
+    visited = []
+    origins = %w[https://slow.example https://fast.example]
+    provider = IcAgent::RouteProvider.new(origins, strategy: :latency, clock: -> { clock }) do |url|
+      pool = Object.new
+      pool.define_singleton_method(:close) {}
+      pool.define_singleton_method(:request) do |_, path, **|
+        visited << url
+        raise IcAgent::TransportError if path.end_with?('/call')
+
+        clock += url == origins.first ? 0.2 : 0.01
+        IcAgent::HttpTransport::Response.new(200, {}, 'ok')
+      end
+      pool
+    end
+    client = IcAgent::Client.new(transport: provider, read_retries: 2)
+    64.times { client.status }
+    expect(visited.count(origins.first)).to eq(3)
+    expect { client.submit('aaaaa-aa', 'x'.b * 32, ''.b) }.to raise_error(IcAgent::UnknownOutcomeError)
+    expect(visited.size).to eq(65)
+    client.status
+    expect(visited.last).to eq(origins.first)
+  ensure
+    provider&.close
+  end
+end
