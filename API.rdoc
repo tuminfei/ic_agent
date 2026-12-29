@@ -1,6 +1,6 @@
 = Internet Computer SDK for Ruby
 
-This reference follows the +main+ branch of +ic_agent+. For installation
+This reference follows the +main+ branch of the SDK. For installation
 and end-to-end examples, see the
 {SDK guide}[https://github.com/tuminfei/ic_agent/blob/main/docs/sdk-guide.md].
 For a released version, see the
