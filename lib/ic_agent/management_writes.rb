@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'securerandom'
+
 module IcAgent
   module Standards
     class Management
@@ -70,6 +72,17 @@ module IcAgent
         value.bytes
       end
 
+      # stored_chunks is an update. Same-expiry calls can otherwise return
+      # an old inventory after a confirmed upload. Scope the nonce to this
+      # read so neither the shared Agent nor other writes change policy.
+      def submitter_for(method)
+        return @agent unless method == 'stored_chunks' && @agent.is_a?(Agent) && @agent.nonce_factory.nil?
+
+        reader = @agent.clone(freeze: false)
+        reader.nonce_factory = -> { SecureRandom.random_bytes(16) }
+        reader
+      end
+
       def write(method, id, fields = {})
         route = Principal.from_str(id).to_str
         key = method == 'install_chunked_code' ? 'target_canister' : 'canister_id'
@@ -79,7 +92,7 @@ module IcAgent
         schema = inputs.fetch(0).fields.dup
         %w[chunk arg].each { |name| schema[name] = Candid::BaseTypes.blob if schema.key?(name) }
         payload = Candid.encode([{ type: Candid::BaseTypes.record(schema), value: fields.merge(key => route) }])
-        @agent.submit_update(@id, method, payload, returns, route)
+        submitter_for(method).submit_update(@id, method, payload, returns, route)
       end
     end
   end

@@ -12,14 +12,14 @@ and a status check fit together.
 
 ## Install
 
-Use CRuby 3.4 or later. Examples work with the **1.3.0 release** unless marked **1.4 development**. For a Bundler application, add the gem to your
+Use CRuby 3.4 or later. Examples work with the **1.4.0 release** unless marked **1.4.1 development**. For a Bundler application, add the gem to your
 Gemfile and run `bundle install`.
 
 ```ruby
-gem 'ic_agent', '1.3.0'
+gem 'ic_agent', '1.4.0'
 ```
 
-For **1.4 development**, use the local checkout containing the candidate
+For **1.4.1 development**, use the local checkout containing the candidate
 code. Replace the Gemfile entry above with the following line, adjusting
 the path relative to your application's Gemfile.
 
@@ -376,9 +376,9 @@ The SDK verifies the result. Keep private inputs out of logs and source
 control. A new key changes the sender. Preserve the original identity for
 outstanding updates. This is independent of canister threshold services.
 
-## Binary blobs and deployment (1.4 development)
+## Binary blobs and deployment (1.4 release)
 
-Use the local checkout described under [Install](#install). To pass a
+To pass a
 binary String without an intermediate byte array, explicitly select the
 blob view. The wire type remains `vec nat8`.
 
@@ -443,6 +443,18 @@ Other operations use the return types from
 `IcAgent::Interface.new('ic').signature(method)[2]`. If status is no longer
 available, reconcile the journal and deployed state before a new decision.
 A matching module hash alone cannot prove a particular upgrade ran.
+
+### Resuming a chunk upload (1.4.1 development)
+
+First reconcile the interrupted upload using its original request ID,
+sender and store route. Confirm the returned chunk hash. Only continue
+the plan if you know installation has not been submitted. If an installation
+might already have been sent, reconcile that request instead.
+
+With the default Agent, each new management `stored_chunks` call uses a
+fresh nonce, even when its expiry is the same as the previous call.
+If you configure a nonce factory, return a distinct binary value for each
+new call. Status recovery uses the original ID and never resubmits the write.
 
 ### Snapshots
 

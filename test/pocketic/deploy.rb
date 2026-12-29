@@ -24,13 +24,20 @@ module DeployCheck
     target = { 'canister_id' => second }
     service.call('install_code', target.merge('wasm_module' => File.binread(path).bytes, 'arg' => [],
                                               'mode' => { 'install' => nil }, 'sender_canister_version' => []))
-    large_upgrade(agent, IcAgent::Deployment.new(agent, second, store: id), second, path)
+    large_upgrade(agent, id, second, path)
     service.call('stop_canister', target)
     service.call('delete_canister', target)
     puts 'PASS PocketIC chunk install, upgrade, reuse, receipts and certified module hash'
   end
 
-  def self.large_upgrade(agent, deployment, id, path)
+  def self.large_upgrade(agent, store, id, path)
+    # Keep both inventory updates in the same expiry bucket on slow runners too.
+    agent = agent.clone(freeze: false)
+    expiry = agent.get_expiry_date
+    agent.define_singleton_method(:get_expiry_date) { expiry }
+    agent.nonce_factory = nil
+
+    deployment = IcAgent::Deployment.new(agent, id, store: store)
     # A custom section creates two identical full chunks and a trailing partial chunk.
     Tempfile.create('counter') do |file|
       file.binmode
@@ -41,14 +48,16 @@ module DeployCheck
       plan = deployment.plan(file.path, mode: :upgrade, persistence: :keep)
       abort 'Expected duplicate chunks' unless plan.hashes.size == 4 && plan.hashes.uniq.size == 3
 
+      original_listing = interrupt_and_reconcile(agent, deployment, plan)
       original = agent.client.method(:submit)
-      installs = 0
+      submissions = Hash.new(0)
       agent.client.define_singleton_method(:submit) do |route, rid, body|
         response = original.call(route, rid, body)
         content = IcAgent::CBOR.decode(body)
         content = content.value if content.is_a?(IcAgent::CBOR::Tagged)
-        if content.dig('content', 'method_name') == 'install_chunked_code'
-          installs += 1
+        method = content.dig('content', 'method_name')
+        submissions[method] += 1
+        if method == 'install_chunked_code'
           raise IcAgent::TransportError, 'Simulated lost install reply'
         end
         response
@@ -63,10 +72,35 @@ module DeployCheck
       ensure
         agent.client.singleton_class.remove_method(:submit)
       end
-      abort 'Duplicate upload or install' unless steps.count { |step| step.first == :upload_chunk } == 3 && installs == 1
+      abort 'Unexpected listing route' unless steps.first.take(2) == [:stored_chunks, store]
+      abort 'Repeated listing ID' if steps.first.last == original_listing
+      expected = { 'stored_chunks' => 1, 'upload_chunk' => 2, 'install_chunked_code' => 1 }
+      abort 'Unexpected resume submissions' unless submissions == expected
       abort 'Wrong installed hash' unless IcAgent::SystemState.canister_module_hash(agent, id) == plan.module_hash.unpack1('H*')
-      puts 'PASS PocketIC four chunks, three uploads, one lost install reply recovered by ID'
+      puts 'PASS PocketIC four chunks, one confirmed plus two resumed uploads, one install recovered by ID'
     end
+  end
+
+  def self.interrupt_and_reconcile(agent, deployment, plan)
+    listing = nil
+    upload = nil
+    deployment.execute(plan) do |method, _, route, rid|
+      abort 'Unexpected chunk store' unless route == plan.store
+      listing = rid if method == :stored_chunks
+      next unless method == :upload_chunk
+
+      upload = rid
+      raise IOError, 'Simulated journal interruption'
+    end
+    abort 'Expected interrupted upload'
+  rescue IcAgent::UnknownOutcomeError => e
+    abort 'Missing upload receipt' unless listing && upload && upload == e.request_id
+
+    types = IcAgent::Interface.new('ic').signature('upload_chunk')[2]
+    reply = agent.resume_update(plan.store, upload, types).wait
+    abort 'First chunk unconfirmed' unless reply.dig(0, 'value', 'hash') == plan.hashes.first.bytes
+
+    listing
   end
 
   def self.snapshots(agent, id, args, path)
