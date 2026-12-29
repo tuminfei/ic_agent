@@ -62,3 +62,14 @@ prime256v1 identity. Rust imports PKCS#8 and Go imports SEC1 over stdin.
 Both return the public DER, sender, request ID, signature and encoded text.
 The Ruby harness checks them in memory. Do not capture peer stdin.
 The JS peer still covers Ed25519 and secp256k1 only.
+
+## v1.6 replay
+
+Run `(cd test/interop && shasum -a 256 -c SHA256SUMS)` before the replay.
+The checksums pin the JS, Rust and Go dependency locks and the management
+interface inventory. For a second Go lane copy the Go harness to a temporary
+directory, select agent-go v0.9.2 there, and verify its Go module sum
+`h1:hu57Zc+Egu5DvsK3eLh7DsJsHFgA8jPYcAbOyrmqRI0=` before building.
+Set IC_GO_CHECK to that absolute peer path. Keep its nonzero result separate
+from alpha. The Unicode record mismatch must remain visible alongside the
+remaining vector results.

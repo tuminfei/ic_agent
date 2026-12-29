@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'json'
+require_relative 'typed_call'
 
 module IcAgent
   # Only package-owned descriptors are loadable. No remote DID resolution.
@@ -11,7 +12,8 @@ module IcAgent
     SCHEMA_LOCK = Mutex.new
     private_constant :SCHEMAS, :SCHEMA_LOCK
 
-    def initialize(name)
+    def initialize(name, options: nil)
+      @options = options
       raise ArgumentError, 'Unknown interface' unless SOURCES.include?(name)
 
       schema = SCHEMA_LOCK.synchronize do
@@ -37,7 +39,7 @@ module IcAgent
       raise ProtocolError, 'Expected query method' if read_only && operation != :query_raw
 
       args = types.zip(values).map { |type, value| { type: type, value: value } }
-      result = agent.public_send(operation, id, name.to_s, Candid.encode(args), returns, route)
+      result = TypedCall.invoke(agent, operation, id, name.to_s, args, returns, route, @options)
       raise ProtocolError, 'Unexpected response shape' unless result.is_a?(Array) && result.size == returns.size
 
       items = result.map { |item| item.fetch('value') }

@@ -49,6 +49,15 @@ RSpec.describe IcAgent::Codegen do
     expect(calls.first).not_to eq(calls.last)
   end
 
+  it 'passes a fresh cancellation check through a generated client' do
+    generate('service : { read : () -> (nat) query }', 'Bounded')
+    transport = instance_double(IcAgent::Client)
+    agent = IcAgent::Agent.new(IcAgent::Identity.anonymous, transport)
+    expect(transport).not_to receive(:query)
+    options = IcAgent::CallOptions.new(cancelled: -> { true })
+    expect { client('Bounded').new(agent, 'aaaaa-aa', options: options).read }.to raise_error(IcAgent::TimeoutError)
+  end
+
   it 'handles recursion and reserved names through invoke' do
     source = 'type List = opt record { value : nat; next : List }; service : { go : (List) -> (); "class" : () -> () query }'
     generate(source, 'Recursive')

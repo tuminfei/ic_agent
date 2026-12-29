@@ -1,0 +1,177 @@
+[
+  {
+    "side": "request",
+    "value": {
+      "model": "mock",
+      "messages": [
+        {
+          "user": {
+            "content": "天气？"
+          }
+        },
+        {
+          "assistant": {
+            "content": [],
+            "tool_calls": [
+              {
+                "id": "1",
+                "function": {
+                  "name": "weather",
+                  "arguments": [
+                    {
+                      "name": "city",
+                      "value": "上海"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "tool": {
+            "tool_call_id": "1",
+            "content": "晴"
+          }
+        }
+      ],
+      "tools": []
+    },
+    "hex": "4449444c186d716e006e716c0381d6d9980401bae5a3e80471fc91f4f805026d036e046c03bae5a3e80471f3f7bb880605dfa28a930b016d066e076c03cbe4fdc70471aafdfa8b0508fc91f4f805026b0198d6caa201096d0a6e0b6c02b99adecb0171f5b997bb09716c01b99adecb01716c02f1fee18d0371cbe4fdc704716d0f6c02cbe4fdc70471d6fedcf40e106c02dbb7017198d6caa201116d126c02b99adecb0102aecdecea02136b04d8b685e8040dcba4b6ed040edef3aae60c14efad8a970f0e6d156c03a9c7e062719ba4baa1010cccb1f7a703160117046d6f636b00030109e5a4a9e6b094efbc9f020001013107776561746865720106e4b88ae6b5b704636974790003e699b40131"
+  },
+  {
+    "side": "request",
+    "value": {
+      "model": "mock",
+      "messages": [
+        {
+          "user": {
+            "content": "天气？"
+          }
+        },
+        {
+          "assistant": {
+            "content": [],
+            "tool_calls": [
+              {
+                "id": "1",
+                "function": {
+                  "name": "weather",
+                  "arguments": [
+                    {
+                      "name": "city",
+                      "value": "上海"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "tool": {
+            "tool_call_id": "1",
+            "content": "晴"
+          }
+        }
+      ],
+      "tools": [
+        []
+      ]
+    },
+    "hex": "4449444c186d716e006e716c0381d6d9980401bae5a3e80471fc91f4f805026d036e046c03bae5a3e80471f3f7bb880605dfa28a930b016d066e076c03cbe4fdc70471aafdfa8b0508fc91f4f805026b0198d6caa201096d0a6e0b6c02b99adecb0171f5b997bb09716c01b99adecb01716c02f1fee18d0371cbe4fdc704716d0f6c02cbe4fdc70471d6fedcf40e106c02dbb7017198d6caa201116d126c02b99adecb0102aecdecea02136b04d8b685e8040dcba4b6ed040edef3aae60c14efad8a970f0e6d156c03a9c7e062719ba4baa1010cccb1f7a703160117046d6f636b0100030109e5a4a9e6b094efbc9f020001013107776561746865720106e4b88ae6b5b704636974790003e699b40131"
+  },
+  {
+    "side": "request",
+    "value": {
+      "model": "mock",
+      "messages": [
+        {
+          "user": {
+            "content": "天气？"
+          }
+        },
+        {
+          "assistant": {
+            "content": [],
+            "tool_calls": [
+              {
+                "id": "1",
+                "function": {
+                  "name": "weather",
+                  "arguments": [
+                    {
+                      "name": "city",
+                      "value": "上海"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "tool": {
+            "tool_call_id": "1",
+            "content": "晴"
+          }
+        }
+      ],
+      "tools": [
+        [
+          {
+            "function": {
+              "name": "weather",
+              "description": [],
+              "parameters": [
+                [
+                  {
+                    "type": "object",
+                    "properties": [],
+                    "required": []
+                  }
+                ]
+              ]
+            }
+          }
+        ]
+      ]
+    },
+    "hex": "4449444c186d716e006e716c0381d6d9980401bae5a3e80471fc91f4f805026d036e046c03bae5a3e80471f3f7bb880605dfa28a930b016d066e076c03cbe4fdc70471aafdfa8b0508fc91f4f805026b0198d6caa201096d0a6e0b6c02b99adecb0171f5b997bb09716c01b99adecb01716c02f1fee18d0371cbe4fdc704716d0f6c02cbe4fdc70471d6fedcf40e106c02dbb7017198d6caa201116d126c02b99adecb0102aecdecea02136b04d8b685e8040dcba4b6ed040edef3aae60c14efad8a970f0e6d156c03a9c7e062719ba4baa1010cccb1f7a703160117046d6f636b01010007776561746865720101066f626a656374000000030109e5a4a9e6b094efbc9f020001013107776561746865720106e4b88ae6b5b704636974790003e699b40131"
+  },
+  {
+    "side": "reply",
+    "value": {
+      "message": {
+        "content": [],
+        "tool_calls": [
+          {
+            "id": "1",
+            "function": {
+              "name": "weather",
+              "arguments": [
+                {
+                  "name": "city",
+                  "value": "上海"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "hex": "4449444c086e716c02f1fee18d0371cbe4fdc704716d016c02cbe4fdc70471d6fedcf40e026c02dbb7017198d6caa201036d046c02b99adecb0100aecdecea02056c01c7ebc4d0090601070001013107776561746865720106e4b88ae6b5b70463697479"
+  },
+  {
+    "side": "reply",
+    "value": {
+      "message": {
+        "content": [
+          "晴"
+        ],
+        "tool_calls": []
+      }
+    },
+    "hex": "4449444c086e716c02f1fee18d0371cbe4fdc704716d016c02cbe4fdc70471d6fedcf40e026c02dbb7017198d6caa201036d046c02b99adecb0100aecdecea02056c01c7ebc4d0090601070103e699b400"
+  }
+]

@@ -46,7 +46,12 @@ module CounterProfile
     count = Integer(ENV.fetch('IC_SAMPLES', '500'))
     raise 'Invalid sample count' unless count.between?(1, 10_000)
 
+    workers = nil
     [1, 4, 8, 16].each do |width|
+      if experiment && width > 1 && ENV['IC_REUSE_WORKERS'] == '1'
+        require_relative 'wave_workers'
+        workers = reader.wave_workers = WaveWorkers.new(width)
+      end
       reader.query_raw(id, 'get', args)
       calls.clear
       events&.clear
@@ -75,6 +80,8 @@ module CounterProfile
       minimum = experiment ? count + (count.to_f / width).ceil : count * 2
       abort 'Unexpected HTTP count' unless calls.size.between?(minimum, count * 2) && times.size == count
 
+      workers&.close
+      workers = nil
       sorted = Array.new(count) { times.pop }.sort
       puts JSON.generate(version: IcAgent::VERSION, transport: kind, native: !!backend, workers: width, count: count,
                          experiment: experiment, allocations: GC.stat(:total_allocated_objects) - allocated,
@@ -91,6 +98,7 @@ module CounterProfile
     end
   ensure
     IcAgent::Certification.define_singleton_method(:decode, decoder) if decoder
+    workers&.close
     transport.close if transport.respond_to?(:close)
   end
 end

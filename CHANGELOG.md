@@ -1,5 +1,12 @@
 # Changes
 
+## 1.6.0 (unreleased)
+
+- Encode high-level Candid arguments directly as bytes and preserve typed results.
+- Add per-call budgets to Actors, generated clients and Interface.
+- Read root-certified subnet IDs and types and optionally select routes by latency.
+- Add ten runnable examples including two simulated AI workflows.
+
 ## 1.5.0
 
 - Discover subnet membership through root-certified ranges and label the source of by-ID ranges.

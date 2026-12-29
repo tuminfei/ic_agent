@@ -29,6 +29,7 @@ module GoPeer
   end
 
   def vectors
+    failed = []
     t = IcAgent::Candid::BaseTypes
     {
       empty: [], blob: [t.vec(t.nat8), [0, 128, 255]], opt: [t.opt(t.text), ['ok']],
@@ -38,9 +39,13 @@ module GoPeer
       arg = IcAgent::Candid.encode(type ? [{ type: type, value: value }] : [])
       encoded = run(type: name, arg: arg)
       decoded = IcAgent::Candid.decode(encoded, type ? [type] : [])
-      abort "Go mismatch #{name}" unless arg == encoded && decoded.map { |v| v.fetch('value') } == (type ? [value] : [])
+      raise "Go mismatch" unless arg == encoded && decoded.map { |v| v.fetch('value') } == (type ? [value] : [])
 
       puts "PASS Go Candid #{name}"
+    rescue StandardError, SystemExit => e
+      warn "FAIL Go Candid #{name} (#{e.class})"
+      failed << name
     end
+    abort "Failed Go vectors: #{failed.join(', ')}" unless failed.empty?
   end
 end

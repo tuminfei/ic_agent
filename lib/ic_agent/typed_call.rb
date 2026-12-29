@@ -1,0 +1,42 @@
+# frozen_string_literal: true
+
+module IcAgent
+  class CallOptions
+    attr_reader :timeout, :cancelled
+
+    def initialize(timeout: DEFAULT_POLL_TIMEOUT_SECS, cancelled: nil)
+      unless timeout.is_a?(Numeric) && timeout.real? && timeout.finite? && timeout >= 0
+        raise ArgumentError, 'Expected a finite, nonnegative timeout'
+      end
+      raise ArgumentError, 'Expected cancellation callback' unless cancelled.nil? || cancelled.respond_to?(:call)
+
+      @timeout = timeout
+      @cancelled = cancelled
+      freeze
+    end
+  end
+
+  # Select the adapter before encoding. Never retry on dispatch errors.
+  module TypedCall
+    def self.invoke(agent, operation, id, name, args, returns, route, options)
+      unless options.nil? || options.is_a?(CallOptions)
+        raise ArgumentError, 'Expected CallOptions'
+      end
+      if agent.instance_of?(Agent) && agent.method(operation).owner == Agent
+        deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + options.timeout if options
+        raise TimeoutError, 'Cancelled before encoding' if options&.cancelled&.call
+
+        bytes = Candid.encode_bytes(args)
+        remaining = deadline - Process.clock_gettime(Process::CLOCK_MONOTONIC) if deadline
+        raise TimeoutError, 'Deadline reached before dispatch' if remaining && !remaining.positive?
+
+        agent.invoke_candid(operation, id, name, bytes, returns, route, timeout: remaining, cancelled: options&.cancelled)
+      else
+        raise ArgumentError, 'CallOptions require the built-in Agent' if options
+
+        agent.public_send(operation, id, name, Candid.encode(args), returns, route)
+      end
+    end
+  end
+  private_constant :TypedCall
+end

@@ -58,10 +58,10 @@ module IcAgent
 
     def render
       ruby = ["# frozen_string_literal: true",
-              "require 'ic_agent'", "", "class #{@name}", "  def initialize(agent, id)",
-              "    @actor = ::IcAgent::Actor.new(agent, id, #{@source.dump})", "  end",
+              "require 'ic_agent'", "", "class #{@name}", "  def initialize(agent, id, options: nil)",
+              "    @actor = ::IcAgent::Actor.new(agent, id, #{@source.dump}, options: options)", "  end",
               "", "  def invoke(name, *args)", "    @actor.invoke(name, *args)", "  end"]
-      sig = ["class #{@name}", "  def initialize: (::IcAgent::Agent, String) -> void",
+      sig = ["class #{@name}", "  def initialize: (::IcAgent::Agent, String, ?options: ::IcAgent::CallOptions?) -> void",
              "  def invoke: (String, *untyped) -> untyped"]
       @methods.sort.each do |method, (args, returns, _)|
         next unless method.match?(/\A[a-z][a-zA-Z0-9_]*\z/) && !RESERVED.include?(method)

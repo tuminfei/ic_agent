@@ -12,12 +12,20 @@ root = status.fetch('root_key')
 abort 'Expected a disposable root' if root == IcAgent::IC_ROOT_KEY
 identity = ENV['IC_P256'] == '1' ? IcAgent::Identity.new('', 'p256') : IcAgent::Identity.new
 agent = IcAgent::Agent.new(identity, client, nil, 240, root)
+if ENV['IC_TYPED_PROFILE']
+  require_relative 'typed_profile'
+  TypedProfile.run(port, root, id)
+  exit
+end
 if ENV['IC_SUBNETS'] == '1'
   info = IcAgent::SystemState.subnet_for_canister(agent, id)
   abort 'Wrong subnet' unless info.id == ARGV.fetch(2)
   other = IcAgent::SystemState.subnet_info(agent, ARGV.fetch(3))
   abort 'Expected distinct subnets' unless other.id != info.id && other.public_key != info.public_key
-  puts 'PASS certified multi-subnet routing'
+  directory = IcAgent::SystemState.subnets(agent)
+  abort 'Incomplete directory' unless directory.sort == ARGV.drop(2).sort
+  abort 'Incorrect type' unless IcAgent::SystemState.subnet_type(agent, info.id) == 'application'
+  puts 'PASS certified multi-subnet routing and directory'
 end
 args = IcAgent::Candid.encode([])
 get = -> { agent.query_raw(id, 'get', args).first.fetch('value') }

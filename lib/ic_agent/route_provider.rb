@@ -6,10 +6,15 @@ require_relative 'system_state'
 module IcAgent
   # Transport multiplexer. Only Client decides if an operation may be retried.
   class RouteProvider
-    Entry = Struct.new(:pool, :until_time, :active, :retired)
+    Entry = Struct.new(:pool, :until_time, :active, :retired, :latency)
     private_constant :Entry
 
-    def initialize(origins, clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) }, &factory)
+    def initialize(origins, strategy: :round_robin, clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) }, &factory)
+      raise ArgumentError, 'Invalid route strategy' unless %i[round_robin latency].include?(strategy)
+
+      @strategy = strategy
+      @selections = 0
+      @explore = 0
       @explicit = normalize(origins)
       @origins = @explicit
       @factory = factory || ->(url) { PersistentTransport.new(url) }
@@ -31,14 +36,16 @@ module IcAgent
 
     def request(method, path, **options)
       entry = acquire
+      started = @clock.call if @strategy == :latency
       response = entry.pool.request(method, path, **options)
       failed = [429, 503].include?(response.status)
+      elapsed = @clock.call - started if started && response.status.between?(200, 299)
       response
     rescue TransportError
       failed = true
       raise
     ensure
-      release(entry, failed) if entry
+      release(entry, failed, elapsed) if entry
     end
 
     def close
@@ -73,7 +80,18 @@ module IcAgent
 
         now = @clock.call
         order = @origins.rotate(@cursor)
-        url = order.find { |key| !@entries.key?(key) || @entries[key].until_time <= now } || order.first
+        available = order.select { |key| !@entries.key?(key) || @entries[key].until_time <= now }
+        url = available.first || order.first
+        if @strategy == :latency && available.size > 1
+          @selections += 1
+          # Explore the next eligible origin periodically, even after recovery.
+          if (@selections % 32).zero?
+            url = @origins.rotate(@explore).find { |key| available.include?(key) } if available.size > 2
+            @explore = (@origins.index(url) + 1) % @origins.size
+          else
+            url = available.min_by { |key| @entries[key]&.latency || -1 }
+          end
+        end
         @cursor = (@origins.index(url) + 1) % @origins.size
         entry = @entries[url] ||= Entry.new(@factory.call(url), 0, 0, false)
         entry.active += 1
@@ -81,9 +99,13 @@ module IcAgent
       end
     end
 
-    def release(entry, failed)
+    def release(entry, failed, elapsed)
       dispose = @lock.synchronize do
         entry.until_time = @clock.call + 2 if failed
+        entry.latency = Float::INFINITY if @strategy == :latency && !elapsed && !entry.latency
+        if elapsed
+          entry.latency = entry.latency&.finite? ? entry.latency * 0.8 + elapsed * 0.2 : elapsed
+        end
         entry.active -= 1
         entry.retired && entry.active.zero?
       end

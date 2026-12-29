@@ -52,11 +52,21 @@ module InflightExperiment
     end
   end
 
+  attr_accessor :wave_workers
+
   def query_many(requests, **options)
     return super if options[:concurrency] == 1 || (requests.is_a?(Array) && requests.size <= 1)
 
     batch = clone(freeze: false)
     batch.instance_variable_set(:@flights, Flights.new(@observer))
+    if @wave_workers
+      # All requests in the profile have the same immutable agent configuration.
+      batch.instance_variable_set(:@group, [@identity.sender.bytes.b.freeze, @root_key,
+                                            @client.object_id, @identity.object_id, @native_bls.object_id,
+                                            @verify_query_signatures].freeze)
+      return @wave_workers.run(IcAgent::QueryBatch.new(batch, requests, options.fetch(:concurrency),
+                                                      IcAgent::DEFAULT_POLL_TIMEOUT_SECS, nil, @observer))
+    end
     IcAgent::Agent.instance_method(:query_many).bind_call(batch, requests, **options)
   end
 
@@ -73,8 +83,9 @@ module InflightExperiment
   def read_state_endpoint(id, data)
     return super unless @share_subnet
 
-    key = [IcAgent::Route.endpoint(id, :read_state), @identity.sender.bytes.b.freeze, @root_key,
-           @client.object_id, @identity.object_id, @native_bls.object_id, @verify_query_signatures]
+    group = @group || [@identity.sender.bytes.b.freeze, @root_key, @client.object_id,
+                       @identity.object_id, @native_bls.object_id, @verify_query_signatures]
+    key = [IcAgent::Route.endpoint(id, :read_state), group]
     @flights.fetch(key, @query_budget) { super }
   end
 end

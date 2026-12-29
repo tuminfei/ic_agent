@@ -41,6 +41,7 @@ jobs:
           "${run[@]}" consumer > consumer.txt
           grep '^fixture=' consumer.txt
           diff -u developer.txt consumer.txt
+          "${run[@]}" -v "$PWD/examples:/examples:ro" -v "$PWD/test/examples.rb:/test/examples.rb:ro" consumer ruby /test/examples.rb
           "${run[@]}" sdk bash test/rake_groups.sh
           "${run[@]}" sdk bundle exec rake verify
       - name: Check candidate coverage and installed consumer
@@ -137,8 +138,8 @@ jobs:
           BUNDLE_FROZEN=true bundle install --jobs 3
           npm ci --ignore-scripts --prefix test/pocketic
           cd "$RUNNER_TEMP"
-          curl -fsSL --retry 3 -o pic.gz https://github.com/dfinity/pocketic/releases/download/16.0.0/pocket-ic-x86_64-linux.gz
-          echo '268ba79ec7fe9a563a575adf4983c69627093cce2711d142e476cdc7ad04249e  pic.gz' | sha256sum -c -
+          curl -fsSL --retry 3 -o pic.gz https://github.com/dfinity/pocketic/releases/download/16.1.0/pocket-ic-x86_64-linux.gz
+          echo '131219d90dcf9bf6f3ed8ee02d8f55504ea24a6db382f5680675b7bd6b7ed3bf  pic.gz' | sha256sum -c -
           gzip -dc pic.gz > pocket-ic
           chmod 700 pocket-ic
       - name: Check signed calls on isolated loopback
@@ -151,6 +152,10 @@ jobs:
                 IC_DEPLOY="$5" IC_SUBNETS="$5" IC_AGENT_RECOVERY="$5" IC_P256="$5" IC_MANAGEMENT_READS=1 BUNDLE_FROZEN=true bundle exec rake test:integration
             ' -- "$USER" "$PATH" "$HOME" "$RUNNER_TEMP" "$recovery"
           done
+          sudo unshare --net bash -ec '
+            ip link set lo up
+            exec sudo -u "$1" env PATH="$2" HOME="$3" POCKET_IC_BIN="$4/pocket-ic" BUNDLE_FROZEN=true node test/pocketic/examples.cjs
+          ' -- "$USER" "$PATH" "$HOME" "$RUNNER_TEMP"
   native-verification:
     runs-on: ubuntu-24.04
     timeout-minutes: 20

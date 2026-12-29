@@ -3,9 +3,16 @@
 A Ruby client for the Internet Computer (IC). Encode Candid arguments, bind
 a canister's DID to an Actor, sign requests and verify certified responses.
 
-[**SDK usage guide**](docs/sdk-guide.md) · [API reference](https://tuminfei.github.io/ic_agent/) · [Installation](#installation) · [Offline quick start](#offline-quick-start) ·
+[**SDK usage guide**](docs/sdk-guide.md) · [API reference](https://tuminfei.github.io/ic_agent/) · [Examples](examples/README.md) · [Installation](#installation) · [Offline quick start](#offline-quick-start) ·
 [IC compatibility](#ic-compatibility) · [Migration](docs/migration.md) ·
 [Performance](#performance-report) · [Tests](#development-and-offline-tests) · [MIT license](LICENSE.txt)
+
+## 1.6.0 development
+
+Try the [eleven runnable examples](examples/README.md), including local AI application mocks.
+The [new APIs](docs/sdk-guide.md#calling-applications-in-160) add high-level
+call budgets, binary argument encoding, a certified subnet directory and
+optional latency-based routing. Query verification remains per request.
 
 ## 1.5.0 release
 

@@ -338,3 +338,13 @@ for range provenance, cancellation and recovery. Before reverting to 1.4.1,
 reconcile every outstanding write using its effective route and request ID,
 return to hex submissions and remove calls to the new helpers. Retain the
 same pinned root and network isolation. The batch experiment is test-only.
+
+## 1.6.0 development
+
+Existing positional calls and hex inputs remain valid. The built-in Agent uses
+binary arguments for typed calls. Subclasses and overridden raw methods keep
+the hex adapter and cannot opt into CallOptions. Regenerate clients to use
+the optional options keyword. Remove it to roll back. Use the default route
+strategy for round robin. Preserve outstanding update IDs when switching
+versions. No change to Ruby support or the subnet_info return shape.
+See the [guide](sdk-guide.md#calling-applications-in-160).

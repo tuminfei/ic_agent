@@ -61,6 +61,47 @@ module IcAgent
     end
     private_class_method :root_id
 
+    # A directory must come from the root itself, never a delegated subnet.
+    def self.subnets(agent)
+      directory(agent).keys.map { |id| Principal.new(bytes: id).to_str.freeze }.freeze
+    end
+
+    def self.subnet_type(agent, subnet_id)
+      id = Subnet.new(subnet_id).bytes.b.freeze
+      raise ArgumentError, 'Invalid subnet ID' unless id.bytesize.between?(1, MAX_LENGTH_IN_BYTES)
+
+      fields = directory(agent)[id]
+      return nil unless fields
+
+      status, value = Certificate.lookup_result(['type'], CBOR::Tagged.new(55_799, { 'tree' => fields }))
+      return nil if status == :absent
+      raise VerificationError, 'Incomplete subnet type' unless status == :found
+      unless %w[application system verified_application cloud_engine].include?(value)
+        raise VerificationError, 'Unknown subnet type'
+      end
+
+      value.dup.freeze
+    end
+
+    def self.directory(agent)
+      root = root_id(agent)
+      target = Subnet.new(Principal.new(bytes: root))
+      cert = agent.read_state_raw(target, [['subnet']], max_bytes: 4 << 20)
+      raise VerificationError, 'Delegated directory' if Certificate.delegation(cert)
+
+      tree = Certificate.subtree(['subnet'], Certificate.tree(cert))
+      raise VerificationError, 'Missing subnet proof' unless tree
+
+      entries = children(tree)
+      unless entries.size.between?(1, 4096) && entries.all? { |id, _| id.bytesize.between?(1, MAX_LENGTH_IN_BYTES) }
+        raise VerificationError, 'Invalid subnet directory'
+      end
+      entries.to_h.tap do |result|
+        raise VerificationError, 'Missing root subnet' unless result.key?(root)
+      end
+    end
+    private_class_method :directory
+
     def self.subnet_info(agent, subnet_id)
       reader = agent.clone(freeze: false)
       id = Subnet.new(subnet_id).bytes.b.freeze

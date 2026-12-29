@@ -41,7 +41,6 @@ vectors.each do |type, expected|
   puts "PASS Rust #{type}: PKCS#8, sender, signature, request ID, bidirectional Candid"
   GoPeer.identity(type, identity, arg, signature_hex, expected)
 end
-GoPeer.vectors
 
 # Fresh P-256 material for the Rust and Go peers only. Compare all three
 # implementations directly without recording the private key or signature.
@@ -60,3 +59,4 @@ abort 'P-256 request mismatch' unless request == IcAgent::Utils.to_request_id(re
 abort 'P-256 response mismatch' unless encoded == arg && identity.verify(message, [signed].pack('H*'))
 puts 'PASS Rust P-256 sender, request ID, signatures and Candid'
 GoPeer.identity('p256', identity, arg, signature, [sender, request])
+GoPeer.vectors

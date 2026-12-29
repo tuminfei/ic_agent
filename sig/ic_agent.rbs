@@ -52,7 +52,7 @@ module IcAgent
   end
 
   class RouteProvider
-    def initialize: (Array[String], ?clock: ^() -> Numeric) ?{ (String) -> PersistentTransport } -> void
+    def initialize: (Array[String], ?strategy: :round_robin | :latency, ?clock: ^() -> Numeric) ?{ (String) -> PersistentTransport } -> void
     def request: (Symbol, String, **untyped) -> HttpTransport::Response
     def discover!: (Agent, String | Principal | Subnet) -> nil
     def close: () -> nil
@@ -128,10 +128,15 @@ module IcAgent
 end
 
 module IcAgent
+  class CallOptions
+    attr_reader timeout: Numeric
+    attr_reader cancelled: (^() -> bool)?
+    def initialize: (?timeout: Numeric, ?cancelled: (^() -> bool)?) -> void
+  end
   class Canister
     attr_reader did_source: Symbol
     attr_reader did_sha256: String
-    def initialize: (untyped, String, ?String?, ?version: String?, ?cache: Hash[Array[String], String], ?metadata: ^(String) -> String?) -> void
+    def initialize: (untyped, String, ?String?, ?version: String?, ?cache: Hash[Array[String], String], ?metadata: ^(String) -> String?, ?options: CallOptions?) -> void
     def invoke: (String | Symbol, *untyped) -> untyped
   end
   class Actor < Canister
@@ -162,11 +167,12 @@ module IcAgent
     def query_many: (Array[Array[untyped]], ?concurrency: Integer, ?timeout: Numeric, ?cancelled: (^() -> bool)?) -> Array[QueryBatch::Result]
     def submit_update: (String | Principal, String, String, ?untyped, ?untyped, ?timeout: Numeric, ?binary: bool, ?cancelled: (^() -> bool)?) -> UpdateReceipt
     def resume_update: (String | Principal | Subnet, String, ?untyped, ?bytes: bool) -> UpdateReceipt
+    def invoke_candid: (:query_raw | :update_raw, String | Principal, String, String, untyped, untyped, ?timeout: Numeric?, ?cancelled: (^() -> bool)?) -> untyped
     def query_raw: (String | Principal, String, String, ?untyped, ?untyped, ?timeout: Numeric?, ?cancelled: (^() -> bool)?) -> untyped
     def query_bytes: (String | Principal, String, String, ?untyped, ?timeout: Numeric?, ?cancelled: (^() -> bool)?) -> String
     def update_bytes: (String | Principal, String, String, ?untyped, ?delay: Numeric, ?timeout: Numeric) -> String
     def update_raw: (String | Principal, String, String, ?untyped, ?untyped, ?delay: Numeric, ?timeout: Numeric) -> untyped
-    def read_state_raw: (String | Principal | Subnet, Array[Array[String]], ?bool) -> CBOR::Tagged
+    def read_state_raw: (String | Principal | Subnet, Array[Array[String]], ?bool, ?max_bytes: Integer?) -> CBOR::Tagged
     def submit: (untyped, String, String) -> HttpTransport::Response?
     def wait: (untyped, String, ?delay: Numeric, ?timeout: Numeric) -> Array[untyped]
     def request_status_raw: (untyped, String) -> [String?, CBOR::Tagged]
@@ -175,7 +181,7 @@ end
 
 module IcAgent
   class Interface
-    def initialize: (String) -> void
+    def initialize: (String, ?options: CallOptions?) -> void
     def query_names: () -> Array[String]
     def signature: (String | Symbol) -> [Symbol, Array[untyped], Array[untyped]]
     def invoke: (Agent, String, String | Symbol, *untyped, ?route: String | Subnet, ?read_only: bool) -> untyped
@@ -315,6 +321,8 @@ module IcAgent
       attr_reader ranges: Array[[Principal, Principal]]
     end
     def self.subnet_for_canister: (Agent, String) -> SubnetInfo
+    def self.subnets: (Agent) -> Array[String]
+    def self.subnet_type: (Agent, String | Principal) -> String?
     def self.subnet_info: (Agent, String | Principal) -> SubnetInfo
     def self.subnet_metrics: (Agent, String | Principal) -> Hash[String, Integer]
     def self.api_boundary_nodes: (Agent, String | Principal | Subnet) -> Array[Hash[String, String]]

@@ -13,6 +13,9 @@ trap 'rm -rf "$work"' EXIT
 BUNDLE_FROZEN=true bundle install --jobs 3 --retry 2
 gem build ic_agent.gemspec --output "$work/ic_agent.gem"
 cp test/install_check.rb "$work/"
+mkdir "$work/test"
+cp test/examples.rb "$work/test/"
+cp -R examples "$work/"
 (
   cd "$work"
   export GEM_HOME="$work/gems" GEM_PATH="$work/gems"
@@ -36,6 +39,7 @@ offline=(/usr/bin/sandbox-exec -p '(version 1)(allow default)(deny network*)')
   cd "$work"
   export GEM_HOME="$work/gems" GEM_PATH="$work/gems"
   "${offline[@]}" ruby install_check.rb --installed > consumer.txt
+  "${offline[@]}" ruby test/examples.rb
   grep '^fixture=' consumer.txt
   diff -u developer.txt consumer.txt
 )
