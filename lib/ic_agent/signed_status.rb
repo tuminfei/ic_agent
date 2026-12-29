@@ -79,11 +79,16 @@ module IcAgent
       end
     end
 
-    def fetch_signed_status(request, deadline)
+    def fetch_signed_status(request, deadline, cancelled = nil)
       id = request.update_id
-      @query_budget = -> { signed_budget(request, deadline, id) }
+      @query_budget = lambda do
+        signed_cancelled!(cancelled, id)
+        signed_budget(request, deadline, id)
+      end
       response = begin
         read_state_endpoint(request.canister_id, request.to_bytes)
+      rescue UnknownOutcomeError
+        raise UnknownOutcomeError.new('Signed status wait interrupted', request_id: id), cause: nil
       rescue StandardError => e
         raise TransportError.new('Signed status read failed', request_id: id, cause_class: e.class), cause: nil
       end
@@ -128,7 +133,7 @@ module IcAgent
       id = request.update_id
       loop do
         signed_cancelled!(cancelled, id)
-        status, cert = fetch_signed_status(request, deadline)
+        status, cert = fetch_signed_status(request, deadline, cancelled)
         signed_cancelled!(cancelled, id)
         return update_result(terminal_result(status, cert, id), id, nil) if %w[replied rejected done].include?(status)
 

@@ -28,6 +28,18 @@ module IcAgent
       options
     end
 
+    def self.arguments(service, canister_id, name, values)
+      types, returns, mode = service.fetch(name.to_s)
+      raise ArgumentError, 'Arguments length not match' unless values.size == types.size
+
+      args = types.zip(values).map { |type, value| { type: type, value: value } }
+      route = canister_id
+      if route == 'aaaaa-aa' && values.first.is_a?(Hash)
+        route = values.first['canister_id'] || values.first[:canister_id] || route
+      end
+      [args, returns, mode, route]
+    end
+
     def self.invoke(agent, operation, id, name, args, returns, route, options)
       if agent.instance_of?(Agent) && agent.method(operation).owner == Agent
         deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + options.timeout if options

@@ -79,4 +79,30 @@ RSpec.describe IcAgent::SignedStatus do
     expect { reader.wait_signed(request.to_bytes, **expected, timeout: 0.02) }
       .to raise_error(IcAgent::UnknownOutcomeError) { |e| expect(e.request_id).to eq(id) }
   end
+
+  it 'checks cancellation again after pool checkout and before sending' do
+    cancelled = false
+    observer = ->(event) { cancelled = true if event[:phase] == :connect }
+    pool = IcAgent::PersistentTransport.new('https://example.test', observer: observer)
+    http = double('http', started?: true, finish: nil, :read_timeout= => nil, :write_timeout= => nil)
+    allow(pool).to receive(:connect).and_return(http)
+    expect(http).not_to receive(:request)
+    reader.client = IcAgent::Client.new(transport: pool)
+    expect { reader.wait_signed(request.to_bytes, **expected, cancelled: -> { cancelled }) }
+      .to raise_error(IcAgent::UnknownOutcomeError) { |e| expect(e.request_id).to eq(id) }
+  ensure
+    pool&.close
+  end
+
+  it 'distinguishes pruned terminal evidence from proven missing fields' do
+    allow(reader).to receive(:verify).and_return(true)
+    %w[replied rejected].each do |status|
+      leaf = [2, 'status'.b, [3, status.b]]
+      tree = ->(node) { response([2, 'request_status'.b, [2, id, node]]) }
+      allow(client).to receive(:read_state).and_return(tree.call([1, [4, Random.bytes(32)], leaf]), tree.call(leaf))
+      expect { reader.wait_signed(request.to_bytes, **expected) }
+        .to raise_error(IcAgent::VerificationError) { |e| expect(e.request_id).to eq(id) }
+      expect { reader.wait_signed(request.to_bytes, **expected) }.to raise_error(IcAgent::ProtocolError)
+    end
+  end
 end

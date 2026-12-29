@@ -47,9 +47,17 @@ module IcAgent
 
     # Read only trusted application-owned files, never a relay-provided path.
     def signed_status_options(checkpoint)
-      row = JSON.parse(File.binread(checkpoint, 4096))
+      data = File.binread(File.expand_path(checkpoint), 4097)
+      raise ArgumentError unless data && data.bytesize <= 4096
+
+      row = JSON.parse(data)
       raise ArgumentError unless row.fetch('version') == 1 && row.fetch('root') == Digest::SHA256.hexdigest(@root_key)
       raise ArgumentError unless /\A[0-9a-f]{64}\z/.match?(row.fetch('request_id'))
+
+      raise ArgumentError unless Principal.from_str(row.fetch('canister_id')).bytes.bytesize.between?(1, 29)
+
+      sender = Principal.from_str(row.fetch('sender')).bytes
+      raise ArgumentError unless sender.bytesize == 29 && sender.getbyte(-1) == PrincipalSort::SELF_AUTHENTICATING
 
       { root_hash: row.fetch('root').freeze, canister_id: row.fetch('canister_id').freeze, sender: row.fetch('sender').freeze,
         request_id: [row.fetch('request_id')].pack('H*').freeze }.freeze
@@ -78,6 +86,7 @@ module IcAgent
       guard = -> { signed_budget(request, deadline, id) }
       guard.call
       reserve_submission(request, checkpoint)
+      reserved = true
       @binary_call = true
       within_deadline(monotonic + guard.call, id) do
         response = begin
@@ -89,7 +98,8 @@ module IcAgent
         SignedSubmission.new(id, terminal && update_result(terminal, id, nil))
       end
     rescue Error => e
-      raise unless id
+      # A reservation conflict belongs to an earlier operation, possibly with a different ID.
+      raise unless reserved
 
       raise e.with_request_id(id), cause: nil
     rescue StandardError => e

@@ -29,4 +29,11 @@ RSpec.describe 'typed asynchronous reads' do
     expect { actor.query_async(:put, pool: pool) }.to raise_error(ArgumentError)
     expect { actor.query_async(:read, pool: pool, options: IcAgent::CallOptions.new(timeout: 0)) }.to raise_error(IcAgent::TimeoutError)
   end
+
+  it 'keeps call_arguments callable and refuses to bypass custom synchronous adapters' do
+    allow(agent).to receive(:query_raw).and_return([])
+    actor = IcAgent::Actor.new(agent, id, 'service : { call_arguments : () -> () query }')
+    expect(actor.call_arguments).to eq([])
+    expect { actor.query_async(:call_arguments, pool: pool) }.to raise_error(ArgumentError)
+  end
 end

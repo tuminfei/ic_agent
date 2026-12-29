@@ -178,7 +178,11 @@ module IcAgent
       observer = @observer
       queued = monotonic if observer
       pool.send(:schedule, options) do |remaining, stop|
-        Instrumentation.emit(observer, :queue, queued, true) if queued
+        if queued
+          Instrumentation.emit(observer, :queue, queued, true)
+          remaining = options.timeout - (monotonic - queued)
+          raise TimeoutError, 'Query expired in queue' unless remaining.positive?
+        end
         reader.query_raw(target, method, hex, returns, route, timeout: remaining, cancelled: stop)
       end
     end

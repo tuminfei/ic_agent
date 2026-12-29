@@ -77,4 +77,33 @@ RSpec.describe IcAgent::SignedUpdate do
     allow(client).to receive(:submit).and_return(IcAgent::HttpTransport::Response.new(200, {}, ''.b))
     expect { dispatch }.to raise_error(IcAgent::Error) { |e| expect(e.request_id).to eq(signed.request_id) }
   end
+
+  it 'reads the same home-relative checkpoint used at submission' do
+    allow(File).to receive(:expand_path).and_call_original
+    allow(File).to receive(:expand_path).with('~/pending').and_return(@path)
+    allow(client).to receive(:submit).and_return(IcAgent::HttpTransport::Response.new(202, {}, ''.b))
+    receiver.submit_signed_update(signed.to_bytes, checkpoint: '~/pending', **opts)
+    expect(receiver.signed_status_options('~/pending')).to include(opts.slice(:canister_id, :sender, :request_id))
+  end
+
+  it 'does not report an unsent ID as the checkpoint to reconcile' do
+    expect(client).to receive(:submit).once.and_return(IcAgent::HttpTransport::Response.new(202, {}, ''.b))
+    dispatch
+    other = agent.sign_update(id, 'increment', 'abc'.b)
+    expect { receiver.submit_signed_update(other.to_bytes, checkpoint: @path, **opts.merge(request_id: other.request_id)) }
+      .to raise_error(IcAgent::AgentError, /reserved/) { |e| expect(e.request_id).to be_nil }
+    expect(receiver.signed_status_options(@path).fetch(:request_id)).to eq(signed.request_id)
+  end
+
+  it 'rejects invalid routes, senders and trailing data in recovery records' do
+    allow(client).to receive(:submit).and_return(IcAgent::HttpTransport::Response.new(202, {}, ''.b))
+    dispatch
+    data = File.binread(@path)
+    row = JSON.parse(data)
+    [row.merge('sender' => '2vxsx-fae').to_json, row.merge('canister_id' => 'aaaaa-aa').to_json,
+     data.ljust(4096) + 'extra'].each do |broken|
+      File.binwrite(@path, broken)
+      expect { receiver.signed_status_options(@path) }.to raise_error(IcAgent::VerificationError)
+    end
+  end
 end

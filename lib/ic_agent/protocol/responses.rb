@@ -20,17 +20,23 @@ module IcAgent
         end
       end
 
+      def terminal_field(cert, id, field)
+        proof, value = Certificate.lookup_result(['request_status', id, field], cert)
+        raise VerificationError.new('Incomplete terminal proof', request_id: id) if proof == :unknown
+
+        value
+      end
+
       def terminal_result(status, cert, id)
-        path = ['request_status', id]
         case status
         when 'replied'
-          reply = Certificate.lookup(path + ['reply'], cert)
+          reply = terminal_field(cert, id, 'reply')
           raise ProtocolError.new('Missing reply', request_id: id) unless reply.is_a?(String)
 
           [status, reply]
         when 'rejected'
-          message = Certificate.lookup(path + ['reject_message'], cert)
-          code = Certificate.lookup(path + ['reject_code'], cert)
+          message = terminal_field(cert, id, 'reject_message')
+          code = terminal_field(cert, id, 'reject_code')
           unless message.is_a?(String) && code.is_a?(String) && code.bytesize.between?(1, 10) && code.getbyte(-1) < 128
             raise ProtocolError.new('Invalid rejection evidence', request_id: id)
           end

@@ -719,7 +719,9 @@ an uncertain transport outcome requires a status read. A reserved file proves
 only that local dispatch was reserved. A crash before transmission can also
 leave a record. Exclusive creation protects the same pathname only. Do not
 delete the record, switch filenames or repeat a write to resolve uncertainty.
-Treat a damaged record as a manual reconciliation case.
+Treat a damaged record as a manual reconciliation case. On a reservation
+conflict, read the existing checkpoint for the original request ID. The
+unsent call's ID is deliberately omitted from the reservation error.
 
 ### Recover without a write
 
@@ -755,7 +757,8 @@ ensure
 end
 ```
 
-Generated clients expose the same helper. The result matches synchronous
+Generated clients expose the same helper. Use the built-in Agent with its
+original `query_raw` implementation for typed async calls. The result matches synchronous
 `invoke`. Encoding captures values before enqueueing. Execution time includes
 queueing. A short caller wait does not cancel the handle. Use `handle.cancel`
 to stop waiting for a read. Updates are rejected by the query helper.

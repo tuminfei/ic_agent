@@ -60,12 +60,12 @@ module IcAgent
       end
       raise ArgumentError unless text?(content['request_type']) && content['request_type'] == kind
       raise ArgumentError unless text?(content['method_name']) && content['method_name'] == method_name
-      raise ArgumentError unless binary?(content['arg']) && Digest::SHA256.digest(content['arg']) == argument_hash
-
+      raise ArgumentError unless binary?(content['arg'])
       raise ArgumentError unless binary?(content['canister_id']) && content['canister_id'] == target
 
       @method_name = content['method_name'].freeze
       @argument_hash = Digest::SHA256.digest(content['arg']).freeze
+      raise ArgumentError unless @argument_hash == argument_hash
     end
 
     def binary?(value)

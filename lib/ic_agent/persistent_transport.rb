@@ -27,10 +27,13 @@ module IcAgent
       read_timeout = [read_timeout, @read_timeout].compact.min if method == :post
       message = { get: Net::HTTP::Get, post: Net::HTTP::Post }.fetch(method).new(path, HttpTransport::HEADERS)
       message.body = body&.b
-      slot = @observer ? Instrumentation.measure(@observer, :pool_wait) { checkout(&before_send) } : checkout(&before_send)
+      # Keep ownership visible to ensure even when a deadline interrupts the observer.
+      slot = nil
+      Instrumentation.measure(@observer, :pool_wait) { slot = checkout(&before_send) }
       raise TransportError, 'Pool closed' unless slot
 
-      http = slot.pop || (@observer ? Instrumentation.measure(@observer, :connect) { connect } : connect)
+      http = slot.pop
+      Instrumentation.measure(@observer, :connect) { http = connect } unless http
       http.read_timeout = read_timeout
       http.write_timeout = read_timeout
       before_send&.call
