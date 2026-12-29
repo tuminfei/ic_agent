@@ -1,6 +1,6 @@
 # ic_agent 1.0 实施方案
 
-下一阶段见 [v1.4.0 大 Wasm 部署、快照与查询性能提案](docs/roadmap-1.4.md)。上一阶段见 [v1.3.0 提案](docs/roadmap-1.3.md) 和 [Epic #72](https://github.com/tuminfei/ic_agent/issues/72)。
+[Epic #88](https://github.com/tuminfei/ic_agent/issues/88) 已立项，见 [v1.5.0 认证查询、子网定位与部署性能提案](docs/roadmap-1.5.md)。当前基线为 v1.4.1，上一阶段见 [v1.4.0 提案](docs/roadmap-1.4.md) 和 [Epic #79](https://github.com/tuminfei/ic_agent/issues/79)。
 
 历史方案见 [1.x](docs/roadmap-1.x.md)、[DID 解析器](docs/did-epic.md)、[Agent 并发](docs/agent-epic.md) 和 [1.1.0 之后的 Rust / Go 对齐提案](docs/sdk-parity.md)。
 

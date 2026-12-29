@@ -206,8 +206,13 @@ module IcAgent
 
     # Blocks until the first response. Never retries a write or starts a polling thread.
     def submit_update(canister_id, method_name, arg, return_type = nil, effective_canister_id = nil,
-                      timeout: DEFAULT_POLL_TIMEOUT_SECS)
-      operation_copy.run_update(canister_id, method_name, arg, return_type, effective_canister_id, true, timeout: timeout)
+                      timeout: DEFAULT_POLL_TIMEOUT_SECS, binary: false, cancelled: nil)
+      if binary && !(arg.is_a?(String) && arg.encoding == Encoding::BINARY)
+        raise ArgumentError, 'Expected binary String'
+      end
+
+      operation_copy.run_submission(canister_id, method_name, arg, return_type, effective_canister_id,
+                                    timeout, binary, cancelled)
     end
 
     def resume_update(effective_id, request_id, return_type = nil, bytes: false)

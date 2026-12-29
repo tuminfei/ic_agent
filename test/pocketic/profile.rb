@@ -15,18 +15,33 @@ module CounterProfile
                 when 'pool' then IcAgent::PersistentTransport.new(url, size: 16)
                 else raise 'Expected default or pool'
                 end
+    if ENV['IC_PHASES'] == '1'
+      events = Queue.new
+      meter = ->(event) { events << event }
+    end
     calls = Queue.new
     transport.define_singleton_method(:request) do |*a, **kw|
       calls << Thread.current.object_id
-      super(*a, **kw)
+      IcAgent::Instrumentation.measure(meter, :transport) { super(*a, **kw) }
     end
     backend = IcAgent::NativeBLS.new(ENV.fetch('IC_NATIVE_LIB')) if ENV['IC_NATIVE_LIB']
     options = backend ? { native_bls: backend } : {}
+    options[:observer] = meter if meter
     reader = IcAgent::Agent.new(agent.identity, IcAgent::Client.new(transport: transport), nil, 240, agent.root_key, **options)
     experiment = ENV['IC_INFLIGHT'] == '1'
     if experiment
       require_relative 'inflight'
       reader.extend(InflightExperiment)
+    end
+    if meter
+      reader.define_singleton_method(:read_state_raw) do |*a|
+        IcAgent::Instrumentation.measure(meter, :state_read) { super(*a) }
+      end
+      # Only the loopback child process loads this probe. Undo it in ensure.
+      decoder = IcAgent::Certification.method(:decode)
+      IcAgent::Certification.define_singleton_method(:decode) do |bytes|
+        IcAgent::Instrumentation.measure(meter, :certificate_decode) { decoder.call(bytes) }
+      end
     end
     count = Integer(ENV.fetch('IC_SAMPLES', '500'))
     raise 'Invalid sample count' unless count.between?(1, 10_000)
@@ -34,6 +49,7 @@ module CounterProfile
     [1, 4, 8, 16].each do |width|
       reader.query_raw(id, 'get', args)
       calls.clear
+      events&.clear
       times = Queue.new
       started = nil
       reader.define_singleton_method(:query_raw) do |*a, **kw|
@@ -65,10 +81,16 @@ module CounterProfile
                          qps: count / elapsed, cpu_s: cpu, gc: GC.count - gc, http: calls.size,
                          rss_kib: Integer(IO.popen(['ps', '-o', 'rss=', '-p', Process.pid.to_s], &:read)),
                          threads_after: Thread.list.size, seconds: sorted)
+      if events
+        groups = Array.new(events.size) { events.pop }.group_by { |e| e[:phase] }
+        stats = groups.transform_values { |rows| [rows.size, rows.sum { |e| e[:seconds] }] }
+        puts "PHASES #{JSON.generate(transport: kind, width: width, queries: count, stats: stats)}"
+      end
       $stdout.flush
       reader.singleton_class.remove_method(:query_raw)
     end
   ensure
+    IcAgent::Certification.define_singleton_method(:decode, decoder) if decoder
     transport.close if transport.respond_to?(:close)
   end
 end

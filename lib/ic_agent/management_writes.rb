@@ -55,7 +55,53 @@ module IcAgent
         write('delete_canister_snapshot', id, 'snapshot_id' => snapshot_id(snapshot))
       end
 
+      def read_canister_snapshot_metadata(id, snapshot)
+        write('read_canister_snapshot_metadata', id, 'snapshot_id' => snapshot_id(snapshot))
+      end
+
+      def read_canister_snapshot_data(id, snapshot, offset:, length:, kind: :wasm_module)
+        validate_window(kind, offset, length, 1 << 19)
+        range = { 'offset' => offset, 'size' => length }
+        write('read_canister_snapshot_data', id, 'snapshot_id' => snapshot_id(snapshot),
+              'kind' => { kind.to_s => range })
+      end
+
+      # Stream an explicitly bounded window. A failed update is never retried.
+      def download_snapshot(id, snapshot, io:, length:, offset: 0, kind: :wasm_module, chunk_size: 1 << 19)
+        validate_window(kind, offset, length, 100 << 20)
+        raise ArgumentError, 'Invalid chunk size' unless chunk_size.is_a?(Integer) && chunk_size.between?(1, 1 << 19)
+        raise ArgumentError, 'Expected writable IO' unless io.respond_to?(:write)
+
+        target = Principal.from_str(id).to_str.freeze
+        snapshot = snapshot_id(snapshot).dup.freeze
+        written = 0
+        while written < length
+          size = [chunk_size, length - written].min
+          receipt = read_canister_snapshot_data(target, snapshot, offset: offset + written, length: size, kind: kind)
+          result = receipt.wait
+          record = result.is_a?(Array) && result.size == 1 && result.first
+          value = record.is_a?(Hash) && record['value']
+          chunk = value.is_a?(Hash) && value['chunk']
+          unless chunk.is_a?(String) && chunk.encoding == Encoding::BINARY && chunk.bytesize == size
+            raise ProtocolError.new('Unexpected snapshot segment', request_id: receipt.request_id)
+          end
+
+          raise IOError, 'Short snapshot write' unless io.write(chunk) == size
+
+          written += size
+        end
+        written
+      end
+
       private
+
+      def validate_window(kind, offset, length, limit)
+        raise ArgumentError, 'Invalid snapshot segment' unless %i[wasm_module wasm_memory stable_memory].include?(kind)
+        return if offset.is_a?(Integer) && offset >= 0 && length.is_a?(Integer) &&
+                  length.between?(1, limit) && offset + length <= 2**64
+
+        raise ArgumentError, 'Invalid snapshot window'
+      end
 
       def snapshot_id(value)
         bytes = value.is_a?(String) ? value.bytes : value
@@ -72,15 +118,19 @@ module IcAgent
         value.bytes
       end
 
-      # stored_chunks is an update. Same-expiry calls can otherwise return
-      # an old inventory after a confirmed upload. Scope the nonce to this
-      # read so neither the shared Agent nor other writes change policy.
+      # These reads use update calls. A same-expiry request ID could replay a
+      # stale inventory or snapshot result after an upload or deletion.
       def submitter_for(method)
-        return @agent unless method == 'stored_chunks' && @agent.is_a?(Agent) && @agent.nonce_factory.nil?
+        return @agent unless %w[stored_chunks read_canister_snapshot_metadata read_canister_snapshot_data].include?(method)
+        return @agent unless @agent.is_a?(Agent) && @agent.nonce_factory.nil?
 
         reader = @agent.clone(freeze: false)
         reader.nonce_factory = -> { SecureRandom.random_bytes(16) }
         reader
+      end
+
+      def submission_options
+        {}
       end
 
       def write(method, id, fields = {})
@@ -89,10 +139,19 @@ module IcAgent
         operation, inputs, returns = Interface.new('ic').signature(method)
         raise ProtocolError, 'Expected management update' unless operation == :update_raw
 
+        if method == 'read_canister_snapshot_data'
+          returns = [Candid::BaseTypes.record('chunk' => Candid::BaseTypes.blob)]
+        end
         schema = inputs.fetch(0).fields.dup
         %w[chunk arg].each { |name| schema[name] = Candid::BaseTypes.blob if schema.key?(name) }
-        payload = Candid.encode([{ type: Candid::BaseTypes.record(schema), value: fields.merge(key => route) }])
-        submitter_for(method).submit_update(@id, method, payload, returns, route)
+        args = [{ type: Candid::BaseTypes.record(schema), value: fields.merge(key => route) }]
+        sender = submitter_for(method)
+        if %w[upload_chunk install_chunked_code].include?(method) && sender.is_a?(Agent) &&
+           sender.method(:submit_update).owner == Agent
+          sender.submit_update(@id, method, Candid.encode_bytes(args), returns, route, binary: true, **submission_options)
+        else
+          sender.submit_update(@id, method, Candid.encode(args), returns, route, **submission_options)
+        end
       end
     end
   end

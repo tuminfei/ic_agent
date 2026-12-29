@@ -1,6 +1,13 @@
 # Changes
 
-## 1.4.1 (unreleased)
+## 1.5.0 (unreleased)
+
+- Discover subnet membership through root-certified ranges and label the source of by-ID ranges.
+- Submit binary Candid arguments while retaining typed receipts and hex compatibility.
+- Bound deployment work by one deadline and check cancellation before sending and while waiting.
+- Read snapshot metadata and stream bounded windows of Wasm or memory to a caller-owned IO.
+
+## 1.4.1
 
 - Fix same-second chunk inventory reads during deployment recovery. With
   the default Agent, each new stored_chunks call gets its own nonce. A

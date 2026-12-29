@@ -41,6 +41,103 @@ module IcAgent
       end
     end
 
+    SubnetInfo = Data.define(:id, :public_key, :timestamp_ns, :ranges, :range_source)
+
+    def self.subnet_for_canister(agent, canister_id)
+      target = Principal.from_str(canister_id)
+      reader = agent.clone(freeze: false)
+      cert = reader.read_state_raw(target.to_str, [['subnet']])
+      id = Certificate.delegation(cert)&.fetch('subnet_id') || root_id(reader)
+      info = subnet_details(reader, cert, id, true)
+      unless info.ranges.any? { |lo, hi| target.bytes.between?(lo.bytes, hi.bytes) }
+        raise VerificationError, 'Canister outside current subnet ranges'
+      end
+
+      info
+    end
+
+    def self.root_id(agent)
+      OpenSSL::Digest::SHA224.digest(agent.root_key) + "\x02".b
+    end
+    private_class_method :root_id
+
+    def self.subnet_info(agent, subnet_id)
+      reader = agent.clone(freeze: false)
+      id = Subnet.new(subnet_id).bytes.b.freeze
+      raise ArgumentError, 'Invalid subnet ID' unless id.bytesize.between?(1, MAX_LENGTH_IN_BYTES)
+
+      target = Subnet.new(Principal.new(bytes: id))
+      cert = reader.read_state_raw(target, [['canister_ranges', id], ['subnet', id]])
+      subnet_details(reader, cert, id, false)
+    end
+
+    # Agent has already verified the certificate and its delegation. Only
+    # root-signed ranges can establish a canister's subnet membership.
+    def self.subnet_details(reader, cert, id, by_canister)
+      unless id.is_a?(String) && id.bytesize.between?(1, MAX_LENGTH_IN_BYTES)
+        raise VerificationError, 'Invalid subnet ID'
+      end
+
+      delegation = Certificate.delegation(cert)
+      if delegation
+        raise VerificationError, 'Wrong subnet' unless delegation.fetch('subnet_id') == id
+
+        parent = Certification.decode(delegation.fetch('certificate'))
+        key = Certificate.lookup(['subnet', id, 'public_key'], parent)
+      else
+        raise VerificationError, 'Wrong root subnet' unless root_id(reader) == id
+
+        key = reader.root_key
+      end
+      raise VerificationError, 'Missing subnet key' unless key.is_a?(String)
+
+      proof = by_canister && parent ? parent : cert
+      ranges = proven_ranges(proof, ['canister_ranges', id], ['subnet', id, 'canister_ranges'])
+      time = Certificate.lookup(['time'], cert)
+      raise VerificationError, 'Missing subnet time' unless time.is_a?(String)
+
+      source = delegation && !by_canister ? :subnet : :root
+      SubnetInfo.new(Principal.new(bytes: id).to_str.freeze, key.b.freeze, LEB128.decode_unsigned(StringIO.new(time)), ranges, source)
+    end
+    private_class_method :subnet_details
+
+    def self.proven_ranges(cert, path, legacy)
+      root = Certificate.subtree(path, Certificate.tree(cert))
+      if root
+        blocks = children(root).map do |_, leaf|
+          raise VerificationError, 'Incomplete range shard' unless leaf[0] == NodeId::LEAF
+
+          leaf[1]
+        end
+      else
+        state, bytes = Certificate.lookup_result(legacy, cert)
+        raise VerificationError, 'Incomplete range proof' if state == :unknown || (state == :absent && Certificate.lookup_result(path, cert).first == :unknown)
+        raise VerificationError, 'No certified ranges' if state == :absent
+
+        blocks = [bytes]
+      end
+      pairs = blocks.flat_map do |block|
+        value = CBOR.decode(block)
+        value = value.value if value.is_a?(CBOR::Tagged) && value.tag == 55_799
+        raise VerificationError, 'Invalid range list' unless value.is_a?(Array)
+
+        value
+      end
+      previous = nil
+      pairs.map do |pair|
+        unless pair.is_a?(Array) && pair.size == 2 &&
+               pair.all? { |v| v.is_a?(String) && v.encoding == Encoding::BINARY && v.bytesize.between?(1, MAX_LENGTH_IN_BYTES) } &&
+               pair.first <= pair.last && (!previous || previous < pair.first)
+          raise VerificationError, 'Invalid certified range'
+        end
+        previous = pair.last
+        pair.map { |v| Principal.new(bytes: v.freeze).freeze }.freeze
+      end.freeze
+    rescue CBOR::MalformedFormatError
+      raise VerificationError, 'Invalid certified ranges', cause: nil
+    end
+    private_class_method :proven_ranges
+
     def self.subnet_metrics(agent, subnet_id)
       target = Subnet.new(subnet_id)
       raw = certified_leaf(agent, target, ['subnet', target.bytes, 'metrics'])

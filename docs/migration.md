@@ -293,7 +293,7 @@ identity, effective target and request ID, then close pools. Restore the
 previous application, gem and lockfile together. Retain the same trusted
 root and verification settings. Never resubmit an uncertain update.
 
-## 1.4.1 development
+## 1.4.1 release
 
 Management.stored_chunks now adds a random 16-byte nonce by default for
 each new inventory request. This avoids reusing an earlier list after a
@@ -321,3 +321,20 @@ same-expiry inventory reuse with a fresh nonce factory on a dedicated Agent.
   using their original sender and effective route, close the pools and
   restore 1.3.0 with its lockfile. This does not restore canister state.
   Keep response verification enabled. Never replay an uncertain update.
+
+## 1.5.0 development
+
+Ruby support and positional arguments are unchanged. Agent.submit_update
+accepts binary: true for an ASCII-8BIT Candid argument and still decodes the
+reply using return_type. Hex input remains the default. The optional
+cancelled callback is checked before submission. Custom agents overriding
+submit_update retain the hex adapter. When opting into deployment timeouts
+or cancellation, make sure overrides forward those keywords.
+
+Snapshot metadata and segment reads get fresh nonces by default. A custom
+nonce factory retains precedence. Keep snapshot contents out of logs.
+See the [candidate guide](sdk-guide.md#subnets-deployment-and-snapshot-reads-150-development)
+for range provenance, cancellation and recovery. Before reverting to 1.4.1,
+reconcile every outstanding write using its effective route and request ID,
+return to hex submissions and remove calls to the new helpers. Retain the
+same pinned root and network isolation. The batch experiment is test-only.

@@ -156,4 +156,28 @@ RSpec.describe IcAgent::Deployment do
       expect { deployment.execute(plan) }.to raise_error(IcAgent::ProtocolError) { |e| expect(e.request_id).to eq(rid) }
     end
   end
+
+  it 'never submits after cancellation or an exhausted preflight budget' do
+    plan = deployment.plan(path)
+    expect(agent).not_to receive(:submit_update)
+    expect { deployment.execute(plan, timeout: 0) }.to raise_error(IcAgent::TimeoutError)
+    expect { deployment.execute(plan, cancelled: -> { true }) }.to raise_error(IcAgent::TimeoutError)
+    expect { deployment.execute(plan, timeout: Float::NAN) }.to raise_error(ArgumentError)
+  end
+
+  it 'records the route and ID before cancellation and never retries an outstanding update' do
+    cancelled = false
+    receipt = double(request_id: rid)
+    expect(receipt).not_to receive(:wait)
+    expect(agent).to receive(:submit_update).once.with(anything, 'stored_chunks', anything, anything, id,
+                                                      timeout: be_between(0, 5), cancelled: kind_of(Proc)).and_return(receipt)
+    events = []
+    expect do
+      deployment.execute(deployment.plan(path), timeout: 5, cancelled: -> { cancelled }) do |*event|
+        events << event
+        cancelled = true
+      end
+    end.to raise_error(IcAgent::UnknownOutcomeError) { |e| expect(e.request_id).to eq(rid) }
+    expect(events).to eq([[:stored_chunks, id, id, rid]])
+  end
 end

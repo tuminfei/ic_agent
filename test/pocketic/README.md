@@ -73,3 +73,19 @@ with the default nonce policy. It interrupts the first upload after submission,
 confirms the original ID on the separate store, then expects a new inventory
 ID and exactly two more uploads for four chunks with one duplicate. The
 installation reply is dropped locally and recovered by ID without resubmission.
+
+For #86 reverse the order of the on/off pairs as well. Keep diagnostics
+separate from the performance gate. With IC_PHASES=1 the harness emits
+PHASES rows with [event count, total seconds] per phase. State reads include
+transport and certificate decoding. The lock phase measures initial slot
+acquisition. Timings overlap and cannot be summed into request latency.
+
+Set IC_UPLOAD_PROFILE=1 separately for #90. Two instances alternate the
+hex adapter and binary submissions with fresh nonces and identical data.
+Each JSON row contains 20 samples per path in seconds after warmup.
+Use test/upload_encoding_benchmark.rb offline for the encoding step alone.
+
+IC_SUBNETS=1 creates two application subnets and checks the route against
+the simulator topology. IC_DEPLOY=1 also verifies cancelled receipt recovery
+on both transports, replacement, unauthorized and deleted snapshot reads,
+and byte-for-byte reassembly of a Wasm snapshot.

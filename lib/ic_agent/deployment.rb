@@ -8,12 +8,30 @@ module IcAgent
     Plan = Data.define(:path, :target, :store, :mode, :persistence, :hashes, :module_hash)
     Result = Data.define(:request_id, :module_hash, :history)
 
+    # Compute the remaining budget after Candid encoding, just before signing.
+    class TimedManagement < Standards::Management
+      def initialize(agent, cancelled, &remaining)
+        super(agent)
+        @remaining = remaining
+        @cancelled = cancelled
+      end
+
+      private
+
+      def submission_options
+        seconds = @remaining.call
+        options = seconds ? { timeout: seconds } : {}
+        options[:cancelled] = @cancelled if @cancelled
+        options
+      end
+    end
+    private_constant :TimedManagement
+
     def initialize(agent, target, store: nil)
       # Keep one caller and trust configuration across all stages.
       @agent = agent.clone(freeze: false)
       raise ArgumentError, 'Deployment requires verified queries' unless @agent.verify_query_signatures?
 
-      @management = Standards::Management.new(@agent)
       @target = Principal.from_str(target).to_str.freeze
       @store = store.nil? ? @target : Principal.from_str(store).to_str.freeze
     end
@@ -44,10 +62,24 @@ module IcAgent
       Plan.new(path, @target, @store, mode, persistence, hashes.freeze, digest.digest.freeze)
     end
 
-    def execute(plan, arg: ''.b, &audit)
+    def execute(plan, arg: ''.b, timeout: nil, cancelled: nil, &audit)
+      unless timeout.nil? || (timeout.is_a?(Numeric) && timeout.real? && timeout.finite? && timeout >= 0)
+        raise ArgumentError, 'Invalid deployment timeout'
+      end
+      raise ArgumentError, 'Expected cancellation callback' unless cancelled.nil? || cancelled.respond_to?(:call)
+
+      dup.run(plan, arg, timeout, cancelled, audit)
+    end
+
+    protected
+
+    def run(plan, arg, timeout, cancelled, audit)
+      @deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + timeout if timeout
+      @cancelled = cancelled
+      @management = TimedManagement.new(@agent, cancelled) { remaining }
       raise ArgumentError, 'Invalid plan' unless plan.instance_of?(Plan)
 
-      checked = self.plan(plan.path, mode: plan.mode, persistence: plan.persistence)
+      checked = bounded_read { self.plan(plan.path, mode: plan.mode, persistence: plan.persistence) }
       raise ArgumentError, 'Invalid plan' unless checked == plan
 
       plan = checked
@@ -67,9 +99,29 @@ module IcAgent
 
     private
 
+    def remaining
+      raise TimeoutError, 'Deployment cancelled' if @cancelled&.call
+      return unless @deadline
+
+      seconds = @deadline - Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      raise TimeoutError, 'Deployment deadline reached' unless seconds.positive?
+
+      seconds
+    end
+
+    # Only interrupt local preflight and reads. Agent owns write timeouts
+    # and preserves the original request ID if the outcome is uncertain.
+    def bounded_read
+      result = Timeout.timeout(remaining) { yield }
+      remaining
+      result
+    rescue Timeout::Error
+      raise TimeoutError, 'Deployment deadline reached', cause: nil
+    end
+
     def check_subnets
       subnets = [@target, @store].map do |id|
-        cert = @agent.read_state_raw(id, [['time']])
+        cert = bounded_read { @agent.read_state_raw(id, [['time']]) }
         Certificate.delegation(cert)&.fetch('subnet_id')
       end
       raise VerificationError, 'Chunk store is on a different subnet' unless subnets.uniq.size == 1
@@ -100,7 +152,15 @@ module IcAgent
     # The generic Agent also supports raw responses. These management
     # methods always require Candid, including an empty tuple for installs.
     def wait_for_reply(receipt, count)
-      result = receipt.wait
+      result = if @deadline || @cancelled
+                 begin
+                   receipt.wait(timeout: remaining || DEFAULT_POLL_TIMEOUT_SECS, cancelled: @cancelled)
+                 rescue TimeoutError => e
+                   raise UnknownOutcomeError.new(e.message, request_id: receipt.request_id, cause_class: e.class), cause: nil
+                 end
+               else
+                 receipt.wait
+               end
       return result if result.is_a?(Array) && result.size == count
 
       raise ProtocolError.new('Invalid deployment reply', request_id: receipt.request_id)
@@ -112,6 +172,7 @@ module IcAgent
       File.open(plan.path, 'rb') do |io|
         chunk = String.new(encoding: Encoding::BINARY)
         plan.hashes.each do |hash|
+          remaining
           raise ArgumentError, 'Wasm changed' unless io.read(1 << 20, chunk) && Digest::SHA256.digest(chunk) == hash
           next if known[hash]
 
@@ -127,11 +188,11 @@ module IcAgent
     end
 
     def history
-      @management.call('canister_info', { 'canister_id' => @target, 'num_requested_changes' => [1] })
+      bounded_read { @management.call('canister_info', { 'canister_id' => @target, 'num_requested_changes' => [1] }) }
     end
 
     def verify_install(plan, id, before, arg)
-      hash = SystemState.canister_module_hash(@agent, @target)
+      hash = bounded_read { SystemState.canister_module_hash(@agent, @target) }
       raise VerificationError, 'Module hash not yet visible' unless hash
       raise VerificationError, 'Module hash mismatch' unless hash == plan.module_hash.unpack1('H*')
 
