@@ -12,15 +12,14 @@ and a status check fit together.
 
 ## Install
 
-Use CRuby 3.4 or later. Examples work with the **1.4.1 release** unless marked **1.5.0 development**. For a Bundler application, add the gem to your
+Use CRuby 3.4 or later. These examples target **ic_agent 1.5.0**. For a Bundler application, add the gem to your
 Gemfile and run `bundle install`.
 
 ```ruby
-gem 'ic_agent', '1.4.1'
+gem 'ic_agent', '1.5.0'
 ```
 
-For **1.5.0 development**, use the local checkout containing the candidate
-code. Replace the Gemfile entry above with the following line, adjusting
+To work from a local checkout, replace the Gemfile entry above, adjusting
 the path relative to your application's Gemfile.
 
 ```ruby
@@ -482,7 +481,7 @@ with `delete_canister_snapshot` and clearing storage with
 `clear_chunk_store` are separate destructive choices. Each returns a
 receipt. Retain its effective ID and request ID before waiting.
 
-## Subnets, deployment and snapshot reads (1.5.0 development)
+## Subnets, deployment and snapshot reads (1.5.0 release)
 
 Use a configured Agent and the text principal of your canister. The lookup
 checks root-signed ranges, including the boundaries of each interval.

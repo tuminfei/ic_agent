@@ -1,6 +1,6 @@
 # Changes
 
-## 1.5.0 (unreleased)
+## 1.5.0
 
 - Discover subnet membership through root-certified ranges and label the source of by-ID ranges.
 - Submit binary Candid arguments while retaining typed receipts and hex compatibility.

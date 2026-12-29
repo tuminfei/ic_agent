@@ -322,7 +322,7 @@ same-expiry inventory reuse with a fresh nonce factory on a dedicated Agent.
   restore 1.3.0 with its lockfile. This does not restore canister state.
   Keep response verification enabled. Never replay an uncertain update.
 
-## 1.5.0 development
+## 1.5.0 release
 
 Ruby support and positional arguments are unchanged. Agent.submit_update
 accepts binary: true for an ASCII-8BIT Candid argument and still decodes the
@@ -333,7 +333,7 @@ or cancellation, make sure overrides forward those keywords.
 
 Snapshot metadata and segment reads get fresh nonces by default. A custom
 nonce factory retains precedence. Keep snapshot contents out of logs.
-See the [candidate guide](sdk-guide.md#subnets-deployment-and-snapshot-reads-150-development)
+See the [SDK guide](sdk-guide.md#subnets-deployment-and-snapshot-reads-150-release)
 for range provenance, cancellation and recovery. Before reverting to 1.4.1,
 reconcile every outstanding write using its effective route and request ID,
 return to hex submissions and remove calls to the new helpers. Retain the
