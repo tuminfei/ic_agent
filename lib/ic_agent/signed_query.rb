@@ -99,6 +99,10 @@ module IcAgent
 
   class Agent
     def sign_query(canister_id, method_name, bytes)
+      operation_copy.build_signed_query(canister_id, method_name, bytes)
+    end
+
+    def build_signed_query(canister_id, method_name, bytes)
       raise ArgumentError, 'Expected binary arguments' unless bytes.is_a?(String) && bytes.encoding == Encoding::BINARY
 
       target = Principal.from_str(canister_id)
@@ -116,28 +120,37 @@ module IcAgent
                                  argument_hash: Digest::SHA256.digest(bytes), request_id: id)
     end
 
+    protected :build_signed_query
+
     def inspect_signed_query(bytes, **expected)
       SignedQuery.new(bytes, **expected)
     end
 
     def query_signed(bytes, **expected)
-      raise VerificationError, 'Signed queries require response verification' unless @verify_query_signatures
+      reader = operation_copy
+      raise VerificationError, 'Signed queries require response verification' unless reader.verify_query_signatures?
 
       query = SignedQuery.new(bytes, **expected)
-      operation_copy.dispatch_signed_query(query)
+      reader.dispatch_signed_query(query)
     end
 
     protected
 
     def dispatch_signed_query(query)
       @binary_call = true
+      lifetime = -> { (query.ingress_expiry - Process.clock_gettime(Process::CLOCK_REALTIME, :nanosecond)) / 1e9 }
+      deadline = monotonic + lifetime.call
       @query_budget = lambda do
-        remaining = query.ingress_expiry - Process.clock_gettime(Process::CLOCK_REALTIME, :nanosecond)
+        remaining = [deadline - monotonic, lifetime.call].min
         raise TimeoutError, 'Signed query expired' unless remaining.positive?
 
-        remaining / 1_000_000_000.0
+        remaining
       end
-      verified_query_reply(query.canister_id, query.request_id, query.to_bytes, nil)
+      Timeout.timeout(@query_budget.call) do
+        verified_query_reply(query.canister_id, query.request_id, query.to_bytes, nil)
+      end
+    rescue Timeout::Error
+      raise TimeoutError.new('Signed query expired', request_id: query.request_id), cause: nil
     rescue Error => e
       raise e.with_request_id(query.request_id), cause: nil
     end

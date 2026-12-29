@@ -650,6 +650,8 @@ Use a regular canister with the same effective route. Management queries,
 updates, anonymous signers and extra envelope fields are unsupported.
 A receiver with an anonymous local identity can submit a signed query.
 It must have query verification enabled and the correct pinned root.
+The receiver fixes its client and trust settings before inspection. The remaining
+signature lifetime also bounds the entire request, including pool waits and retries.
 Use a fresh signature if the request or delegation expires.
 
 ### Snapshot import
@@ -670,11 +672,13 @@ snapshot_id = management.import_snapshot(id, metadata: metadata,
 Supply rewindable binary IOs. Omit zero-length sources. Each chunk IO must
 match the corresponding metadata digest in inventory order. Use a new private
 checkpoint path per import on a trusted local filesystem supporting locking and
-atomic rename. Preserve the checkpoint and its lock file across restarts.
+atomic rename and directory fsync. A sync error stops dispatch. Preserve the checkpoint and its lock file across restarts.
 Keep the input files immutable. The importer writes segment digests to a
 temporary file. It records the source binding and pending request ID before
 dispatch. A resumed call rechecks prior segments and polls a pending request
-by ID. A missing status or unconfirmed submission requires manual reconciliation.
+by ID. Confirmed writes are recorded before readback. If that read fails,
+resume with the same checkpoint to repeat the read without resending the write.
+A missing status or unconfirmed submission requires manual reconciliation.
 Never delete the checkpoint to force a retry. An interrupted operation may
 leave a partial snapshot consuming storage. Only load or delete it explicitly.
 

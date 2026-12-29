@@ -76,11 +76,42 @@ RSpec.describe 'Snapshot import' do
         IcAgent::Candid.encode_bytes([{ type: returns.first, value: { 'chunk' => bytes.bytes } }])
       end
     end
+    # The write succeeded, but readback failed. Resume must re-read it
+    # without relying on a retained update status or submitting it again.
+    expect { upload('abc', wasm_chunk: chunks) }.to raise_error(IcAgent::VerificationError)
+    expect(count).to eq(2)
+    expect(JSON.parse(File.read(@path))).to include('next' => 1, 'pending' => nil)
     expect(upload('abc', wasm_chunk: chunks)).to eq("\x09".b)
     expect(upload('abc', wasm_chunk: chunks)).to eq("\x09".b)
     expect { upload('abc', wasm_chunk: chunks) }.to raise_error(IcAgent::VerificationError)
     expect(count).to eq(4)
   end
 
-  let(:chunks_read) { %w[ab c xyz ab c xyz bad] }
+  let(:chunks_read) { %w[bad ab c xyz ab c xyz bad] }
+
+  it 'does not submit if the checkpoint directory cannot be synced' do
+    expect(agent.client).not_to receive(:submit)
+    allow(File).to receive(:open).and_call_original
+    allow(File).to receive(:open).with(File.dirname(@path)).and_raise(Errno::EIO)
+    expect { upload('abc') }.to raise_error(Errno::EIO)
+  end
+
+  it 'binds floating-point globals by their Candid representation across restarts' do
+    metadata['globals'] = [[{ 'f64' => Float::NAN }], [{ 'f32' => Float::INFINITY }]]
+    expect(agent.client).to receive(:submit).once.and_raise(IcAgent::TransportError, 'lost')
+    expect { upload('abc') }.to raise_error(IcAgent::UnknownOutcomeError)
+    agent.define_singleton_method(:resume_update) { |*| raise IcAgent::TimeoutError, 'still pending' }
+    expect { upload('abc') }.to raise_error(IcAgent::TimeoutError, /pending/)
+    metadata['globals'].last.first['f32'] = -Float::INFINITY
+    expect { upload('abc') }.to raise_error(ArgumentError, /checkpoint/)
+  end
+
+  it 'rejects an incomplete journal instead of creating a second snapshot' do
+    expect(agent.client).to receive(:submit).once.and_raise(IcAgent::TransportError, 'lost')
+    expect { upload('abc') }.to raise_error(IcAgent::UnknownOutcomeError)
+    state = JSON.parse(File.read(@path))
+    state.delete('pending')
+    File.write(@path, JSON.generate(state))
+    expect { upload('abc') }.to raise_error(ArgumentError, /checkpoint/)
+  end
 end

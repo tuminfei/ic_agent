@@ -106,4 +106,39 @@ RSpec.describe IcAgent::SignedQuery do
     end
     expect { reader.query_signed(signed.to_bytes, **expected) }.to raise_error(IcAgent::TimeoutError)
   end
+
+  it 'pins the sender before invoking an external signer' do
+    key = identity
+    agent.identity = IcAgent::ExternalIdentity.new(key.der_pubkey) do |message|
+      agent.identity = IcAgent::Identity.new
+      key.sign(message).last
+    end
+    expect(agent.sign_query(id, 'echo', payload).sender).to eq(key.sender.to_str)
+  end
+
+  it 'pins the receiver before inspecting the envelope' do
+    wire = signed.to_bytes
+    replacement = instance_double(IcAgent::Client)
+    allow(IcAgent::Signing).to receive(:verify).and_wrap_original do |verify, *args|
+      agent.client = replacement
+      verify.call(*args)
+    end
+    expect(replacement).not_to receive(:query)
+    expect(client).to receive(:query).once.and_raise(IcAgent::TransportError, 'offline')
+    expect { agent.query_signed(wire, **expected) }.to raise_error(IcAgent::TransportError)
+  end
+
+  it 'bounds a blocking adapter even if the wall clock stops advancing' do
+    query = signed
+    allow(Process).to receive(:clock_gettime).and_call_original
+    allow(Process).to receive(:clock_gettime).with(Process::CLOCK_REALTIME, :nanosecond)
+                                             .and_return(query.ingress_expiry - 100_000_000)
+    expect(client).to receive(:query).once do
+      sleep 0.5
+      raise 'Blocking adapter outlived the query'
+    end
+    expect { agent.query_signed(query.to_bytes, **expected) }.to raise_error(IcAgent::TimeoutError) do |error|
+      expect(error.request_id).to eq(query.request_id)
+    end
+  end
 end

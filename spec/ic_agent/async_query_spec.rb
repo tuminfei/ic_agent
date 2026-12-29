@@ -72,4 +72,12 @@ RSpec.describe IcAgent::QueryPool do
     expect(h.cancel).to be(true)
     expect { h.value }.to raise_error(IcAgent::TimeoutError)
   end
+
+  it 'does not expose callback messages through the handle' do
+    options = IcAgent::CallOptions.new(cancelled: -> { raise ArgumentError, 'private caller data' })
+    expect { agent.query_async(*args, pool: pool, options: options).value }.to raise_error(IcAgent::AgentError) do |e|
+      expect(e.message).not_to include('private')
+      expect(e.cause_class).to eq(ArgumentError)
+    end
+  end
 end

@@ -37,7 +37,7 @@ module IcAgent
       protected
 
       def run
-        stop = -> { @lock.synchronize { @done } || @cancelled&.call }
+        stop = method(:stopped?).to_proc
         return cancel if stop.call
 
         remaining = @deadline - now
@@ -56,6 +56,12 @@ module IcAgent
       end
 
       private
+
+      def stopped?
+        @lock.synchronize { @done } || @cancelled&.call
+      rescue StandardError => e
+        raise AgentError.new('Query cancellation check failed', cause_class: e.class), cause: nil
+      end
 
       def finish(value, error)
         @lock.synchronize do

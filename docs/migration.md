@@ -361,3 +361,8 @@ To revert, stop accepting new operations, cancel and drain pools, and reconcile
 pending uploads with their original controller, root, target and request IDs
 before switching back to 1.6.0. Retain a 1.7.0 worker for incomplete imports.
 Never automatically replay writes, load a partial snapshot or clear shared chunks.
+
+Development checkpoints created by the first PR #111 commit used a JSON
+metadata digest. The reviewed implementation binds Candid bytes, including
+non-finite floating-point globals. Finish any in-flight development imports
+with their original checkout and journal. Do not reset a journal on mismatch.

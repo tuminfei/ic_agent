@@ -102,9 +102,11 @@ module IcAgent
                   wait_for('upload_canister_snapshot_data') do
                     @writer.upload_canister_snapshot_data(@target, snapshot, bytes, kind: kind, offset: offset)
                   end
+                  # Persist the confirmed write before the separate readback. A restart
+                  # rechecks every confirmed segment, even after request status expires.
+                  save('next' => i + 1, 'pending' => nil)
                 end
                 verify(snapshot, kind, offset, bytes)
-                save('next' => i + 1, 'pending' => nil) if i >= @state['next']
               end
               raise ArgumentError, 'Source changed' unless hashes.eof?
 
@@ -126,19 +128,36 @@ module IcAgent
           end
           count = hashes.pos / 32
           hashes.rewind
-          fingerprint = Digest::SHA256.hexdigest(JSON.generate([@target, @agent.get_principal.to_str,
-                                                               Digest::SHA256.hexdigest(@agent.root_key), @size,
-                                                               @fields, digest.hexdigest]))
-          @state = if File.exist?(@path)
-                     JSON.parse(File.binread(@path))
-                   else
-                     { 'binding' => fingerprint, 'next' => 0 }
-                   end
-          index = @state['next']
-          valid = @state['binding'] == fingerprint && index.is_a?(Integer) && index.between?(0, count)
-          valid &&= index.zero? || @state['snapshot']
-          valid &&= !@state['pending'] || (index < count && /\A[0-9a-f]{64}\z/.match?(@state['pending']))
-          raise ArgumentError, 'Incompatible checkpoint' unless valid
+          # Bind the exact wire values, including f32/f64 globals that JSON cannot represent.
+          type = Interface.new('ic').signature('upload_canister_snapshot_metadata')[1].fetch(0)
+          wire = Candid.encode_bytes([{ type: type, value: @fields.merge('canister_id' => @target) }])
+          binding = [@target, @agent.get_principal.to_str, Digest::SHA256.hexdigest(@agent.root_key),
+                     @size, Digest::SHA256.hexdigest(wire), digest.hexdigest]
+          fingerprint = Digest::SHA256.hexdigest(JSON.generate(binding))
+          @state = { 'binding' => fingerprint, 'next' => 0 }
+          return unless File.exist?(@path)
+
+          state = JSON.parse(File.binread(@path))
+          raise ArgumentError, 'Incompatible checkpoint' unless valid_state?(state, fingerprint, count)
+
+          @state = state
+        end
+
+        def valid_state?(state, fingerprint, count)
+          return false unless state.is_a?(Hash) && state.key?('pending') && state['binding'] == fingerprint
+
+          index = state['next']
+          return false unless index.is_a?(Integer) && index.between?(0, count)
+
+          pending = state['pending']
+          unless pending.nil?
+            return false unless index < count && pending.is_a?(String) && pending.match?(/\A[0-9a-f]{64}\z/)
+          end
+          # A checkpoint is first written for a signed metadata request, never before.
+          return index.zero? && !pending.nil? unless state.key?('snapshot')
+
+          snapshot = state['snapshot']
+          snapshot.is_a?(Array) && !snapshot.empty? && snapshot.all? { |n| n.is_a?(Integer) && n.between?(0, 255) }
         end
 
         def segments
@@ -181,6 +200,7 @@ module IcAgent
             file.write(JSON.generate(state))
             file.fsync
             File.rename(file.path, @path)
+            File.open(dir, &:fsync)
           end
           @state = state
         end
