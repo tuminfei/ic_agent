@@ -119,4 +119,41 @@ RSpec.describe IcAgent::Deployment do
     after['total_num_changes'] = 3
     expect { deployment.execute(plan) }.to raise_error(IcAgent::VerificationError, /inconclusive/)
   end
+
+  it 'decodes empty legacy change lists with the same optional variant view as populated lists' do
+    t = IcAgent::Candid::BaseTypes
+    detail = t.variant('install' => t.null)
+    old = t.vec(t.record('details' => detail))
+    current = t.vec(t.record('details' => t.opt(detail)))
+    wire = IcAgent::Candid.encode_bytes([{ type: old, value: [] }])
+    expect(IcAgent::Candid.decode_bytes(wire, current).first['value']).to eq([])
+    wrong = t.vec(t.record('details' => t.opt(t.variant('other' => t.null))))
+    expect { IcAgent::Candid.decode_bytes(wire, wrong) }.to raise_error(IcAgent::ValueError)
+  end
+
+  it 'distinguishes a rejected history query from a rejected installation' do
+    plan = deployment.plan(path)
+    listing = double(wait: [{ 'value' => [{ 'hash' => plan.module_hash.bytes }] }], request_id: rid)
+    installed = double(wait: [], request_id: rid)
+    expect(agent).to receive(:submit_update).twice.and_return(listing, installed)
+    expect(agent).to receive(:query_raw).ordered.and_return([{ 'value' => { 'total_num_changes' => 0 } }])
+    allow(IcAgent::SystemState).to receive(:canister_module_hash).and_return(plan.module_hash.unpack1('H*'))
+    expect(agent).to receive(:query_raw).ordered.and_raise(IcAgent::RejectError.new(request_id: 'r'.b * 32))
+    expect { deployment.execute(plan) }.to raise_error(IcAgent::VerificationError) do |e|
+      expect(e.request_id).to eq(rid)
+      expect(e.cause_class).to eq(IcAgent::RejectError)
+    end
+  end
+
+  it 'rejects non-Candid replies at every deployment stage and keeps the write ID' do
+    plan = deployment.plan(path)
+    listing = double(wait: [{ 'value' => [] }], request_id: rid)
+    invalid = double(wait: 'invalid'.b, request_id: rid)
+    present = double(wait: [{ 'value' => [{ 'hash' => plan.module_hash.bytes }] }], request_id: rid)
+    expect(agent).to receive(:submit_update).exactly(5).times.and_return(invalid, listing, invalid, present, invalid)
+    allow(agent).to receive(:query_raw).and_return([{ 'value' => { 'total_num_changes' => 0 } }])
+    3.times do
+      expect { deployment.execute(plan) }.to raise_error(IcAgent::ProtocolError) { |e| expect(e.request_id).to eq(rid) }
+    end
+  end
 end

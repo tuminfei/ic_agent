@@ -61,7 +61,7 @@ module IcAgent
         @management.install_chunked_code(@target, hashes: plan.hashes, module_hash: plan.module_hash,
                                          store: @store, mode: plan.mode, persistence: plan.persistence, arg: arg)
       end
-      receipt.wait
+      wait_for_reply(receipt, 0)
       verify_install(plan, receipt.request_id, before, arg)
     end
 
@@ -97,9 +97,18 @@ module IcAgent
       receipt
     end
 
+    # The generic Agent also supports raw responses. These management
+    # methods always require Candid, including an empty tuple for installs.
+    def wait_for_reply(receipt, count)
+      result = receipt.wait
+      return result if result.is_a?(Array) && result.size == count
+
+      raise ProtocolError.new('Invalid deployment reply', request_id: receipt.request_id)
+    end
+
     def upload(plan, audit)
       listing = submit(:stored_chunks, @store, audit) { @management.stored_chunks(@store) }
-      known = listing.wait.fetch(0).fetch('value').to_h { |item| [item.fetch('hash').pack('C*'), true] }
+      known = wait_for_reply(listing, 1).fetch(0).fetch('value').to_h { |item| [item.fetch('hash').pack('C*'), true] }
       File.open(plan.path, 'rb') do |io|
         chunk = String.new(encoding: Encoding::BINARY)
         plan.hashes.each do |hash|
@@ -107,7 +116,7 @@ module IcAgent
           next if known[hash]
 
           receipt = submit(:upload_chunk, @store, audit) { @management.upload_chunk(@store, chunk) }
-          unless receipt.wait.dig(0, 'value', 'hash') == hash.bytes
+          unless wait_for_reply(receipt, 1).dig(0, 'value', 'hash') == hash.bytes
             raise VerificationError.new('Chunk digest mismatch', request_id: receipt.request_id)
           end
 
@@ -136,8 +145,12 @@ module IcAgent
       raise VerificationError, 'Argument hash mismatch' if args_hash && args_hash != Digest::SHA256.digest(arg).bytes
 
       Result.new(id, hash, args_hash ? :matched : :args_hash_unavailable)
-    rescue Error => e
+    rescue VerificationError => e
       raise e.with_request_id(id), cause: nil
+    rescue Error => e
+      # The install has already replied. A failed read is not a write rejection.
+      raise VerificationError.new('Installation replied but verification failed', request_id: id,
+                                  cause_class: e.class), cause: nil
     end
   end
 end

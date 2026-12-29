@@ -6,9 +6,15 @@ rows = ARGV.flat_map do |path|
   lines = File.readlines(path)
   abort 'Incomplete run' unless lines.grep(/^PASS PocketIC Management/).size == 2
 
-  lines.grep(/^\{/).map { |line| JSON.parse(line) }
+  samples = lines.grep(/^\{/).map { |line| JSON.parse(line) }
+  widths = samples.map { |row| row.fetch('workers') }
+  abort 'Missing concurrency profile' unless widths == [1, 4, 8, 16] * 2
+
+  samples
 end
 groups = rows.group_by { |row| row.values_at('version', 'transport', 'native', 'experiment', 'workers') }
+abort 'No benchmark logs supplied' if groups.empty?
+
 report = groups.map do |(version, transport, native, experiment, width), runs|
   times = runs.flat_map { |r| r.fetch('seconds') }.sort
   valid = runs.all? { |r| r.fetch('count') == r.fetch('seconds').size }

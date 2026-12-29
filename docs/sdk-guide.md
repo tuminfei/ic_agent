@@ -434,7 +434,9 @@ puts result.history
 A successful result includes the original installation ID, certified
 module hash in hex and a history status of `:matched` or
 `:args_hash_unavailable`. A failed post-install check can follow a
-successful write. For an uncertain write, **do not execute the plan again**.
+successful write. If the history query fails after installation, the SDK
+raises VerificationError with the installation request ID. Recheck the
+deployed state before deciding on further changes. For an uncertain write, **do not execute the plan again**.
 Use the same identity and effective route. For example, for an installation
 with no returned values, call `agent.resume_update(route, request_id, []).wait`.
 Other operations use the return types from

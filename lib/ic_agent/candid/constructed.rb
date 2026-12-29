@@ -15,6 +15,10 @@ module IcAgent
         wire = wire.get_type if wire.is_a?(RecClass)
         view = view.get_type if view.is_a?(RecClass)
         return true if view.is_a?(ReservedClass) || wire.is_a?(EmptyClass) || wire.equal?(view)
+        # Match OptClass's legacy variant promotion even when no values follow.
+        if wire.is_a?(VariantClass) && view.is_a?(OptClass) && view.element_type.is_a?(VariantClass)
+          return compatible?(wire, view.element_type, seen)
+        end
         return false unless wire && view && wire.id == view.id
 
         pair = [wire, view]
