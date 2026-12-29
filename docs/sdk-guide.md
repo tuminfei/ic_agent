@@ -12,15 +12,14 @@ and a status check fit together.
 
 ## Install
 
-Use CRuby 3.4 or later. Examples work with the **1.4.0 release** unless marked **1.4.1 development**. For a Bundler application, add the gem to your
+Use CRuby 3.4 or later. These examples target **ic_agent 1.5.0**. For a Bundler application, add the gem to your
 Gemfile and run `bundle install`.
 
 ```ruby
-gem 'ic_agent', '1.4.0'
+gem 'ic_agent', '1.5.0'
 ```
 
-For **1.4.1 development**, use the local checkout containing the candidate
-code. Replace the Gemfile entry above with the following line, adjusting
+To work from a local checkout, replace the Gemfile entry above, adjusting
 the path relative to your application's Gemfile.
 
 ```ruby
@@ -444,7 +443,7 @@ Other operations use the return types from
 available, reconcile the journal and deployed state before a new decision.
 A matching module hash alone cannot prove a particular upgrade ran.
 
-### Resuming a chunk upload (1.4.1 development)
+### Resuming a chunk upload (1.4.1 release)
 
 First reconcile the interrupted upload using its original request ID,
 sender and store route. Confirm the returned chunk hash. Only continue
@@ -481,3 +480,66 @@ undo external actions. Replacement with `replace: snapshot_id`, deletion
 with `delete_canister_snapshot` and clearing storage with
 `clear_chunk_store` are separate destructive choices. Each returns a
 receipt. Retain its effective ID and request ID before waiting.
+
+## Subnets, deployment and snapshot reads (1.5.0 release)
+
+Use a configured Agent and the text principal of your canister. The lookup
+checks root-signed ranges, including the boundaries of each interval.
+
+```ruby
+info = IcAgent::SystemState.subnet_for_canister(agent, canister_id)
+puts info.id
+details = IcAgent::SystemState.subnet_info(agent, info.id)
+puts details.range_source
+```
+
+Each result includes the DER public key as binary bytes and inclusive pairs
+of Principals. The timestamp_ns field describes the certificate proving
+the ranges. A root-signed delegation can predate the subnet reply. Use the canister lookup
+for routing. A subnet can attest its own ranges on a by-ID read
+(`:subnet`), which does not establish root authority over those ranges.
+Missing or incomplete proofs raise `IcAgent::VerificationError`. No subnet
+cache is shared across calls.
+
+The following deployment **writes to the network**. Use a disposable local
+canister for testing. Start with a preflight plan and a durable journal
+provided by your application.
+
+```ruby
+deployment = IcAgent::Deployment.new(agent, canister_id)
+plan = deployment.plan('module.wasm')
+result = deployment.execute(plan, timeout: 120, cancelled: -> { stopping? }) do |method, sender, route, request_id|
+  journal.record(method, sender, route, request_id.unpack1('H*'))
+end
+```
+
+The deadline starts at execute and includes rechecking the file. Cancellation
+is cooperative. Before submission a timeout or cancellation raises
+`IcAgent::TimeoutError`. After sending, keep the receipt or the request ID
+from `IcAgent::UnknownOutcomeError`. Follow [update recovery](#recover-an-update)
+with the recorded route and the same identity. Reconcile before resuming.
+An interrupted local wait cannot undo an accepted write. A failing
+cancellation callback raises an IcAgent::AgentError before submission.
+While waiting, it raises IcAgent::UnknownOutcomeError with the original
+request ID. The original exception class is available in cause_class.
+
+Snapshot reads require controller permissions and use management **updates**.
+For an existing snapshot ID (bytes or an array of octets), fetch metadata
+and write the Wasm to a new binary file under your control.
+
+```ruby
+management = IcAgent::Standards::Management.new(agent)
+metadata = management.read_canister_snapshot_metadata(canister_id, snapshot_id).wait
+size = metadata.fetch(0).fetch('value').fetch('wasm_module_size')
+File.open('snapshot.wasm', 'wbx', 0o600) do |io|
+  management.download_snapshot(canister_id, snapshot_id, io: io, length: size)
+end
+```
+
+The download helper accepts a positive length up to 100 MiB per call and
+a chunk size up to 512 KiB. It writes sequentially at the current IO position.
+Use `offset:` to select the source window and `kind:` to choose
+`:wasm_module`, `:wasm_memory` or `:stable_memory`. Keep partial output
+private and discard it on failure. No automatic retry occurs. For individual
+receipts use `read_canister_snapshot_data(id, snapshot, offset: 0, length: n)`.
+Its wait result contains a binary String at `dig(0, 'value', 'chunk')`.

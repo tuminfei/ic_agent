@@ -5,6 +5,14 @@ module IcAgent
     module Updates
       protected
 
+      def run_submission(target, method, arg, returns, route, timeout, binary, cancelled)
+        # build_receipt resets the reply mode independently of the input format.
+        @binary_call = binary
+        run_update(target, method, arg, returns, route, true, timeout: timeout) do
+          raise TimeoutError, 'Cancelled before submission' if cancelled&.call
+        end
+      end
+
       def run_update(target, method, arg, returns, route, receipt = false, **options)
         delay, timeout = polling_options(**options)
         deadline = monotonic + timeout
@@ -12,7 +20,12 @@ module IcAgent
         route = snapshot_target(route) if route
         eid = route || target
         returns = returns.dup.freeze if returns.is_a?(Array)
-        sign = -> { signed_call(:call, target, method, arg, route) }
+        sign = lambda do
+          yield if block_given?
+          signed = signed_call(:call, target, method, arg, route)
+          yield if block_given?
+          signed
+        end
         id, data = timeout.zero? ? sign.call : prepare_before(deadline, &sign)
         run = lambda do
           response = submit(eid, id, data)

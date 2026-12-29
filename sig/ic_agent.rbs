@@ -160,7 +160,7 @@ module IcAgent
   class Agent
     def initialize: (untyped, Client, ?untyped, ?Integer, ?String, ?verify_query_signatures: bool, ?observer: observer?, ?native_bls: NativeBLS?) -> void
     def query_many: (Array[Array[untyped]], ?concurrency: Integer, ?timeout: Numeric, ?cancelled: (^() -> bool)?) -> Array[QueryBatch::Result]
-    def submit_update: (String | Principal, String, String, ?untyped, ?untyped, ?timeout: Numeric) -> UpdateReceipt
+    def submit_update: (String | Principal, String, String, ?untyped, ?untyped, ?timeout: Numeric, ?binary: bool, ?cancelled: (^() -> bool)?) -> UpdateReceipt
     def resume_update: (String | Principal | Subnet, String, ?untyped, ?bytes: bool) -> UpdateReceipt
     def query_raw: (String | Principal, String, String, ?untyped, ?untyped, ?timeout: Numeric?, ?cancelled: (^() -> bool)?) -> untyped
     def query_bytes: (String | Principal, String, String, ?untyped, ?timeout: Numeric?, ?cancelled: (^() -> bool)?) -> String
@@ -307,6 +307,15 @@ module IcAgent
     def self.last_install_timestamp: (Agent, String) -> Integer?
     def self.canister_metadata: (Agent, String, String) -> String?
     def self.did_metadata: (Agent, ?allow_legacy: bool) -> ^(String) -> String?
+    class SubnetInfo
+      attr_reader id: String
+      attr_reader public_key: String
+      attr_reader range_source: :root | :subnet
+      attr_reader timestamp_ns: Integer
+      attr_reader ranges: Array[[Principal, Principal]]
+    end
+    def self.subnet_for_canister: (Agent, String) -> SubnetInfo
+    def self.subnet_info: (Agent, String | Principal) -> SubnetInfo
     def self.subnet_metrics: (Agent, String | Principal) -> Hash[String, Integer]
     def self.api_boundary_nodes: (Agent, String | Principal | Subnet) -> Array[Hash[String, String]]
     def self.time: (Agent, String) -> Integer
@@ -550,11 +559,14 @@ module IcAgent
     end
     def initialize: (Agent, String, ?store: String?) -> void
     def plan: (String, ?mode: Symbol, ?persistence: Symbol?) -> Plan
-    def execute: (Plan, ?arg: String) ?{ (Symbol, String, String, String) -> void } -> Result
+    def execute: (Plan, ?arg: String, ?timeout: Numeric?, ?cancelled: (^() -> bool)?) ?{ (Symbol, String, String, String) -> void } -> Result
   end
 
   module Standards
     class Management
+      def read_canister_snapshot_metadata: (String, String | Array[Integer]) -> UpdateReceipt
+      def read_canister_snapshot_data: (String, String | Array[Integer], offset: Integer, length: Integer, ?kind: Symbol) -> UpdateReceipt
+      def download_snapshot: (String, String | Array[Integer], io: _Writer, length: Integer, ?offset: Integer, ?kind: Symbol, ?chunk_size: Integer) -> Integer
       def take_canister_snapshot: (String, ?replace: (String | Array[Integer])?) -> UpdateReceipt
       def list_canister_snapshots: (String) -> UpdateReceipt
       def load_canister_snapshot: (String, String | Array[Integer]) -> UpdateReceipt

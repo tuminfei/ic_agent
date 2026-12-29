@@ -3,12 +3,36 @@
 require 'tempfile'
 
 module DeployCheck
+  def self.cancel_check(agent, id, port)
+    pool = IcAgent::PersistentTransport.new("http://127.0.0.1:#{port}", size: 1)
+    pooled = IcAgent::Client.new(transport: pool)
+    [agent.client, pooled].each do |client|
+      writer = IcAgent::Agent.new(agent.identity, client, nil, 240, agent.root_key)
+      deploy = IcAgent::Deployment.new(writer, id)
+      plan = deploy.plan(File.join(__dir__, 'counter.wasm'))
+      events = []
+      begin
+        deploy.execute(plan, timeout: 30, cancelled: -> { !events.empty? }) { |*event| events << event }
+        abort 'Cancellation ignored'
+      rescue IcAgent::UnknownOutcomeError => e
+        abort 'Unexpected submission' unless events == [[:stored_chunks, writer.get_principal.to_str, id, e.request_id]]
+
+        types = IcAgent::Interface.new('ic').signature('stored_chunks')[2]
+        writer.resume_update(id, e.request_id, types).wait(timeout: 30)
+      end
+      abort 'Unexpected writes' unless IcAgent::SystemState.canister_module_hash(writer, id).nil?
+    end
+    puts 'PASS deployment cancellation, status recovery and pooled connection reuse'
+  ensure
+    pool&.close
+  end
+
   def self.run(agent, id, args, subnet, options)
     deployment = IcAgent::Deployment.new(agent, id)
     path = File.join(__dir__, 'counter.wasm')
     audit = []
     %i[install upgrade].each do |mode|
-      result = deployment.execute(deployment.plan(path, mode: mode, persistence: mode == :upgrade ? :keep : nil)) do |method, sender, route, request|
+      result = deployment.execute(deployment.plan(path, mode: mode, persistence: mode == :upgrade ? :keep : nil), timeout: 60) do |method, sender, route, request|
         abort 'Bad receipt' unless sender == agent.get_principal.to_str && route == id && request.bytesize == 32
 
         audit << method
@@ -115,6 +139,21 @@ module DeployCheck
     snapshot = service.take_canister_snapshot(id, replace: first).wait.dig(0, 'value', 'id')
     list = -> { service.list_canister_snapshots(id).wait.dig(0, 'value').map { |s| s.fetch('id') } }
     abort 'Expected replacement' unless list.call == [snapshot]
+    expect_denied = lambda do |reader, sid|
+      reader.read_canister_snapshot_metadata(id, sid).wait
+      abort 'Expected snapshot rejection'
+    rescue IcAgent::RejectError => e
+      abort 'Missing rejection code' unless e.reject_code.is_a?(Integer)
+    end
+    other = IcAgent::Agent.new(IcAgent::Identity.new, agent.client, nil, 240, agent.root_key)
+    expect_denied.call(IcAgent::Standards::Management.new(other), snapshot)
+    expect_denied.call(service, first) unless first == snapshot
+    metadata = service.read_canister_snapshot_metadata(id, snapshot).wait.dig(0, 'value')
+    abort 'Unexpected snapshot size' unless metadata.fetch('wasm_module_size') == File.size(path)
+    output = StringIO.new(''.b)
+    service.download_snapshot(id, snapshot, io: output, length: File.size(path), chunk_size: (File.size(path) + 1) / 2)
+    abort 'Snapshot bytes changed' unless output.string == File.binread(path)
+    puts 'PASS PocketIC snapshot metadata and segmented Wasm download'
     service.call('start_canister', target)
     abort 'Write failed' unless agent.update_raw(id, 'increment', args).first['value'] == 1
     stop.call
@@ -126,6 +165,7 @@ module DeployCheck
     service.call('start_canister', target)
     abort 'State not restored' unless agent.query_raw(id, 'get', args).first.fetch('value').zero?
     service.delete_canister_snapshot(id, snapshot).wait
+    expect_denied.call(service, snapshot)
     abort 'Snapshot remains' unless list.call.empty?
     puts 'PASS PocketIC snapshot replace, list, restore code and state, explicit start and delete'
   end

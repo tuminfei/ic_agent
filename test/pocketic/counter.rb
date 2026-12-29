@@ -12,6 +12,13 @@ root = status.fetch('root_key')
 abort 'Expected a disposable root' if root == IcAgent::IC_ROOT_KEY
 identity = ENV['IC_P256'] == '1' ? IcAgent::Identity.new('', 'p256') : IcAgent::Identity.new
 agent = IcAgent::Agent.new(identity, client, nil, 240, root)
+if ENV['IC_SUBNETS'] == '1'
+  info = IcAgent::SystemState.subnet_for_canister(agent, id)
+  abort 'Wrong subnet' unless info.id == ARGV.fetch(2)
+  other = IcAgent::SystemState.subnet_info(agent, ARGV.fetch(3))
+  abort 'Expected distinct subnets' unless other.id != info.id && other.public_key != info.public_key
+  puts 'PASS certified multi-subnet routing'
+end
 args = IcAgent::Candid.encode([])
 get = -> { agent.query_raw(id, 'get', args).first.fetch('value') }
 abort 'Fresh instance expected' unless get.call.zero?
@@ -89,8 +96,14 @@ if ENV['IC_MANAGEMENT_READS'] == '1'
   abort 'Unexpected logs' unless service.fetch_canister_logs(managed, by_idx: 0...10).empty?
   puts 'PASS managed metrics and log query'
 end
+if ENV['IC_UPLOAD_PROFILE'] == '1'
+  require_relative 'upload_profile'
+  agent.nonce_factory = -> { Random.bytes(16) }
+  UploadProfile.run(agent, target.fetch('canister_id'))
+end
 if ENV['IC_DEPLOY'] == '1'
   require_relative 'deploy'
+  DeployCheck.cancel_check(agent, target.fetch('canister_id'), port)
   DeployCheck.run(agent, target.fetch('canister_id'), args, ARGV.fetch(2), options)
 end
 other = IcAgent::Agent.new(IcAgent::Identity.new, client, nil, 240, root)
