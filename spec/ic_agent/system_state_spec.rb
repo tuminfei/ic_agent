@@ -39,6 +39,17 @@ describe IcAgent::SyetemState do
     expect(described_class.canister_module_hash(agent, canister)).to eq('ab' * 32)
   end
 
+  it 'distinguishes absent, incomplete and malformed module hashes' do
+    path = ['canister', bytes(canister), 'module_hash']
+    wrap = ->(tree) { IcAgent::CBOR::Tagged.new(55_799, { 'tree' => tree }) }
+    expect(agent).to receive(:read_state_raw).with(canister, [path]).twice
+      .and_return(wrap.call([0]), wrap.call([4, 'x'.b * 32]))
+    expect(described_class.canister_module_hash(agent, canister)).to be_nil
+    expect { described_class.canister_module_hash(agent, canister) }.to raise_error(IcAgent::VerificationError, /Incomplete/)
+    state(path, 'x'.b * 31)
+    expect { described_class.canister_module_hash(agent, canister) }.to raise_error(IcAgent::VerificationError, /Invalid module hash/)
+  end
+
   it 'returns controllers as principals' do
     owner = 'sqgsa-5iaaa-aaaai-qbbca-cai'
     state(['canister', bytes(canister), 'controllers'], "\xd9\xd9\xf7".b + IcAgent::CBOR.encode([bytes(owner)]))

@@ -1,0 +1,16 @@
+{"version":"1.4.0","size":65536,"format":"array","nested":false,"operation":"encode","samples":[[11.612,131140],[12.815,131140],[12.27,131140],[12.641,131140],[12.483,131140]],"median":[12.483,131140]}
+{"version":"1.4.0","size":65536,"format":"array","nested":false,"operation":"decode","samples":[[20.606,196682],[20.683,196682],[20.967,196682],[20.976,196682],[20.549,196682]],"median":[20.683,196682]}
+{"version":"1.4.0","size":65536,"format":"array","nested":true,"operation":"encode","samples":[[12.406,131229],[12.205,131229],[12.363,131229],[12.253,131229],[12.929,131229]],"median":[12.363,131229]}
+{"version":"1.4.0","size":65536,"format":"array","nested":true,"operation":"decode","samples":[[21.081,196775],[21.245,196775],[21.545,196775],[21.262,196775],[21.171,196775]],"median":[21.245,196775]}
+{"version":"1.4.0","size":65536,"format":"binary","nested":false,"operation":"encode","samples":[[0.023,64],[0.024,64],[0.017,64],[0.017,64],[0.014,64]],"median":[0.017,64]}
+{"version":"1.4.0","size":65536,"format":"binary","nested":false,"operation":"decode","samples":[[0.023,74],[0.018,74],[0.035,74],[0.021,74],[0.018,74]],"median":[0.021,74]}
+{"version":"1.4.0","size":65536,"format":"binary","nested":true,"operation":"encode","samples":[[0.044,152],[0.045,152],[0.05,152],[0.036,152],[0.036,152]],"median":[0.044,152]}
+{"version":"1.4.0","size":65536,"format":"binary","nested":true,"operation":"decode","samples":[[0.049,167],[0.044,167],[0.048,167],[0.043,167],[0.036,167]],"median":[0.044,167]}
+{"version":"1.4.0","size":1048576,"format":"array","nested":false,"operation":"encode","samples":[[338.116,2097220],[365.908,2097220],[242.205,2097220],[316.003,2097220],[316.424,2097220]],"median":[316.424,2097220]}
+{"version":"1.4.0","size":1048576,"format":"array","nested":false,"operation":"decode","error":"Candid collection limit"}
+{"version":"1.4.0","size":1048576,"format":"array","nested":true,"operation":"encode","samples":[[316.652,2097309],[298.94,2097309],[261.72,2097309],[270.031,2097309],[199.392,2097309]],"median":[270.031,2097309]}
+{"version":"1.4.0","size":1048576,"format":"array","nested":true,"operation":"decode","error":"Candid collection limit"}
+{"version":"1.4.0","size":1048576,"format":"binary","nested":false,"operation":"encode","samples":[[0.191,64],[0.37,64],[0.151,64],[0.305,64],[0.303,64]],"median":[0.303,64]}
+{"version":"1.4.0","size":1048576,"format":"binary","nested":false,"operation":"decode","samples":[[0.028,74],[0.027,74],[0.023,74],[0.04,74],[0.026,74]],"median":[0.027,74]}
+{"version":"1.4.0","size":1048576,"format":"binary","nested":true,"operation":"encode","samples":[[0.205,152],[0.258,152],[0.224,152],[0.221,152],[0.186,152]],"median":[0.221,152]}
+{"version":"1.4.0","size":1048576,"format":"binary","nested":true,"operation":"decode","samples":[[0.103,167],[0.073,167],[0.063,167],[0.051,167],[0.049,167]],"median":[0.063,167]}

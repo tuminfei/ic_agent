@@ -194,12 +194,13 @@ module IcAgent
     # - agent: The IcAgent::Client instance.
     # - canister_id: The ID of the canister.
     #
-    # Returns: The module hash of the canister in hexadecimal format.
+    # Returns: The hexadecimal module hash, or nil for certified absence.
     def self.canister_module_hash(agent, canister_id)
       path = ['canister', Principal.from_str(canister_id).bytes, 'module_hash']
-      cert = agent.read_state_raw(canister_id, [path])
-      module_hash = Certificate.lookup(path, cert)
-      module_hash.unpack1('H*')
+      module_hash = certified_leaf(agent, canister_id, path)
+      raise VerificationError, 'Invalid module hash' if module_hash && module_hash.bytesize != 32
+
+      module_hash&.unpack1('H*')
     end
 
     # Retrieves the controllers of a canister from a canister's state.

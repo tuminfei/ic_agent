@@ -23,3 +23,8 @@ begin
 ensure
   routes.close
 end
+
+blob = IcAgent::Candid::BaseTypes.blob
+wire = IcAgent::Candid.encode_bytes([{ type: blob, value: "abc".b }])
+data = IcAgent::Candid.decode_bytes(wire, blob, blob_limit: 3).first.fetch('value')
+raise 'Unexpected binary result' unless data == "abc".b

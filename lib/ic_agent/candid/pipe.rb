@@ -1,7 +1,12 @@
 module IcAgent
   class Candid
     class Pipe
-      def initialize(buffer = '', _length = 0, binary: false)
+      def initialize(buffer = '', _length = 0, binary: false, blob_limit: 16 * 1024 * 1024)
+        unless blob_limit.is_a?(Integer) && blob_limit.between?(0, 16 * 1024 * 1024)
+          raise ArgumentError, 'Invalid Candid blob limit'
+        end
+
+        @blob_remaining = blob_limit
         @depth = 0
         @items = 0
         if binary
@@ -11,6 +16,13 @@ module IcAgent
           @bytes = [buffer.byteslice(0, buffer.bytesize / 2 * 2)].pack('H*')
         end
         @offset = 0
+      end
+
+      def read_blob(size)
+        raise ValueError, 'Candid blob limit' if size > @blob_remaining
+
+        @blob_remaining -= size
+        read_bytes(size)
       end
 
       def nested

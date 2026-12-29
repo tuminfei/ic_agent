@@ -148,7 +148,7 @@ jobs:
             sudo unshare --net bash -ec '
               ip link set lo up
               exec sudo -u "$1" env PATH="$2" HOME="$3" POCKET_IC_BIN="$4/pocket-ic" \
-                IC_AGENT_RECOVERY="$5" IC_P256="$5" IC_MANAGEMENT_READS=1 BUNDLE_FROZEN=true bundle exec rake test:integration
+                IC_DEPLOY="$5" IC_AGENT_RECOVERY="$5" IC_P256="$5" IC_MANAGEMENT_READS=1 BUNDLE_FROZEN=true bundle exec rake test:integration
             ' -- "$USER" "$PATH" "$HOME" "$RUNNER_TEMP" "$recovery"
           done
   native-verification:

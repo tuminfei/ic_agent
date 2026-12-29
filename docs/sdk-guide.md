@@ -12,14 +12,14 @@ and a status check fit together.
 
 ## Install
 
-Use CRuby 3.4 or later. Examples work with the **1.2.0 release** unless marked **1.3 development**. For a Bundler application, add the gem to your
+Use CRuby 3.4 or later. Examples work with the **1.3.0 release** unless marked **1.4 development**. For a Bundler application, add the gem to your
 Gemfile and run `bundle install`.
 
 ```ruby
-gem 'ic_agent', '1.2.0'
+gem 'ic_agent', '1.3.0'
 ```
 
-For **1.3 development**, use the local checkout containing the candidate
+For **1.4 development**, use the local checkout containing the candidate
 code. Replace the Gemfile entry above with the following line, adjusting
 the path relative to your application's Gemfile.
 
@@ -308,7 +308,7 @@ requests, signed envelopes, private keys or raw replies.
 [Back to the README](../README.md) · [Migration notes](migration.md) ·
 [Offline tests](../README.md#development-and-offline-tests)
 
-## Timing events (1.3 development)
+## Timing events (1.3 release)
 
 Pass the same thread-safe callable as `observer:` to Client and Agent.
 For example, use `events = Queue.new` and `observer: events.method(:push)`.
@@ -319,7 +319,7 @@ Completion means the measured block returned, including HTTP error responses.
 Callbacks run synchronously and should return immediately. StandardError
 from an observer is ignored to preserve the original operation outcome.
 
-## Management reads (1.3 development)
+## Management reads (1.3 release)
 
 ```ruby
 management = IcAgent::Standards::Management.new(agent)
@@ -339,9 +339,9 @@ Retained logs can have gaps. Authorization failures propagate to the caller.
 An absent certified timestamp returns nil. Incomplete proofs raise
 VerificationError. Last install includes snapshot restoration.
 
-## Generate a client (1.3 development)
+## Generate a client (1.3 release)
 
-Run inside an application with the development gem installed. Choose a new
+Run inside an application with the released gem installed. Choose a new
 class name and a dedicated output directory. Generation replaces only
 .rb and .rbs files carrying the matching generated class header. Back up and
 move earlier files without the header before regenerating. Check mode only
@@ -359,7 +359,7 @@ arrays like Actor results. Use `invoke('class')` for reserved names.
 Recursive references and complex fields use conservative untyped annotations.
 No DID or replacement schema is downloaded.
 
-## P-256 user identities (1.3 development)
+## P-256 user identities (1.3 release)
 
 ```ruby
 identity = IcAgent::Identity.new('', 'p256') # temporary identity
@@ -375,3 +375,97 @@ and must use ECDSA with SHA-256, returning a 64-byte compact signature.
 The SDK verifies the result. Keep private inputs out of logs and source
 control. A new key changes the sender. Preserve the original identity for
 outstanding updates. This is independent of canister threshold services.
+
+## Binary blobs and deployment (1.4 development)
+
+Use the local checkout described under [Install](#install). To pass a
+binary String without an intermediate byte array, explicitly select the
+blob view. The wire type remains `vec nat8`.
+
+```ruby
+require 'ic_agent'
+
+blob = IcAgent::Candid::BaseTypes.blob
+wire = IcAgent::Candid.encode_bytes([{ type: blob, value: "abc".b }])
+data = IcAgent::Candid.decode_bytes(wire, blob, blob_limit: 3).first.fetch('value')
+raise unless data == "abc".b
+```
+
+The limit covers the sum of explicitly requested blob bytes in this decode,
+including nested fields. It defaults to 16 MiB and cannot exceed that value.
+Without a blob view you still get an array with the ordinary collection limit.
+
+### Plan a deployment
+
+Use a verified Agent with a controller identity and a trusted root.
+Construct a new Deployment after changing the Agent configuration.
+The following step only reads a local file. It checks the header, section
+boundaries, import/export counts, gzip stream and size limits. The replica
+performs full validation. Keep the file unchanged through execution.
+
+```ruby
+deployment = IcAgent::Deployment.new(agent, canister_id)
+plan = deployment.plan('service.wasm', mode: :install)
+puts plan.module_hash.unpack1('H*')
+```
+
+For an existing canister choose `mode: :upgrade`. Specify
+`persistence: :keep` when required by the module's enhanced orthogonal
+persistence. Review the module's upgrade instructions before choosing
+`:replace`. Supply `store: store_id` to the constructor to use another
+controlled canister on the same subnet. The client uploads missing chunks
+sequentially and leaves the store intact. It hashes the original file,
+including gzip framing when present.
+
+### Execute and reconcile
+
+The next step **writes to the network**. Use a disposable local canister
+for testing. Supply your own durable receipt journal. The callback receives
+a method symbol, sender text, effective route and binary request ID. Keep
+the ID as bytes when resuming. A failing recorder can interrupt execution.
+
+```ruby
+result = deployment.execute(plan, arg: IcAgent::Candid.encode_bytes([])) do |method, sender, route, request_id|
+  journal.record(method, sender, route, request_id)
+end
+puts result.history
+```
+
+A successful result includes the original installation ID, certified
+module hash in hex and a history status of `:matched` or
+`:args_hash_unavailable`. A failed post-install check can follow a
+successful write. If the history query fails after installation, the SDK
+raises VerificationError with the installation request ID. Recheck the
+deployed state before deciding on further changes. For an uncertain write, **do not execute the plan again**.
+Use the same identity and effective route. For example, for an installation
+with no returned values, call `agent.resume_update(route, request_id, []).wait`.
+Other operations use the return types from
+`IcAgent::Interface.new('ic').signature(method)[2]`. If status is no longer
+available, reconcile the journal and deployed state before a new decision.
+A matching module hash alone cannot prove a particular upgrade ran.
+
+### Snapshots
+
+Use the management receipts explicitly. The following example stops a
+disposable canister and leaves it stopped. Ensure outstanding callbacks
+have finished and sufficient cycles are available before taking a snapshot.
+
+```ruby
+management = IcAgent::Standards::Management.new(agent)
+target = { 'canister_id' => canister_id }
+management.call(:stop_canister, target)
+raise unless management.call(:canister_status, target).fetch('status').key?('stopped')
+receipt = management.take_canister_snapshot(canister_id)
+snapshot_id = receipt.wait.first.fetch('value').fetch('id')
+snapshots = management.list_canister_snapshots(canister_id).wait.first.fetch('value')
+raise unless snapshots.any? { |item| item.fetch('id') == snapshot_id }
+```
+
+Only after deciding to overwrite current state, call
+`management.load_canister_snapshot(canister_id, snapshot_id).wait`. Verify
+the certified module hash and service state before explicitly starting
+the canister. A restore can replace memory and chunk storage. It cannot
+undo external actions. Replacement with `replace: snapshot_id`, deletion
+with `delete_canister_snapshot` and clearing storage with
+`clear_chunk_store` are separate destructive choices. Each returns a
+receipt. Retain its effective ID and request ID before waiting.

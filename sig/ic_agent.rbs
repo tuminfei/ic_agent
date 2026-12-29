@@ -121,9 +121,9 @@ end
 module IcAgent
   class Candid
     def self.encode: (Array[Hash[Symbol, untyped]]) -> String
-    def self.decode: (String, ?untyped) -> Array[Hash[String, untyped]]
+    def self.decode: (String, ?untyped, ?blob_limit: Integer) -> Array[Hash[String, untyped]]
     def self.encode_bytes: (Array[Hash[Symbol, untyped]]) -> String
-    def self.decode_bytes: (String, ?untyped) -> Array[Hash[String, untyped]]
+    def self.decode_bytes: (String, ?untyped, ?blob_limit: Integer) -> Array[Hash[String, untyped]]
   end
 end
 
@@ -272,6 +272,7 @@ module IcAgent
     attr_accessor ingress_expiry: Integer
     attr_accessor root_key: String
     attr_accessor nonce_factory: untyped
+    def verify_query_signatures?: () -> bool
     def get_principal: () -> Principal
     def get_expiry_date: () -> Integer
     def poll: (untyped, String, ?Numeric, ?Numeric, ?delay: Numeric, ?timeout: Numeric) -> Array[untyped]
@@ -312,7 +313,7 @@ module IcAgent
     def self.subnet_public_key: (Agent, String, String) -> String
     def self.subnet_canister_ranges: (Agent, String, String) -> Array[Array[Principal]]
     def self.decode_ranges: (String) -> Array[Array[Principal]]
-    def self.canister_module_hash: (Agent, String) -> String
+    def self.canister_module_hash: (Agent, String) -> String?
     def self.canister_controllers: (Agent, String) -> Array[Principal]
   end
   class SystemState = SyetemState
@@ -342,6 +343,7 @@ module IcAgent
       def self.bool: () -> untyped
       def self.nat: () -> untyped
       def self.int: () -> untyped
+      def self.blob: () -> untyped
       def self.nat8: () -> untyped
       def self.nat16: () -> untyped
       def self.nat32: () -> untyped
@@ -527,5 +529,40 @@ end
 module IcAgent
   class Codegen
     def self.generate: (String, name: String, ?output: String, ?check: bool) -> bool
+  end
+end
+
+module IcAgent
+  class Deployment
+    class Plan
+      attr_reader path: String
+      attr_reader target: String
+      attr_reader store: String
+      attr_reader mode: Symbol
+      attr_reader persistence: Symbol?
+      attr_reader hashes: Array[String]
+      attr_reader module_hash: String
+    end
+    class Result
+      attr_reader request_id: String
+      attr_reader module_hash: String
+      attr_reader history: Symbol
+    end
+    def initialize: (Agent, String, ?store: String?) -> void
+    def plan: (String, ?mode: Symbol, ?persistence: Symbol?) -> Plan
+    def execute: (Plan, ?arg: String) ?{ (Symbol, String, String, String) -> void } -> Result
+  end
+
+  module Standards
+    class Management
+      def take_canister_snapshot: (String, ?replace: (String | Array[Integer])?) -> UpdateReceipt
+      def list_canister_snapshots: (String) -> UpdateReceipt
+      def load_canister_snapshot: (String, String | Array[Integer]) -> UpdateReceipt
+      def delete_canister_snapshot: (String, String | Array[Integer]) -> UpdateReceipt
+      def upload_chunk: (String, String) -> UpdateReceipt
+      def stored_chunks: (String) -> UpdateReceipt
+      def clear_chunk_store: (String) -> UpdateReceipt
+      def install_chunked_code: (String, hashes: Array[String], module_hash: String, ?store: String?, ?mode: Symbol, ?persistence: Symbol?, ?arg: String) -> UpdateReceipt
+    end
   end
 end

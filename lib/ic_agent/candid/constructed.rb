@@ -15,6 +15,10 @@ module IcAgent
         wire = wire.get_type if wire.is_a?(RecClass)
         view = view.get_type if view.is_a?(RecClass)
         return true if view.is_a?(ReservedClass) || wire.is_a?(EmptyClass) || wire.equal?(view)
+        # Match OptClass's legacy variant promotion even when no values follow.
+        if wire.is_a?(VariantClass) && view.is_a?(OptClass) && view.element_type.is_a?(VariantClass)
+          return compatible?(wire, view.element_type, seen)
+        end
         return false unless wire && view && wire.id == view.id
 
         pair = [wire, view]
@@ -108,6 +112,26 @@ module IcAgent
       end
     end
 
+    # Explicit view of vec nat8. The wire type and legacy array view are unchanged.
+    class BlobClass < VecClass
+      def covariant(value)
+        value.is_a?(String) && value.encoding == Encoding::BINARY
+      end
+
+      def encode_value(value)
+        LEB128.encode_unsigned(value.bytesize).string.b << value
+      end
+
+      def decode_value(pipe, wire)
+        vec = check_type(wire)
+        unless vec.is_a?(VecClass) && vec.element_type.is_a?(FixedNatClass) && vec.element_type.id == TypeIds::Nat8
+          raise ValueError, 'Expected vec nat8'
+        end
+
+        pipe.read_blob(IcAgent::Candid.leb128u_decode(pipe))
+      end
+    end
+
     # Represents an IDL Option
     class OptClass < ConstructType
       def element_type
@@ -140,6 +164,9 @@ module IcAgent
 
       def decode_value(b, t)
         opt = check_type(t)
+        # Older management replies encode change.details as a required variant.
+        return [@type.decode_value(b, t)] if opt.is_a?(VariantClass) && @type.is_a?(VariantClass)
+
         raise ValueError, 'Not an option type' unless opt.is_a?(OptClass)
 
         flag = b.byte
