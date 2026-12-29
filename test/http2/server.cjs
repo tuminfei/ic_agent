@@ -9,6 +9,6 @@ server.on('request', (req, res) => {
   if (req.url === '/reset') return req.stream.close(constants.NGHTTP2_CANCEL);
   res.setHeader('x-protocol', req.socket.alpnProtocol || 'http/1.1');
   res.setHeader('x-connection', String(req.socket.remotePort));
-  setTimeout(() => res.end('ok'), req.url === '/slow' ? 500 : 5);
+  setTimeout(() => res.end('ok'), req.url === '/slow' ? 500 : Number(process.env.IC_DELAY_MS || 5));
 });
 server.listen(0, '127.0.0.1', () => console.log(server.address().port));

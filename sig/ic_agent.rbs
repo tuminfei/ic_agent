@@ -646,3 +646,80 @@ module IcAgent
     end
   end
 end
+
+module IcAgent
+  class Canister
+    def submit_update: (String | Symbol, *untyped, ?options: CallOptions?) -> TypedReceipt
+    def resume_update: (String | Symbol, request_id: String) -> TypedReceipt
+    def query_many: (Array[Array[untyped]], pool: QueryPool, ?options: CallOptions?) -> Array[QueryBatch::Result]
+  end
+
+  class TypedReceipt
+    attr_reader request_id: String
+    attr_reader effective_id: String | Principal | Subnet
+    def inspect: () -> String
+    def wait: (?timeout: Numeric, ?delay: Numeric, ?cancelled: ^() -> bool) -> Array[untyped]
+    def wait_async: (pool: QueryPool, ?timeout: Numeric, ?delay: Numeric, ?cancelled: (^() -> bool)?) -> Wait
+    class Wait
+      def cancel: () -> bool
+      def value: (?timeout: Numeric?) -> Array[untyped]
+    end
+  end
+
+  class PublicCanisters
+    def initialize: (untyped, network: :ic) -> void
+    attr_reader assets: Assets
+    attr_reader bridges: Bridges
+    attr_reader rpc: Directory
+    attr_reader system: Directory
+    attr_reader governance: Directory
+    attr_reader oracle: Directory
+    attr_reader ai: Directory
+    class Directory
+      def names: () -> Array[String]
+      def fetch: (Symbol | String) -> Hash[String, untyped]
+    end
+    class Assets
+      def symbols: () -> Array[String]
+      def fetch: (Symbol | String, ?chain_id: Integer?) -> Asset
+      def owns?: (untyped) -> bool
+    end
+    class Asset
+      attr_reader details: Hash[String, untyped]
+      attr_reader agent: untyped
+      def symbol: () -> String
+      def inspect: () -> String
+      def ledger: () -> Standards::Ledger
+      def decimals: () -> Integer
+      def supported_standards: () -> Array[Hash[String, String]]
+      def index: () -> Index
+    end
+    class Index
+      class Page
+        attr_reader transactions: Array[Hash[String, untyped]]
+        attr_reader balance: Integer
+        attr_reader next_cursor: Integer?
+        attr_reader oldest_tx_id: Integer?
+      end
+      def synced_blocks: () -> Integer
+      def subaccounts: (String | Principal, ?start: String?) -> Array[untyped]
+      def transactions: (Standards::Account, ?limit: Integer, ?start: Integer?) -> Page
+      def each_transaction: (Standards::Account, ?limit: Integer, ?max_pages: Integer) -> Enumerator[Hash[String, untyped], nil]
+                          | (Standards::Account, ?limit: Integer, ?max_pages: Integer) { (Hash[String, untyped]) -> untyped } -> nil
+    end
+    class Bridges
+      def for_asset: (Asset) -> Bridge
+    end
+    class Bridge
+      attr_reader asset: Asset
+      attr_reader minter_id: String
+      def info: () -> Hash[String, untyped]
+      def known_utxos: (Standards::Account) -> Array[untyped]
+      def deposit_fee: () -> untyped
+      def deposit_status: (Integer) -> untyped
+      def withdrawal_status: (Integer) -> untyped
+      def supported_tokens: () -> Array[untyped]
+      def preview_withdrawal: (amount: Integer, recipient: String) -> Hash[Symbol, untyped]
+    end
+  end
+end

@@ -6,3 +6,12 @@ end
 module LEB128
   def self.encode_unsigned: (Integer) -> untyped
 end
+
+module PublicFixture
+  def self.catalog: (**untyped) -> IcAgent::PublicCanisters
+  def self.account: () -> IcAgent::Standards::Account
+end
+
+class Object
+  def read_logs: (Hash[Symbol, untyped]) -> (Symbol | Array[Integer])
+end

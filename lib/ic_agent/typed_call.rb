@@ -22,6 +22,17 @@ module IcAgent
     EMPTY_ARGS = "DIDL\x00\x00".b.freeze
     private_constant :EMPTY_ARGS
 
+    def self.check_update(agent, target, signature)
+      unless agent.instance_of?(Agent) && agent.method(:update_raw).owner == Agent && signature.last.nil? &&
+             target.is_a?(String) && !Principal.from_str(target).bytes.empty?
+        raise ArgumentError, 'Expected ordinary update and built-in Agent'
+      end
+    end
+
+    def self.encode(args)
+      args.empty? ? EMPTY_ARGS : Candid.encode_bytes(args)
+    end
+
     def self.validate(options)
       raise ArgumentError, 'Expected CallOptions' unless options.nil? || options.is_a?(CallOptions)
 
@@ -48,7 +59,7 @@ module IcAgent
         observer = agent.send(:observer)
         start = Process.clock_gettime(Process::CLOCK_MONOTONIC) if observer
         begin
-          bytes = args.empty? ? EMPTY_ARGS : Candid.encode_bytes(args)
+          bytes = encode(args)
         ensure
           Instrumentation.emit(observer, :encode, start, !bytes.nil?) if start
         end

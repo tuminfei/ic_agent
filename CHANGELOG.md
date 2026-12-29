@@ -1,5 +1,12 @@
 # Changes
 
+## 1.9.0 (unreleased)
+
+- Add a seven-category mainnet catalog, ledger and Index reads, and four Minter query adapters.
+- Support typed update receipts, status-only recovery and indexed query batches.
+- Accept a missing final type separator before service and reuse the empty argument encoding.
+- Add eight walkthroughs and separate native performance measurements.
+
 ## 1.8.0
 
 - Sign and verify update status reads separately from submitting an offline update.

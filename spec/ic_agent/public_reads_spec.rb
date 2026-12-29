@@ -1,0 +1,92 @@
+# frozen_string_literal: true
+
+require 'spec_helper'
+
+RSpec.describe 'Pinned public queries' do
+  let(:agent) { double('query only') }
+  let(:catalog) { IcAgent::PublicCanisters.new(agent, network: :ic) }
+  let(:account) { IcAgent::Standards::Account.new('2vxsx-fae') }
+  let(:asset) { catalog.assets.fetch('ckUSDT', chain_id: 1) }
+  let(:bridge) { catalog.bridges.for_asset(asset) }
+  let(:index) { asset.index }
+  let(:row) { asset.details }
+  let(:token) do
+    { 'ledger_canister_id' => row['ledger'], 'ckerc20_token_symbol' => asset.symbol,
+      'erc20_contract_address' => row['erc20_contract'] }
+  end
+  let(:answers) do
+    { 'ledger_id' => row['ledger'], 'icrc1_fee' => 2, 'icrc1_decimals' => 6,
+      'get_minter_info' => { 'supported_ckerc20_tokens' => [[token]],
+                             'cketh_ledger_id' => [catalog.assets.fetch('ckETH').details['ledger']] },
+      'canister_ids' => [{ 'ledger' => [row['ledger']], 'index' => [row['index']] }],
+      'eip_1559_transaction_price' => 42 }
+  end
+
+  before do
+    allow(agent).to receive(:query_raw) do |id, method, hex, _types, route|
+      expect(id).to eq(route)
+      expect(hex).to start_with('4449444c')
+      [{ 'value' => answers.fetch(method) }]
+    end
+  end
+
+  def page(*ids)
+    { 'Ok' => { 'balance' => 1, 'transactions' => ids.map { |id| { 'id' => id } }, 'oldest_tx_id' => [0] } }
+  end
+
+  it 'checks sync, account type, exclusive cursors, budgets and the ledger' do
+    answers.merge!('status' => { 'num_blocks_synced' => 12 }, 'list_subaccounts' => [],
+                   'get_account_transactions' => page(5, 2))
+    expect(index.synced_blocks).to eq(12)
+    expect(index.subaccounts(account.owner)).to eq([])
+    expect(index.transactions(account).next_cursor).to eq(2)
+    expect { index.transactions('legacy address') }.to raise_error(ArgumentError)
+    expect { index.transactions(account, limit: 1) }.to raise_error(IcAgent::ProtocolError)
+    expect { index.each_transaction(account, max_pages: 1).to_a }.to raise_error(IcAgent::ProtocolError, /limit/)
+    expect { index.each_transaction(account).to_a }.to raise_error(IcAgent::ProtocolError, /order/)
+    answers['get_account_transactions'] = page(0)
+    expect(index.each_transaction(account).to_a).to eq([{ 'id' => 0 }])
+    answers['ledger_id'] = 'aaaaa-aa'
+    expect { index.synced_blocks }.to raise_error(IcAgent::VerificationError)
+    expect { catalog.assets.fetch('ICP').index.subaccounts(account.owner) }.to raise_error(IcAgent::ProtocolError)
+  end
+
+  it 'checks both mappings before quoting gas' do
+    args = { amount: 123, recipient: '0x' + 'a' * 40 }
+    answers['icrc1_supported_standards'] = [{ 'name' => 'ICRC-1' }]
+    expect(asset.supported_standards.first.fetch('name')).to eq('ICRC-1')
+    expect(asset.decimals).to eq(6)
+    expect(bridge.supported_tokens).to eq([token])
+    expect(bridge.preview_withdrawal(**args)).to include(executable: false, ledger_fee: 2, fees: 42, fee_asset: 'ckETH')
+    expect { bridge.preview_withdrawal(**args.merge(recipient: 'oops')) }.to raise_error(ArgumentError)
+    answers['canister_ids'] = []
+    expect { bridge.preview_withdrawal(**args) }.to raise_error(IcAgent::VerificationError, /Orchestrator/)
+    token['erc20_contract_address'] = 'wrong'
+    expect { bridge.preview_withdrawal(**args) }.to raise_error(IcAgent::VerificationError, /token/)
+    answers['get_minter_info']['cketh_ledger_id'] = []
+    expect { bridge.preview_withdrawal(**args) }.to raise_error(IcAgent::VerificationError, /ckETH/)
+  end
+
+  it 'routes status and fee methods through their individual query signatures' do
+    %w[ckBTC ckDOGE ckETH ckSOL].each do |symbol|
+      reader = catalog.bridges.for_asset(catalog.assets.fetch(symbol))
+      case symbol
+      when 'ckSOL'
+        answers['deposit_sol_status'] = :unknown
+        expect(reader.deposit_status(1)).to eq(:unknown)
+        expect { reader.withdrawal_status(1) }.to raise_error(IcAgent::ProtocolError)
+      when 'ckETH'
+        answers['withdrawal_status'] = []
+        expect(reader.withdrawal_status(1)).to eq([])
+      else
+        answers.merge!('get_known_utxos' => [], 'get_deposit_fee' => 10, 'estimate_withdrawal_fee' => 4,
+                       'retrieve_btc_status_v2' => :btc, 'retrieve_doge_status' => :doge)
+        expect(reader.known_utxos(account)).to eq([])
+        expect(reader.deposit_fee).to eq(10) if symbol == 'ckBTC'
+        expect(reader.withdrawal_status(1)).to eq(symbol == 'ckBTC' ? :btc : :doge)
+        expect { reader.deposit_status(1) }.to raise_error(IcAgent::ProtocolError)
+      end
+      expect(reader.preview_withdrawal(amount: 10, recipient: '0x' + '1' * 40)).to include(executable: false)
+    end
+  end
+end

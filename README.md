@@ -7,6 +7,13 @@ a canister's DID to an Actor, sign requests and verify certified responses.
 [IC compatibility](#ic-compatibility) · [Migration](docs/migration.md) ·
 [Performance](#performance-report) · [Tests](#development-and-offline-tests) · [MIT license](LICENSE.txt)
 
+## 1.9.0 development
+
+Explore the [classified public canisters](docs/sdk-guide.md#working-with-190),
+typed update recovery and bounded batches in the [25 examples](examples/README.md).
+See [acceptance status](docs/v1.9-evidence.md) before using the development branch.
+Bridge previews never submit withdrawals. RubyGems installation below targets the last release.
+
 ## 1.8.0 release
 
 The [SDK guide](docs/sdk-guide.md#working-with-180) covers signed status reads,

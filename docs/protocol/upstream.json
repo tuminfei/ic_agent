@@ -1,6 +1,7 @@
 {
   "ruby": ["4.1.0", "https://www.ruby-lang.org/en/downloads/releases/", "runtime", "install + offline matrix", "P0"],
   "agent-rs": ["0.51.0", "https://crates.io/crates/ic-agent", "Agent / Certificate", "U1-U5, C1-C4, X1-X3", "P0"],
+  "ic-utils": ["0.51.0", "https://crates.io/crates/ic-utils", "Management / Snapshots", "PocketIC and pinned DID comparison", "P1"],
   "icp-py-core": ["2.3.1", "https://pypi.org/project/icp-py-core/", "Python / Candid", "portable fixtures (#113)", "P0", "b9148fb5f23923eeacfee638426d6baf207b32225b0dbfac2b01893f1ca87dfd"],
   "icp-js-core": ["6.1.5", "https://github.com/dfinity/icp-js-core/releases", "Candid / Identity", "X1-X3", "P1"],
   "icp-cli": ["1.11.0", "https://github.com/dfinity/icp-cli/releases", "integration", "ICP-014", "P1"],

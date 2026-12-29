@@ -4,7 +4,7 @@ const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 
 async function run() {
-  const cases = ['pocketic/counter', 'pocketic/batch', 'pocketic/subnet', 'pocketic/async', 'pocketic/signed', 'pocketic/import', 'pocketic/typed_async', 'pocketic/signed_update', 'pocketic/signed_recovery', 'ai/chat', 'ai/tools'];
+  const cases = ['pocketic/counter', 'pocketic/batch', 'pocketic/subnet', 'pocketic/async', 'pocketic/signed', 'pocketic/import', 'pocketic/typed_async', 'pocketic/signed_update', 'pocketic/signed_recovery', 'pocketic/typed_recovery', 'ai/chat', 'ai/tools'];
   const names = process.argv.slice(2);
   if (names.some(n => !cases.includes(n))) throw Error('Unknown example');
   const server = await PocketIcServer.start({ttl: 600});

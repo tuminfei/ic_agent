@@ -1,5 +1,6 @@
 LICENSE.txt
 README.md
+docs/protocol/public-canisters-1.9.json
 exe/ic-agent
 lib/ic_agent.rb
 lib/ic_agent/agent.rb
@@ -54,6 +55,17 @@ lib/ic_agent/principal.rb
 lib/ic_agent/protocol/requests.rb
 lib/ic_agent/protocol/responses.rb
 lib/ic_agent/protocol/updates.rb
+lib/ic_agent/public_canisters.rb
+lib/ic_agent/public_canisters/assets/index.rb
+lib/ic_agent/public_canisters/bridges/preview.rb
+lib/ic_agent/public_canisters/registry/catalog.rb
+lib/ic_agent/public_canisters/registry/ckbtc.did
+lib/ic_agent/public_canisters/registry/ckdoge.did
+lib/ic_agent/public_canisters/registry/cketh.did
+lib/ic_agent/public_canisters/registry/cksol.did
+lib/ic_agent/public_canisters/registry/icp_index.did
+lib/ic_agent/public_canisters/registry/index.did
+lib/ic_agent/public_canisters/registry/lso.did
 lib/ic_agent/query_batch.rb
 lib/ic_agent/route.rb
 lib/ic_agent/route_provider.rb
@@ -65,6 +77,7 @@ lib/ic_agent/snapshot_import.rb
 lib/ic_agent/standards.rb
 lib/ic_agent/system_state.rb
 lib/ic_agent/typed_call.rb
+lib/ic_agent/typed_operations.rb
 lib/ic_agent/update_receipt.rb
 lib/ic_agent/utils.rb
 lib/ic_agent/version.rb

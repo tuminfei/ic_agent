@@ -29,3 +29,24 @@ Zlib::GzipReader.open(File.join(__dir__, '../../docs/benchmarks/1.7.0-probe.json
 end
 abort 'Expected 8,000 reads' unless groups.size == 8 && groups.values.all? { |r| r.first == 1000 }
 groups.sort.each { |(kind, width), (n, actual, early)| puts "#{kind} #{width} #{n} #{actual} #{early}" }
+
+# Remove only the preparation interval, keeping each measured HTTP duration.
+# This sensitivity test never delays a leader to collect more requests.
+counts = Hash.new(0)
+Zlib::GzipReader.open(File.join(__dir__, '../../docs/benchmarks/1.7.0-probe.jsonl.gz')) do |stream|
+  stream.each_line do |line|
+    row = JSON.parse(line)
+    next unless row['kind'] == 'OVERLAP' && row['width'] == 4
+
+    row.fetch('spans').each_slice(4) do |wave|
+      finish = 0
+      wave.sort_by(&:first).each do |ready, started, ended|
+        next if ready < finish
+
+        finish = ready + (ended - started)
+        counts[row.fetch('transport')] += 1
+      end
+    end
+  end
+end
+counts.sort.each { |kind, reads| puts "no-preparation #{kind} 4 1000 #{reads}" }

@@ -117,3 +117,13 @@
 ```
 
 仅 PASS 可勾选。FAIL 先补回归用例，修复后重跑失败组及其下游。BLOCKED 保持议题开放。签名、证书、资产接口需独立复核。八组全部通过后维护者记录 Go 或 No-Go，任何缺证或未解决回归均为 No-Go。发布、部署、打标签另行授权。
+
+## 1.9.0 development
+
+Track [Epic 118](https://github.com/tuminfei/ic_agent/issues/118) against the
+[ordered plan](docs/roadmap-1.9.md) and [local evidence](docs/v1.9-evidence.md).
+Review all seven certified DID digests, 18 ledger/index pairs and 12 contract
+mappings. Require mismatched network, incorrect ledger and cursor regressions.
+Run the installed offline and PocketIC examples, including recovery in a
+separate process. Keep simulation, mainnet reads and asset writes separate.
+Keep #86, #97 and #109 open until each original gate has independent evidence.

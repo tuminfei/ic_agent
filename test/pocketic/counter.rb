@@ -142,3 +142,18 @@ if ENV['IC_AGENT_RECOVERY'] == '1'
   SignedUpdateCheck.run(agent, receiver, id, [args].pack('H*'), port, root)
   abort 'Duplicate increment' unless get.call == 2
 end
+
+if ENV['IC_AGENT_RECOVERY'] == '1'
+  actor = IcAgent::Actor.new(agent, id, File.read(File.join(__dir__, 'counter.did')))
+  pool = IcAgent::QueryPool.new(concurrency: 2)
+  begin
+    agent.nonce_factory = -> { Random.bytes(16) }
+    receipt = actor.submit_update(:increment)
+    abort 'Typed result mismatch' unless receipt.wait_async(pool: pool).value == [3]
+    abort 'Typed recovery failed' unless actor.resume_update(:increment, request_id: receipt.request_id).wait == [3]
+    abort 'Batch mismatch' unless actor.query_many([[:get], [:get]], pool: pool).map(&:value) == [[3], [3]]
+    puts 'PASS typed receipt, recovery and batch'
+  ensure
+    abort 'Pool shutdown failed' unless pool.close
+  end
+end
