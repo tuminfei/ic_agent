@@ -35,6 +35,29 @@ A bare tag, draft, prerelease or pull request never publishes this gem.
 Workflow pull requests validate the existing v1.0.0 release without the
 registry key. Avoid `rake release` for this process.
 
+## Documentation
+
+RubyGems uses the gemspec's `documentation_uri` for its Documentation link.
+After publishing, check the description and link on the exact version on
+[RubyGems](https://rubygems.org/gems/ic_agent/versions). Metadata changes take
+effect with the next published gem.
+
+The [API reference](https://tuminfei.github.io/ic_agent/) tracks `main`.
+The [Pages workflow](../.github/workflows/rdoc.yml) builds and checks RDoc
+on pull requests that change the library, API homepage, gemspec or workflow.
+It deploys on matching pushes to `main`. To rebuild manually, run **API
+documentation** from Actions on `main`. For a release-specific reference,
+use the installed gem instead.
+
+To generate the HTML API reference locally, install the gem and make sure
+`rdoc` is available in the same Ruby environment. Run these commands outside
+the project bundle and open the printed file in a browser.
+
+```sh
+gem rdoc ic_agent --rdoc --no-ri
+ruby -e 'puts File.join(Gem::Specification.find_by_name("ic_agent").doc_dir("rdoc"), "index.html")'
+```
+
 ## Manual validation and recovery
 
 In Actions select **RubyGems release → Run workflow**, select **main** and
