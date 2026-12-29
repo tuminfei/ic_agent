@@ -28,9 +28,10 @@ module IcAgent
       req_id
     end
 
-    def submit(canister_id, req_id, data)
+    def submit(canister_id, req_id, data, &before_send)
+      before_send = pool_guard(before_send)
       response = Instrumentation.measure(@observer, :submit) do
-        @transport.request(:post, Route.endpoint(canister_id, :call), body: data)
+        @transport.request(:post, Route.endpoint(canister_id, :call), body: data, &before_send)
       end
       unless response.status.between?(200, 299)
         raise UnknownOutcomeError.new("Update HTTP status #{response.status}", request_id: req_id)
@@ -52,13 +53,24 @@ module IcAgent
 
     private
 
+    # Custom adapters may yield a response after dispatch. Only the built-in
+    # pools interpret a block as a pre-send check.
+    def pool_guard(callback)
+      return unless callback
+      return unless @transport.is_a?(PersistentTransport) || @transport.is_a?(RouteProvider)
+
+      callback if [PersistentTransport, RouteProvider].include?(@transport.method(:request).owner)
+    end
+
     def read(method, path, budget: nil, **options)
       remaining = @read_retries
+      # A pooled read can spend its budget waiting for a slot, before HTTP.
+      before_send = pool_guard(budget)
       loop do
         seconds = budget&.call
         options[:read_timeout] = [@read_timeout, seconds].compact.min if seconds && accepts_read_timeout?
         begin
-          response = Instrumentation.measure(@observer, :http) { @transport.request(method, path, **options) }
+          response = Instrumentation.measure(@observer, :http) { @transport.request(method, path, **options, &before_send) }
         rescue TransportError => e
           raise unless remaining.positive? && (@transport.is_a?(RouteProvider) || e.is_a?(TimeoutError) || e.cause_class == Faraday::ConnectionFailed)
 

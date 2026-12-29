@@ -50,8 +50,8 @@ module IcAgent
       raise VerificationError.new('Invalid certificate', cause_class: e.class), cause: nil
     end
 
-    def self.decode(bytes)
-      item = CBOR.decode(bytes)
+    def self.decode(bytes, max_items: nil)
+      item = CBOR.decode(bytes, max_items: max_items)
       item = CBOR::Tagged.new(55_799, item) if item.is_a?(Hash)
       unless item.is_a?(CBOR::Tagged) && item.tag == 55_799 && item.value.is_a?(Hash)
         raise VerificationError, 'Malformed certificate'

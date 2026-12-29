@@ -13,7 +13,7 @@ module IcAgent
     private_constant :SCHEMAS, :SCHEMA_LOCK
 
     def initialize(name, options: nil)
-      @options = options
+      @options = TypedCall.validate(options)
       raise ArgumentError, 'Unknown interface' unless SOURCES.include?(name)
 
       schema = SCHEMA_LOCK.synchronize do

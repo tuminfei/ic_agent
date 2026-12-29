@@ -34,10 +34,13 @@ module IcAgent
       raise
     end
 
-    def request(method, path, **options)
+    def request(method, path, **options, &before_send)
       entry = acquire
       started = @clock.call if @strategy == :latency
-      response = entry.pool.request(method, path, **options)
+      if before_send && !(entry.pool.is_a?(PersistentTransport) && entry.pool.method(:request).owner == PersistentTransport)
+        before_send = nil
+      end
+      response = entry.pool.request(method, path, **options, &before_send)
       failed = [429, 503].include?(response.status)
       elapsed = @clock.call - started if started && response.status.between?(200, 299)
       response

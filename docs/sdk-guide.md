@@ -561,8 +561,11 @@ ledger = IcAgent::Interface.new('ICRC-1', options: options)
 
 A fresh budget starts before argument encoding on each invocation. It excludes
 DID discovery. Encoding and synchronous callbacks are not interruptible.
-Cancellation is cooperative. A request already in transport may finish before
-the next check. Preserve the effective route and original ID after submission.
+Cancellation is cooperative. The built-in pool checks cancellation while
+queued and again before sending. A request already on the wire may finish
+before the next check. Custom transports may not interrupt their queues.
+If a cancellation callback fails while waiting for an accepted update,
+UnknownOutcomeError carries the original request ID and exception class. Preserve the effective route and original ID after submission.
 Resume status checks with the same identity. Never replay an uncertain write.
 Generated clients accept the same constructor keyword after regeneration.
 
@@ -570,7 +573,9 @@ Generated clients accept the same constructor keyword after regeneration.
 the root subnet. `IcAgent::SystemState.subnet_type(agent, id)` performs a fresh
 root read and returns a type string, or nil for proven absence. Pruned directory
 labels, unsupported types and incomplete proofs raise VerificationError.
-Use subnet_for_canister for a single target. Directory reads do not fetch metrics.
+Use subnet_for_canister for a single target. Directory reads do not issue separate metrics queries. They accept up to
+4 MiB per response, 131,072 CBOR items per layer and 4,096 directory entries.
+A CBOR limit violation raises DecodeError.
 
 To sample gateway latency, pass `strategy: :latency` to RouteProvider.new
 with your trusted HTTPS origins. Successful requests update a moving average.

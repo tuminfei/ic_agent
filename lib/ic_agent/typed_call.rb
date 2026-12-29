@@ -18,10 +18,13 @@ module IcAgent
 
   # Select the adapter before encoding. Never retry on dispatch errors.
   module TypedCall
+    def self.validate(options)
+      raise ArgumentError, 'Expected CallOptions' unless options.nil? || options.is_a?(CallOptions)
+
+      options
+    end
+
     def self.invoke(agent, operation, id, name, args, returns, route, options)
-      unless options.nil? || options.is_a?(CallOptions)
-        raise ArgumentError, 'Expected CallOptions'
-      end
       if agent.instance_of?(Agent) && agent.method(operation).owner == Agent
         deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + options.timeout if options
         raise TimeoutError, 'Cancelled before encoding' if options&.cancelled&.call

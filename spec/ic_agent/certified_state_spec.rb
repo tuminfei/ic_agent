@@ -143,7 +143,7 @@ RSpec.describe 'Root subnet directory' do
 
   def directory(branch)
     cert = IcAgent::CBOR::Tagged.new(55_799, { 'tree' => [2, 'subnet'.b, branch] })
-    expect(agent).to receive(:read_state_raw).with(an_instance_of(IcAgent::Subnet), [['subnet']], max_bytes: 4 << 20)
+    expect(agent).to receive(:read_state_raw).with(an_instance_of(IcAgent::Subnet), [['subnet']], max_bytes: 4 << 20, max_items: 131_072, root_only: true)
       .once.and_return(cert)
   end
 
@@ -152,6 +152,34 @@ RSpec.describe 'Root subnet directory' do
     reader = IcAgent::Agent.new(IcAgent::Identity.anonymous, client)
     expect(client).to receive(:read_state).once.and_return('x'.b * ((4 << 20) + 1))
     expect { state.subnets(reader) }.to raise_error(IcAgent::VerificationError, /budget/)
+  end
+
+  it 'bounds nested directory items independently of the envelope size' do
+    client = instance_double(IcAgent::Client)
+    reader = IcAgent::Agent.new(IcAgent::Identity.anonymous, client)
+    body = IcAgent::CBOR.encode('tree' => [2, 'subnet'.b, [2, root, Array.new(131_073, 0)]])
+    envelope = IcAgent::CBOR.encode(IcAgent::CBOR::Tagged.new(55_799, { 'certificate' => body }))
+    expect(envelope.bytesize).to be < (4 << 20)
+    expect(client).to receive(:read_state).once.and_return(envelope)
+    expect(reader).not_to receive(:verify)
+    expect { state.subnets(reader) }.to raise_error(IcAgent::DecodeError)
+  end
+
+  it 'rejects a delegated directory before traversing a parent certificate' do
+    client = instance_double(IcAgent::Client)
+    reader = IcAgent::Agent.new(IcAgent::Identity.anonymous, client)
+    body = IcAgent::CBOR.encode('delegation' => { 'certificate' => 'unexpected'.b })
+    envelope = IcAgent::CBOR.encode(IcAgent::CBOR::Tagged.new(55_799, { 'certificate' => body }))
+    expect(client).to receive(:read_state).once.and_return(envelope)
+    expect(reader).not_to receive(:verify)
+    expect { state.subnets(reader) }.to raise_error(IcAgent::VerificationError, /Delegated/)
+  end
+
+  it 'counts all CBOR items across sibling branches' do
+    wire = IcAgent::CBOR.encode([[0], [1]])
+    expect(IcAgent::CBOR.decode(wire, max_items: 5)).to eq([[0], [1]])
+    expect { IcAgent::CBOR.decode(wire, max_items: 4) }.to raise_error(IcAgent::CBOR::MalformedFormatError)
+    expect { IcAgent::CBOR.decode(wire, max_items: -1) }.to raise_error(ArgumentError)
   end
 
   it 'rejects missing root, duplicate IDs and pruned labels' do

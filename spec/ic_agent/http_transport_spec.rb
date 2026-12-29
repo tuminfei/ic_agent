@@ -143,6 +143,67 @@ RSpec.describe IcAgent::PersistentTransport do
     end
   end
 
+  def cancel_while_queued
+    slots = pool.instance_variable_get(:@slots)
+    held = slots.pop
+    cancelled = false
+    options = IcAgent::CallOptions.new(cancelled: -> { cancelled }, timeout: 5)
+    worker = Thread.new do
+      yield options
+    rescue IcAgent::Error => e
+      e
+    end
+    Timeout.timeout(2) { Thread.pass until slots.num_waiting.positive? }
+    cancelled = true
+    expect(worker.join(1)).to eq(worker)
+    worker.value
+  ensure
+    worker&.kill&.join
+    slots << held if held
+  end
+
+  it 'cancels a queued query before checkout' do
+    agent = IcAgent::Agent.new(IcAgent::Identity.anonymous, client)
+    error = cancel_while_queued do |options|
+      IcAgent::Actor.new(agent, 'aaaaa-aa', 'service : { get : () -> () query; }', options: options).get
+    end
+    expect(error).to be_a(IcAgent::TimeoutError)
+  ensure
+    pool.close
+  end
+
+  it 'can cancel a pooled status read while preserving the original write ID' do
+    rid = nil
+    expect(client).to receive(:submit).once do |_, id, _|
+      rid = id
+      IcAgent::HttpTransport::Response.new(202, {}, ''.b)
+    end
+    agent = IcAgent::Agent.new(IcAgent::Identity.anonymous, client)
+    error = cancel_while_queued do |options|
+      IcAgent::Actor.new(agent, 'aaaaa-aa', 'service : { save : () -> (); }', options: options).save
+    end
+    expect(error).to be_a(IcAgent::UnknownOutcomeError)
+    expect(error.request_id).to eq(rid)
+  ensure
+    pool.close
+  end
+
+  it 'cancels a queued update without sending it or consuming the slot' do
+    routes = IcAgent::RouteProvider.new(['https://example.invalid']) { pool }
+    agent = IcAgent::Agent.new(IcAgent::Identity.anonymous, IcAgent::Client.new(transport: routes))
+    http = session
+    expect(Net::HTTP).to receive(:new).once.and_return(http)
+    expect(http).to receive(:request).once.with(an_instance_of(Net::HTTP::Get)).and_return(reply)
+    error = cancel_while_queued do |options|
+      IcAgent::Actor.new(agent, 'aaaaa-aa', 'service : { save : () -> (); }', options: options).save
+    end
+    expect(error).to be_a(IcAgent::TimeoutError)
+    expect(error.request_id).to be_nil
+    expect(client.status).to eq("\xff".b)
+  ensure
+    routes&.close
+  end
+
   it 'validates the origin and capacity' do
     expect { described_class.new('file:///tmp') }.to raise_error(ArgumentError)
     expect { described_class.new('https://example.invalid', size: 0) }.to raise_error(ArgumentError)

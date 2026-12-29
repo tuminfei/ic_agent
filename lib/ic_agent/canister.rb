@@ -14,7 +14,7 @@ module IcAgent
     attr_reader :did_source, :did_sha256
 
     def initialize(agent, canister_id, candid = nil, version: nil, cache: {}, metadata: nil, options: nil)
-      @options = options
+      @options = TypedCall.validate(options)
       @agent = agent
       @canister_id = canister_id
       @did_source, @candid = resolve_did(candid, version, cache, metadata)

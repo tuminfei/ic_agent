@@ -59,10 +59,53 @@ RSpec.describe IcAgent::CallOptions do
     expect { actor.save('timeout' => 5) }.to raise_error(ArgumentError)
   end
 
+  it 'validates options before attempting DID discovery' do
+    expect(client).not_to receive(:query)
+    expect { IcAgent::Actor.new(agent, id, options: {}) }.to raise_error(ArgumentError, /CallOptions/)
+    expect { IcAgent::Interface.new('ICRC-1', options: false) }.to raise_error(ArgumentError, /CallOptions/)
+  end
+
   it 'applies Interface budgets before network access' do
     expect(client).not_to receive(:query)
     interface = IcAgent::Interface.new('ICRC-1', options: described_class.new(timeout: 0))
     expect { interface.invoke(agent, id, 'icrc1_fee') }.to raise_error(IcAgent::TimeoutError)
+  end
+
+  it 'keeps response blocks on custom transports separate from pre-send checks' do
+    [false, true].each do |routed|
+      accepted = nil
+      adapter = Object.new
+      adapter.define_singleton_method(:request) do |_, _, body:, &on_response|
+        accepted = IcAgent::Utils.to_request_id(IcAgent::CBOR.decode(body).fetch('content'))
+        response = IcAgent::HttpTransport::Response.new(202, {}, ''.b)
+        on_response&.call(response)
+        response
+      end
+      transport = routed ? IcAgent::RouteProvider.new(['https://example.invalid']) { adapter } : adapter
+      reader = IcAgent::Agent.new(IcAgent::Identity.anonymous, IcAgent::Client.new(transport: transport))
+      options = described_class.new(cancelled: -> { !accepted.nil? })
+      actor = IcAgent::Actor.new(reader, id, did, options: options)
+      expect { actor.save('timeout' => 2) }.to raise_error(IcAgent::UnknownOutcomeError) do |e|
+        expect(e.request_id).to eq(accepted)
+      end
+    end
+  end
+
+  it 'retains the accepted ID and redacts a failing cancellation check' do
+    rid = nil
+    options = described_class.new(cancelled: -> { raise IOError, 'private detail' if rid })
+    expect(client).to receive(:submit).once do |_, request, _|
+      rid = request
+      IcAgent::HttpTransport::Response.new(202, {}, ''.b)
+    end
+    actor = IcAgent::Actor.new(agent, id, did, options: options)
+    expect { actor.save('timeout' => 1) }.to raise_error(IcAgent::UnknownOutcomeError) do |e|
+      expect(e.request_id).to eq(rid)
+      expect(e.cause_class).to eq(IOError)
+      expect(e.cause).to be_nil
+      expect(e.message).not_to include('private detail')
+      expect(agent.resume_update(id, e.request_id).request_id).to eq(rid)
+    end
   end
 
   it 'preserves the original ID when cancelled after an accepted update' do

@@ -3,17 +3,24 @@
 module IcAgent
   module Protocol
     module Updates
+      # Distinguish a local stop before HTTP dispatch from an uncertain write.
+      class SubmissionStopped < StandardError; end
+      private_constant :SubmissionStopped
+
       protected
 
       def run_submission(target, method, arg, returns, route, timeout, binary, cancelled)
         # build_receipt resets the reply mode independently of the input format.
         @binary_call = binary
-        run_update(target, method, arg, returns, route, true, timeout: timeout) do
-          raise TimeoutError, 'Cancelled before submission' if cancelled&.call
-        end
+        check = lambda do
+          raise SubmissionStopped if cancelled.call
+        end if cancelled
+        run_update(target, method, arg, returns, route, true, timeout: timeout, &check)
+      rescue SubmissionStopped
+        raise TimeoutError, 'Cancelled before submission', cause: nil
       end
 
-      def run_update(target, method, arg, returns, route, receipt = false, **options)
+      def run_update(target, method, arg, returns, route, receipt = false, **options, &before_send)
         delay, timeout = polling_options(**options)
         deadline = monotonic + timeout
         target = snapshot_target(target)
@@ -21,14 +28,15 @@ module IcAgent
         eid = route || target
         returns = returns.dup.freeze if returns.is_a?(Array)
         sign = lambda do
-          yield if block_given?
+          before_send&.call
           signed = signed_call(:call, target, method, arg, route)
-          yield if block_given?
+          before_send&.call
           signed
         end
         id, data = timeout.zero? ? sign.call : prepare_before(deadline, &sign)
         run = lambda do
-          response = submit(eid, id, data)
+          guard = before_send if before_send && method(:submit).owner == Agent
+          response = submit(eid, id, data, &guard)
           terminal = synchronous_result(response, eid, id)
           next build_receipt(eid, id, returns, terminal) if receipt
 

@@ -86,7 +86,8 @@ module IcAgent
     def self.directory(agent)
       root = root_id(agent)
       target = Subnet.new(Principal.new(bytes: root))
-      cert = agent.read_state_raw(target, [['subnet']], max_bytes: 4 << 20)
+      # Bound both CBOR layers before hashing and validating the directory.
+      cert = agent.read_state_raw(target, [['subnet']], max_bytes: 4 << 20, max_items: 131_072, root_only: true)
       raise VerificationError, 'Delegated directory' if Certificate.delegation(cert)
 
       tree = Certificate.subtree(['subnet'], Certificate.tree(cert))
