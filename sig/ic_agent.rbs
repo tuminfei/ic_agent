@@ -162,7 +162,35 @@ module IcAgent
     def verify_query!: (Hash[String, untyped], String, CBOR::Tagged, String | Principal | Subnet) -> bool
   end
 
+  class QueryPool
+    class Handle
+      def value: (?timeout: Numeric?) -> untyped
+      def cancel: () -> bool
+      def inspect: () -> String
+    end
+    def initialize: (?concurrency: Integer, ?capacity: Integer) -> void
+    def close: (?timeout: Numeric) -> bool
+    def inspect: () -> String
+  end
+
+  class SignedQuery
+    attr_reader request_id: String
+    attr_reader ingress_expiry: Integer
+    attr_reader sender: String
+    attr_reader canister_id: String
+    attr_reader method_name: String
+    attr_reader argument_hash: String
+    def initialize: (String, canister_id: String, method_name: String, sender: String, argument_hash: String, request_id: String) -> void
+    def to_bytes: () -> String
+    def inspect: () -> String
+    def to_s: () -> String
+  end
+
   class Agent
+    def sign_query: (String, String, String) -> SignedQuery
+    def inspect_signed_query: (String, canister_id: String, method_name: String, sender: String, argument_hash: String, request_id: String) -> SignedQuery
+    def query_signed: (String, canister_id: String, method_name: String, sender: String, argument_hash: String, request_id: String) -> String
+    def query_async: (String | Principal, String, String, ?untyped, ?untyped, pool: QueryPool, ?options: CallOptions) -> QueryPool::Handle
     def initialize: (untyped, Client, ?untyped, ?Integer, ?String, ?verify_query_signatures: bool, ?observer: observer?, ?native_bls: NativeBLS?) -> void
     def query_many: (Array[Array[untyped]], ?concurrency: Integer, ?timeout: Numeric, ?cancelled: (^() -> bool)?) -> Array[QueryBatch::Result]
     def submit_update: (String | Principal, String, String, ?untyped, ?untyped, ?timeout: Numeric, ?binary: bool, ?cancelled: (^() -> bool)?) -> UpdateReceipt
@@ -574,6 +602,10 @@ module IcAgent
     class Management
       def read_canister_snapshot_metadata: (String, String | Array[Integer]) -> UpdateReceipt
       def read_canister_snapshot_data: (String, String | Array[Integer], offset: Integer, length: Integer, ?kind: Symbol) -> UpdateReceipt
+      def upload_canister_snapshot_metadata: (String, Hash[String, untyped]) -> UpdateReceipt
+      def upload_canister_snapshot_data: (String, String | Array[Integer], String, kind: Symbol, ?offset: Integer) -> UpdateReceipt
+      def read_snapshot_chunk: (String, String | Array[Integer], String) -> UpdateReceipt
+      def import_snapshot: (String, metadata: Hash[String, untyped], sources: Hash[Symbol, untyped], checkpoint: String, ?chunk_size: Integer) -> String
       def download_snapshot: (String, String | Array[Integer], io: _Writer, length: Integer, ?offset: Integer, ?kind: Symbol, ?chunk_size: Integer) -> Integer
       def take_canister_snapshot: (String, ?replace: (String | Array[Integer])?) -> UpdateReceipt
       def list_canister_snapshots: (String) -> UpdateReceipt

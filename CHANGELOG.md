@@ -1,5 +1,13 @@
 # Changes
 
+## 1.7.0
+
+- Import snapshots from rewindable binary sources with a local checkpoint and verified segment readback.
+- Run read-only queries on a bounded pool with cancellation and wait deadlines.
+- Sign ordinary canister queries offline, inspect their bindings and verify replies on submission.
+- Add three local examples and independent Rust and Python fixtures.
+- Keep per-query authentication and the existing HTTP transports. The experimental sharing and HTTP/2 benchmarks missed their targets.
+
 ## 1.6.0
 
 - Encode high-level Candid arguments directly as bytes and preserve typed results.

@@ -43,6 +43,18 @@ module CounterProfile
         IcAgent::Instrumentation.measure(meter, :certificate_decode) { decoder.call(bytes) }
       end
     end
+    if ENV['IC_OVERLAP'] == '1'
+      raise 'Measure unshared reads only' if experiment
+
+      windows = Queue.new
+      reader.define_singleton_method(:query_endpoint) do |*args|
+        super(*args).tap { @query_finished = CounterProfile.now }
+      end
+      reader.define_singleton_method(:read_state_endpoint) do |*args|
+        start = CounterProfile.now
+        super(*args).tap { windows << [@query_finished, start, CounterProfile.now] }
+      end
+    end
     count = Integer(ENV.fetch('IC_SAMPLES', '500'))
     raise 'Invalid sample count' unless count.between?(1, 10_000)
 
@@ -53,6 +65,7 @@ module CounterProfile
         workers = reader.wave_workers = WaveWorkers.new(width)
       end
       reader.query_raw(id, 'get', args)
+      windows&.clear
       calls.clear
       events&.clear
       times = Queue.new
@@ -88,6 +101,22 @@ module CounterProfile
                          qps: count / elapsed, cpu_s: cpu, gc: GC.count - gc, http: calls.size,
                          rss_kib: Integer(IO.popen(['ps', '-o', 'rss=', '-p', Process.pid.to_s], &:read)),
                          threads_after: Thread.list.size, seconds: sorted)
+      if windows
+        raise 'Missing windows' unless windows.size == count
+
+        # Only overlapping reads within a wave can share an in-flight response.
+        spans = Array.new(count) { windows.pop }
+        leaders = spans.each_slice(width).sum do |wave|
+          finish = 0
+          wave.sort_by { |row| row[1] }.count do |_, start, stop|
+            next false if start < finish
+
+            finish = stop
+            true
+          end
+        end
+        puts "OVERLAP #{JSON.generate(transport: kind, width: width, leaders: leaders, spans: spans)}"
+      end
       if events
         groups = Array.new(events.size) { events.pop }.group_by { |e| e[:phase] }
         stats = groups.transform_values { |rows| [rows.size, rows.sum { |e| e[:seconds] }] }

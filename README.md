@@ -7,9 +7,15 @@ a canister's DID to an Actor, sign requests and verify certified responses.
 [IC compatibility](#ic-compatibility) · [Migration](docs/migration.md) ·
 [Performance](#performance-report) · [Tests](#development-and-offline-tests) · [MIT license](LICENSE.txt)
 
+## 1.7.0 release
+
+The [SDK guide](docs/sdk-guide.md#working-with-170) covers resumable
+snapshot imports, bounded asynchronous queries and offline query signing.
+Run [14 examples](examples/README.md) from the v1.7.0 checkout.
+
 ## 1.6.0 release
 
-Try the [eleven runnable examples](examples/README.md), including local AI application mocks.
+Try the [runnable examples](examples/README.md), including local AI application mocks.
 The [new APIs](docs/sdk-guide.md#calling-applications-in-160) add high-level
 call budgets, binary argument encoding, a certified subnet directory and
 optional latency-based routing. Query verification remains per request.
@@ -55,7 +61,7 @@ decoded = IcAgent::Candid.decode_bytes(reply)
 
 ## IC compatibility
 
-For **ic_agent 1.0.0, 1.0.1, 1.1.0, 1.2.0, 1.3.0, 1.4.0, 1.4.1, 1.5.0 and 1.6.0**, check the endpoints your gateway exposes.
+For **ic_agent 1.0.0, 1.0.1, 1.1.0, 1.2.0, 1.3.0, 1.4.0, 1.4.1, 1.5.0, 1.6.0 and 1.7.0**, check the endpoints your gateway exposes.
 The SDK uses several versions of the [IC HTTPS interface](https://docs.internetcomputer.org/references/ic-interface-spec/https-interface/).
 A successful status request alone does not establish query or update support.
 No minimum replica build or dfx version has been established.
@@ -118,6 +124,7 @@ simulated state. No mainnet writes are part of this test suite.
 | 1.4.1 | Fresh chunk inventory on same-second resume. |
 | 1.5.0 | Certified subnet discovery, binary uploads, deployment deadlines and snapshot downloads. |
 | 1.6.0 | Binary arguments, per-call budgets, certified subnet directory and optional latency routing. |
+| 1.7.0 | Resumable snapshot imports, bounded asynchronous queries and offline query signing. |
 
 Use Ruby 3.4.0 or later. For native build prerequisites, see
 [building from source](#building-a-candidate-from-source) below. Check the
@@ -125,15 +132,15 @@ Use Ruby 3.4.0 or later. For native build prerequisites, see
 [RubyGems listing](https://rubygems.org/gems/ic_agent) separately before
 selecting a version. A branch version may be unreleased.
 
-Install the 1.6.0 release from RubyGems or download the gem
+Install the 1.7.0 release from RubyGems or download the gem
 and its SHA-256 file from [GitHub Releases](https://github.com/tuminfei/ic_agent/releases).
 The [Docker image](https://hub.docker.com/r/tuminfei1981/ruby_ic_agent) contains
 the development environment and runs offline checks by default.
 
 ```sh
-gem install ic_agent -v 1.6.0
-ruby -e 'gem "ic_agent", "= 1.6.0"; require "ic_agent"; puts IcAgent::VERSION'
-docker pull tuminfei1981/ruby_ic_agent:1.6.0
+gem install ic_agent -v 1.7.0
+ruby -e 'gem "ic_agent", "= 1.7.0"; require "ic_agent"; puts IcAgent::VERSION'
+docker pull tuminfei1981/ruby_ic_agent:1.7.0
 ```
 
 ### Building a candidate from source

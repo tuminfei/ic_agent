@@ -13,7 +13,8 @@ module TypedProfile
                 else raise 'Invalid transport'
                 end
     backend = IcAgent::NativeBLS.new(ENV.fetch('IC_NATIVE_LIB'))
-    agent = IcAgent::Agent.new(IcAgent::Identity.new, IcAgent::Client.new(transport: transport), nil, 240, root, native_bls: backend)
+    identity = IcAgent::Identity.new(Digest::SHA256.hexdigest('local disposable counter ICP-072'))
+    agent = IcAgent::Agent.new(identity, IcAgent::Client.new(transport: transport), nil, 240, root, native_bls: backend)
     return paired(agent, kind, id) if ENV['IC_TYPED_HEX'] == 'paired'
 
     legacy = ENV.fetch('IC_TYPED_HEX') == '1'

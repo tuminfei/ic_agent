@@ -12,11 +12,11 @@ and a status check fit together.
 
 ## Install
 
-Use CRuby 3.4 or later. These examples target **ic_agent 1.6.0**. For a Bundler application, add the gem to your
+Use CRuby 3.4 or later. The examples target [ic_agent 1.7.0](#working-with-170). For a Bundler application, add the gem to your
 Gemfile and run `bundle install`.
 
 ```ruby
-gem 'ic_agent', '1.6.0'
+gem 'ic_agent', '1.7.0'
 ```
 
 To work from a local checkout, replace the Gemfile entry above, adjusting
@@ -598,3 +598,91 @@ Keep history on the caller, validate tool names and arguments against a local
 allowlist, and correlate results by ID. Keep prompts, replies and tool arguments
 out of logs. A verified reply authenticates the application response, not the
 factual accuracy of generated text.
+
+## Working with 1.7.0
+
+Use the frozen development bundle and the [PocketIC launcher](../examples/README.md).
+These commands create disposable loopback instances. The import example writes
+only to its own local canister.
+
+### Async reads
+
+Run `node test/pocketic/examples.cjs pocketic/async`. As in `query_raw`, the third
+argument is Candid **hex**. Supply one pool per owner and close it in an ensure block.
+
+```ruby
+pool = IcAgent::QueryPool.new(concurrency: 4, capacity: 32)
+begin
+  options = IcAgent::CallOptions.new(timeout: 15)
+  handle = agent.query_async(id, 'get', IcAgent::Candid.encode([]), pool: pool, options: options)
+  result = handle.value(timeout: 5)
+ensure
+  handle&.cancel
+  pool.close(timeout: 5)
+end
+```
+
+The operation deadline includes queue time. A shorter wait timeout leaves the
+operation running. Call `cancel` to stop waiting and request cancellation.
+A full or closed queue raises `AgentError`. Cancellation cannot interrupt every
+underlying transport. A false close result means a worker has yet to exit.
+Retry close before disposing of the transport. Keep callbacks short and do not
+wait on another task in the same pool. For writes use `submit_update`.
+
+### Offline signed queries
+
+Run `node test/pocketic/examples.cjs pocketic/signed`. The signer takes binary
+arguments and returns a redacted `SignedQuery`. Its `to_bytes` is a sensitive
+envelope. Do not log or commit it. Send the expected request ID separately
+over a trusted channel. The receiving application must know the expected
+sender, target, method and SHA-256 digest of the binary arguments.
+
+```ruby
+checked = receiver.inspect_signed_query(wire, canister_id: id, method_name: 'get',
+  sender: owner, argument_hash: digest, request_id: request_id)
+reply = receiver.query_signed(wire, canister_id: id, method_name: 'get',
+  sender: owner, argument_hash: digest, request_id: request_id)
+values = IcAgent::Candid.decode_bytes(reply)
+```
+
+Both methods recheck the signed fields. Digests and IDs are 32 binary bytes.
+Use a regular canister with the same effective route. Management queries,
+updates, anonymous signers and extra envelope fields are unsupported.
+A receiver with an anonymous local identity can submit a signed query.
+It must have query verification enabled and the correct pinned root.
+The receiver fixes its client and trust settings before inspection. The remaining
+signature lifetime also bounds the entire request, including pool waits and retries.
+Use a fresh signature if the request or delegation expires.
+
+### Snapshot import
+
+Run `node test/pocketic/examples.cjs pocketic/import`. This requires controller
+rights and enough cycles for the additional storage. Estimate the total footprint
+from module, heap, stable memory and stored chunks before uploading. The example
+uses an empty Wasm module. For a backup, use the value returned by
+`read_canister_snapshot_metadata(id, snapshot).wait.first.fetch('value')`.
+
+```ruby
+snapshot_id = management.import_snapshot(id, metadata: metadata,
+  sources: { wasm_module: module_io, wasm_memory: heap_io, stable_memory: stable_io,
+             wasm_chunk: chunk_ios },
+  checkpoint: private_path, chunk_size: 524_288)
+```
+
+Supply rewindable binary IOs. Omit zero-length sources. Each chunk IO must
+match the corresponding metadata digest in inventory order. Use a new private
+checkpoint path per import on a trusted local filesystem supporting locking and
+atomic rename and directory fsync. A sync error stops dispatch. Preserve the checkpoint and its lock file across restarts.
+Keep the input files immutable. The importer writes segment digests to a
+temporary file. It records the source binding and pending request ID before
+dispatch. A resumed call rechecks prior segments and polls a pending request
+by ID. Confirmed writes are recorded before readback. If that read fails,
+resume with the same checkpoint to repeat the read without resending the write.
+A missing status or unconfirmed submission requires manual reconciliation.
+Never delete the checkpoint to force a retry. An interrupted operation may
+leave a partial snapshot consuming storage. Only load or delete it explicitly.
+
+For individual receipts, use `upload_canister_snapshot_metadata(id, metadata)`
+and `upload_canister_snapshot_data(id, snapshot, bytes, kind: :wasm_module, offset: 0)`.
+These lower-level operations require the caller to track progress and reconcile
+outstanding IDs. Data can only be written to snapshots created by metadata upload.

@@ -112,3 +112,33 @@ to default or pool, and IC_TYPED_HEX to 1, 0 or paired. Run
 order within one process, retaining 500 samples per path per instance.
 Run `bundle exec ruby test/pocketic/routes.rb` separately for the loopback
 latency probe. It uses no external hosts.
+
+## v1.7.0 local measurements
+
+Use the native bundle and absolute IC_NATIVE_LIB from [native setup](../../native/README.md).
+Run from the project root. Each invocation creates two independent instances.
+On macOS set IC_PEAK_RSS=1 for typed runs to emit /usr/bin/time -l process
+peak RSS on stderr. Omit it elsewhere. Keep the system idle during a sweep.
+
+```sh
+bundle exec ruby test/pocketic/prepare.rb
+for transport in default pool; do
+  for mode in 1 0 0 1 paired paired; do
+    IC_TYPED_PROFILE=$transport IC_TYPED_HEX=$mode node test/pocketic/run.cjs
+  done
+  for on in 0 1 1 0; do
+    IC_AGENT_CONCURRENCY=1 IC_PROFILE=$transport IC_INFLIGHT=$on IC_REUSE_WORKERS=1 IC_SAMPLES=250 node test/pocketic/run.cjs
+  done
+  IC_AGENT_CONCURRENCY=1 IC_PROFILE=$transport IC_OVERLAP=1 IC_PHASES=1 IC_SAMPLES=500 node test/pocketic/run.cjs
+done
+```
+
+The fixed disposable identity belongs to this loopback fixture only. Extract
+JSON rows separately from PASS lines. OVERLAP rows record query completion,
+read start and read completion using the monotonic clock. Within each wave,
+take the earliest read as leader and skip starts before it finishes. Repeat
+for the remaining reads. This estimates sharing under the observed schedule
+without changing when reads begin. PHASES rows report diagnostic totals.
+The snapshot test injects lost replies after submission and launches a fresh
+Ruby interpreter with disposable controller material sent over an anonymous
+pipe. Run it only through the isolated counter harness.

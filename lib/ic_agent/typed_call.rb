@@ -18,6 +18,10 @@ module IcAgent
 
   # Select the adapter before encoding. Never retry on dispatch errors.
   module TypedCall
+    # Only the zero-argument encoding is independent of the actor and its DID.
+    EMPTY_ARGS = "DIDL\x00\x00".b.freeze
+    private_constant :EMPTY_ARGS
+
     def self.validate(options)
       raise ArgumentError, 'Expected CallOptions' unless options.nil? || options.is_a?(CallOptions)
 
@@ -29,7 +33,7 @@ module IcAgent
         deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + options.timeout if options
         raise TimeoutError, 'Cancelled before encoding' if options&.cancelled&.call
 
-        bytes = Candid.encode_bytes(args)
+        bytes = args.empty? ? EMPTY_ARGS : Candid.encode_bytes(args)
         remaining = deadline - Process.clock_gettime(Process::CLOCK_MONOTONIC) if deadline
         raise TimeoutError, 'Deadline reached before dispatch' if remaining && !remaining.positive?
 

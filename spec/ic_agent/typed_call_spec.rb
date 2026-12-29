@@ -28,6 +28,20 @@ RSpec.describe 'Typed binary calls' do
     end
   end
 
+  it 'shares only immutable empty arguments and keeps public encoder output independent' do
+    empty = IcAgent::Actor.new(agent, id, 'service : { ping : () -> () query }')
+    seen = []
+    allow(agent).to receive(:invoke_candid) do |_, _, _, bytes, *_|
+      seen << bytes
+      []
+    end
+    2.times { empty.ping }
+    expect(seen.first).to equal(seen.last)
+    expect(seen.first).to be_frozen
+    expect(seen.first).to eq(IcAgent::Candid.encode_bytes([]))
+    expect(seen.first).not_to equal(IcAgent::Candid.encode_bytes([]))
+  end
+
   it 'never replays a lost submission' do
     expect(client).to receive(:submit).once.and_raise(IcAgent::TransportError, 'lost')
     expect { actor.save('x') }.to raise_error(IcAgent::UnknownOutcomeError) { |e| expect(e.request_id.size).to eq(32) }

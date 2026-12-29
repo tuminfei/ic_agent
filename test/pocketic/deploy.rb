@@ -154,6 +154,8 @@ module DeployCheck
     service.download_snapshot(id, snapshot, io: output, length: File.size(path), chunk_size: (File.size(path) + 1) / 2)
     abort 'Snapshot bytes changed' unless output.string == File.binread(path)
     puts 'PASS PocketIC snapshot metadata and segmented Wasm download'
+    require_relative 'import'
+    ImportCheck.run(agent, service, id, snapshot, metadata)
     service.call('start_canister', target)
     abort 'Write failed' unless agent.update_raw(id, 'increment', args).first['value'] == 1
     stop.call
