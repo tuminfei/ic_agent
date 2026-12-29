@@ -58,6 +58,8 @@ lib/ic_agent/query_batch.rb
 lib/ic_agent/route.rb
 lib/ic_agent/route_provider.rb
 lib/ic_agent/signed_query.rb
+lib/ic_agent/signed_status.rb
+lib/ic_agent/signed_update.rb
 lib/ic_agent/signing.rb
 lib/ic_agent/snapshot_import.rb
 lib/ic_agent/standards.rb

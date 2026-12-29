@@ -7,11 +7,18 @@ a canister's DID to an Actor, sign requests and verify certified responses.
 [IC compatibility](#ic-compatibility) · [Migration](docs/migration.md) ·
 [Performance](#performance-report) · [Tests](#development-and-offline-tests) · [MIT license](LICENSE.txt)
 
+## 1.8.0 development
+
+The [SDK guide](docs/sdk-guide.md#working-with-180) covers signed status reads,
+offline updates with durable submission records and typed asynchronous reads.
+The [17 examples](examples/README.md) use the development checkout. Installation
+commands below target the published 1.7.0 version.
+
 ## 1.7.0 release
 
 The [SDK guide](docs/sdk-guide.md#working-with-170) covers resumable
 snapshot imports, bounded asynchronous queries and offline query signing.
-Run [14 examples](examples/README.md) from the v1.7.0 checkout.
+Run [14 examples](https://github.com/tuminfei/ic_agent/blob/v1.7.0/examples/README.md) from the v1.7.0 checkout.
 
 ## 1.6.0 release
 

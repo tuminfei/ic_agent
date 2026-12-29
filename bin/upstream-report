@@ -12,7 +12,17 @@ items = observations.map do |row|
   key = row.fetch('source')
   version = row.fetch('revision')
   abort 'Invalid revision' unless version.is_a?(String) && version.match?(/\A[0-9A-Za-z._+-]+\z/)
-  current, url, area, tests, priority = sources.fetch(key)
+  current, url, area, tests, priority, digest = sources.fetch(key)
+  if digest && current == version
+    observed = row['sha256']
+    if observed.nil?
+      next "- [ ] #{priority} [#{key}](#{url}) #{version} | BLOCKED missing source SHA-256 | #{tests}"
+    end
+    abort 'Invalid SHA-256' unless observed.is_a?(String) && observed.match?(/\A[0-9a-f]{64}\z/)
+    unless observed == digest
+      next "- [ ] #{priority} [#{key}](#{url}) #{version} | source SHA-256 changed | #{tests}"
+    end
+  end
   next if current == version
 
   "- [ ] #{priority} [#{key}](#{url}) #{current || 'unconfirmed'} -> #{version} | #{area} | #{tests}"

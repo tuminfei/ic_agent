@@ -45,7 +45,12 @@ module IcAgent
     include Protocol::Responses
     include Protocol::Updates
 
-    attr_accessor :identity, :client, :ingress_expiry, :root_key, :nonce_factory
+    attr_accessor :identity, :client, :ingress_expiry, :nonce_factory
+    attr_reader :root_key
+
+    def root_key=(key)
+      @root_key = key.b.freeze
+    end
 
     # Initializes a new IC agent.
     #
@@ -76,6 +81,9 @@ module IcAgent
     def get_principal
       @identity.sender
     end
+
+    attr_reader :observer
+    protected :observer
 
     def verify_query_signatures?
       @verify_query_signatures
@@ -224,7 +232,12 @@ module IcAgent
       if @verify_query_signatures
         raise VerificationError, 'Missing query signature' unless response['signatures'].is_a?(Array)
 
-        cert = read_state_raw(query_canister_id, [['subnet']], false)
+        start = monotonic if @observer
+        begin
+          cert = read_state_raw(query_canister_id, [['subnet']], false)
+        ensure
+          Instrumentation.emit(@observer, :auth_read, start, !cert.nil?) if start
+        end
         Instrumentation.measure(@observer, :verify_query) do
           certification.verify_query!(response, req_id, cert, query_canister_id)
         end
@@ -398,7 +411,14 @@ module IcAgent
     def client_read(kind, target, data)
       @query_budget&.call
       options = @query_budget && @client.is_a?(Client) && @client.method(kind).owner == Client ? { budget: @query_budget } : {}
-      result = transport { @client.public_send(kind, target, data, **options) }
+      result = begin
+        transport { @client.public_send(kind, target, data, **options) }
+      rescue StandardError => e
+        raise unless @signed_relay
+
+        error = e.is_a?(TimeoutError) ? TimeoutError : TransportError
+        raise error.new('Signed query transport failed', cause_class: e.class), cause: nil
+      end
       @query_budget&.call
       result
     end

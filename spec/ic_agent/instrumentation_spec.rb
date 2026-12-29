@@ -8,6 +8,16 @@ RSpec.describe IcAgent::Instrumentation do
   let(:client) { IcAgent::Client.new(observer: events.method(:push), transport: wire, read_retries: 1) }
   let(:id) { 'aaaaa-aa' }
 
+  it 'isolates pool events from observer failures' do
+    observer = ->(event) { events << event; raise 'observer failed' }
+    pool = IcAgent::PersistentTransport.new('https://example.test', observer: observer)
+    allow(pool).to receive(:connect).and_raise(IOError)
+    expect { pool.request(:get, '/') }.to raise_error(IcAgent::TransportError)
+    expect(events.map { |e| [e[:phase], e[:completed]] }).to eq([[:pool_wait, true], [:connect, false]])
+  ensure
+    pool&.close
+  end
+
   it 'reports phases without leaking request or response fields' do
     body = IcAgent::CBOR.encode(IcAgent::CBOR::Tagged.new(55_799, { 'status' => 'replied', 'reply' => { 'arg' => 'ok'.b } }))
     allow(wire).to receive(:request).and_return(IcAgent::HttpTransport::Response.new(503, {}, ''),

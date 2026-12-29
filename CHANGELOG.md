@@ -1,5 +1,13 @@
 # Changes
 
+## 1.8.0 (unreleased)
+
+- Sign and verify update status reads separately from submitting an offline update.
+- Reserve an application-owned checkpoint before a signed update can leave the process.
+- Run typed Actor and generated-client queries on a bounded pool.
+- Observe encoding, authenticated state reads, pool wait, connection setup and asynchronous queue time.
+- Keep HTTP/2 and shared authentication reads experimental. Add three loopback examples.
+
 ## 1.7.0
 
 - Import snapshots from rewindable binary sources with a local checkpoint and verified segment readback.

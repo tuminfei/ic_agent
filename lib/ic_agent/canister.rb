@@ -30,6 +30,25 @@ module IcAgent
     end
 
     def invoke(name, *values)
+      args, returns, mode, route = call_arguments(name, values)
+      operation = %w[query composite_query].include?(mode) ? :query_raw : :update_raw
+      result = TypedCall.invoke(@agent, operation, @canister_id, name.to_s, args, returns, route, @options)
+      result.is_a?(Array) ? result.map { |item| item.fetch('value') } : result
+    end
+
+    def query_async(name, *values, pool:, options: @options)
+      raise ArgumentError, 'Async calls require a built-in Agent' unless @agent.instance_of?(Agent)
+      method = name.to_s.dup.freeze
+      args, returns, mode, route = call_arguments(method, values)
+      raise ArgumentError, 'Expected a read-only method' unless %w[query composite_query].include?(mode)
+
+      @agent.send(:schedule_candid, pool, TypedCall.validate(options) || CallOptions.new,
+                  @canister_id, method, route, args, returns)
+    end
+
+    private
+
+    def call_arguments(name, values)
       types, returns, mode = @service.fetch(name.to_s)
       raise ArgumentError, 'Arguments length not match' unless values.size == types.size
 
@@ -38,14 +57,9 @@ module IcAgent
       if route == 'aaaaa-aa' && values.first.is_a?(Hash)
         route = values.first['canister_id'] || values.first[:canister_id] || route
       end
-      operation = %w[query composite_query].include?(mode) ? :query_raw : :update_raw
-      result = TypedCall.invoke(@agent, operation, @canister_id, name.to_s, args, returns, route, @options)
-      result.is_a?(Array) ? result.map { |item| item.fetch('value') } : result
+      [args, returns, mode, route]
     end
 
-    private
-
-    # Legacy schema inspection only. Dispatch uses the compiled method table.
     def service_param_child(parser, expression)
       root = parser.ic_type_by_name(expression)
       seen = root ? { expression => true } : {}

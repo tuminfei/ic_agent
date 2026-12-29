@@ -8,7 +8,7 @@ module IcAgent
   class Codegen
     RESERVED = %w[alias and begin break case class def defined do else elsif end ensure false for if in module
                   next nil not or redo rescue retry return self super then true undef unless until when while yield
-                  invoke initialize].freeze
+                  invoke initialize query_async].freeze
     private_constant :RESERVED
 
     def self.generate(path, name:, output: '.', check: false)
@@ -60,9 +60,12 @@ module IcAgent
       ruby = ["# frozen_string_literal: true",
               "require 'ic_agent'", "", "class #{@name}", "  def initialize(agent, id, options: nil)",
               "    @actor = ::IcAgent::Actor.new(agent, id, #{@source.dump}, options: options)", "  end",
-              "", "  def invoke(name, *args)", "    @actor.invoke(name, *args)", "  end"]
+              "", "  def invoke(name, *args)", "    @actor.invoke(name, *args)", "  end",
+              "", "  def query_async(name, *args, pool:, **options)",
+              "    @actor.query_async(name, *args, pool: pool, **options)", "  end"]
       sig = ["class #{@name}", "  def initialize: (::IcAgent::Agent, String, ?options: ::IcAgent::CallOptions?) -> void",
-             "  def invoke: (String, *untyped) -> untyped"]
+             "  def invoke: (String, *untyped) -> untyped",
+             "  def query_async: (String | Symbol, *untyped, pool: ::IcAgent::QueryPool, ?options: ::IcAgent::CallOptions?) -> ::IcAgent::QueryPool::Handle"]
       @methods.sort.each do |method, (args, returns, _)|
         next unless method.match?(/\A[a-z][a-zA-Z0-9_]*\z/) && !RESERVED.include?(method)
         next if Object.method_defined?(method) || Object.private_method_defined?(method)

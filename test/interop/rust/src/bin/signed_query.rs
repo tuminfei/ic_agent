@@ -12,6 +12,30 @@ fn main() {
         .with_identity(identity)
         .build()
         .unwrap();
+    if std::env::args().nth(1).as_deref() == Some("status") {
+        let status = agent
+            .sign_request_status(
+                candid::Principal::from_slice(&[1]),
+                ic_agent::RequestId::new(&[7; 32]),
+            )
+            .unwrap();
+        io::stdout()
+            .write_all(&status.signed_request_status)
+            .unwrap();
+        return;
+    }
+    if std::env::args().nth(1).as_deref() == Some("update") {
+        let update = agent
+            .update(&candid::Principal::from_slice(&[1]), "echo")
+            .with_arg(candid::encode_one("測試🚀").unwrap())
+            .sign()
+            .unwrap();
+        io::stdout()
+            .write_all(update.request_id.as_slice())
+            .unwrap();
+        io::stdout().write_all(&update.signed_update).unwrap();
+        return;
+    }
     let query = agent
         .query(&candid::Principal::from_slice(&[1]), "echo")
         .with_arg(candid::encode_one("測試🚀").unwrap())

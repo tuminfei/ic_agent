@@ -46,7 +46,7 @@ module IcAgent
   end
 
   class PersistentTransport
-    def initialize: (String, ?size: Integer, ?open_timeout: Numeric, ?read_timeout: Numeric) -> void
+    def initialize: (String, ?size: Integer, ?open_timeout: Numeric, ?read_timeout: Numeric, ?observer: observer?) -> void
     def request: (Symbol, String, ?body: String?, ?read_timeout: Numeric) ?{ () -> void } -> HttpTransport::Response
     def close: () -> void
   end
@@ -134,6 +134,7 @@ module IcAgent
     def initialize: (?timeout: Numeric, ?cancelled: (^() -> bool)?) -> void
   end
   class Canister
+    def query_async: (String | Symbol, *untyped, pool: QueryPool, ?options: CallOptions?) -> QueryPool::Handle
     attr_reader did_source: Symbol
     attr_reader did_sha256: String
     def initialize: (untyped, String, ?String?, ?version: String?, ?cache: Hash[Array[String], String], ?metadata: ^(String) -> String?, ?options: CallOptions?) -> void
@@ -173,20 +174,47 @@ module IcAgent
     def inspect: () -> String
   end
 
-  class SignedQuery
+  class SignedEnvelope
     attr_reader request_id: String
     attr_reader ingress_expiry: Integer
     attr_reader sender: String
     attr_reader canister_id: String
-    attr_reader method_name: String
-    attr_reader argument_hash: String
-    def initialize: (String, canister_id: String, method_name: String, sender: String, argument_hash: String, request_id: String) -> void
     def to_bytes: () -> String
     def inspect: () -> String
     def to_s: () -> String
   end
 
+  class SignedStatus < SignedEnvelope
+    def initialize: (String, canister_id: String, sender: String, request_id: String) -> void
+    attr_reader update_id: String
+  end
+
+  class SignedSubmission
+    attr_reader request_id: String
+    attr_reader reply: String?
+    def inspect: () -> String
+  end
+
+  class SignedQuery < SignedEnvelope
+    attr_reader method_name: String
+    attr_reader argument_hash: String
+    def initialize: (String, canister_id: String, method_name: String, sender: String, argument_hash: String, request_id: String) -> void
+  end
+
+  class SignedUpdate < SignedEnvelope
+    attr_reader method_name: String
+    attr_reader argument_hash: String
+    def initialize: (String, canister_id: String, method_name: String, sender: String, argument_hash: String, request_id: String) -> void
+  end
+
   class Agent
+    def sign_request_status: (String, String) -> SignedStatus
+    def request_status_signed: (String, canister_id: String, sender: String, request_id: String, ?root_hash: String?, ?timeout: Numeric) -> [String?, untyped]
+    def wait_signed: (String, canister_id: String, sender: String, request_id: String, ?root_hash: String?, ?timeout: Numeric, ?delay: Numeric, ?cancelled: (^() -> bool)?) -> String
+    def sign_update: (String, String, String) -> SignedUpdate
+    def inspect_signed_update: (String, canister_id: String, method_name: String, sender: String, argument_hash: String, request_id: String) -> SignedUpdate
+    def submit_signed_update: (String, checkpoint: String, ?timeout: Numeric, canister_id: String, method_name: String, sender: String, argument_hash: String, request_id: String) -> SignedSubmission
+    def signed_status_options: (String) -> { root_hash: String, sender: String, request_id: String, canister_id: String }
     def sign_query: (String, String, String) -> SignedQuery
     def inspect_signed_query: (String, canister_id: String, method_name: String, sender: String, argument_hash: String, request_id: String) -> SignedQuery
     def query_signed: (String, canister_id: String, method_name: String, sender: String, argument_hash: String, request_id: String) -> String

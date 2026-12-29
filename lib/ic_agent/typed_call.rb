@@ -33,7 +33,13 @@ module IcAgent
         deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + options.timeout if options
         raise TimeoutError, 'Cancelled before encoding' if options&.cancelled&.call
 
-        bytes = args.empty? ? EMPTY_ARGS : Candid.encode_bytes(args)
+        observer = agent.send(:observer)
+        start = Process.clock_gettime(Process::CLOCK_MONOTONIC) if observer
+        begin
+          bytes = args.empty? ? EMPTY_ARGS : Candid.encode_bytes(args)
+        ensure
+          Instrumentation.emit(observer, :encode, start, !bytes.nil?) if start
+        end
         remaining = deadline - Process.clock_gettime(Process::CLOCK_MONOTONIC) if deadline
         raise TimeoutError, 'Deadline reached before dispatch' if remaining && !remaining.positive?
 

@@ -60,6 +60,8 @@ RSpec.describe IcAgent::SignedQuery do
     delegated = IcAgent::Agent.new(IcAgent::DelegateIdentity.new(leaf, chain), client)
     query = delegated.sign_query(id, 'echo', payload)
     expect(query.ingress_expiry).to eq(data['expiration'])
+    expect(delegated.sign_request_status(id, Random.bytes(32)).ingress_expiry).to eq(data['expiration'])
+    expect { delegated.sign_update(id, 'echo', payload) }.to raise_error(IcAgent::VerificationError)
     expect { delegated.sign_query('2vxsx-fae', 'echo', payload) }.to raise_error(IcAgent::VerificationError)
     wire = IcAgent::CBOR.decode(query.to_bytes)
     wire['sender_delegation'].first['signature'] = 'bad'.b
@@ -114,6 +116,19 @@ RSpec.describe IcAgent::SignedQuery do
       key.sign(message).last
     end
     expect(agent.sign_query(id, 'echo', payload).sender).to eq(key.sender.to_str)
+  end
+
+  it 'copies assigned roots and redacts custom adapter exceptions' do
+    root = 'root'.b
+    agent.root_key = root
+    root.replace('other')
+    expect(agent.root_key).to eq('root'.b)
+    expect(agent.root_key).to be_frozen
+    allow(client).to receive(:query) { raise 'private' }
+    expect { agent.query_signed(signed.to_bytes, **expected) }.to raise_error(IcAgent::TransportError) { |e|
+      expect(e.message).not_to include('private')
+      expect(e.request_id).to eq(signed.request_id)
+    }
   end
 
   it 'pins the receiver before inspecting the envelope' do

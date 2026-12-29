@@ -686,3 +686,81 @@ For individual receipts, use `upload_canister_snapshot_metadata(id, metadata)`
 and `upload_canister_snapshot_data(id, snapshot, bytes, kind: :wasm_module, offset: 0)`.
 These lower-level operations require the caller to track progress and reconcile
 outstanding IDs. Data can only be written to snapshots created by metadata upload.
+
+## Working with 1.8.0
+
+Use this development checkout with the frozen bundle. The signed APIs support
+ordinary canisters and authenticated identities. Keep the signing key offline.
+Pass signed bytes through a private channel and derive the expected fields from
+a trusted approval record. Never log envelopes, even when debugging errors.
+
+### Sign, inspect and submit once
+
+In this example, `id` is a canister text ID, `signer` is an offline Agent and
+`relay` is an Agent with the correct pinned root. The relay needs no signing key.
+Use a private, durable directory on a filesystem supporting exclusive creation
+and directory fsync. Allocate one stable filename per approved operation.
+
+```ruby
+args = IcAgent::Candid.encode_bytes([])
+call = signer.sign_update(id, 'increment', args)
+expected = { sender: signer.get_principal.to_str, canister_id: id,
+             method_name: 'increment', argument_hash: Digest::SHA256.digest(args),
+             request_id: call.request_id }
+path = File.join(private_directory, 'approved-increment.json')
+relay.inspect_signed_update(call.to_bytes, **expected)
+result = relay.submit_signed_update(call.to_bytes, checkpoint: path, **expected)
+reply = result.reply
+```
+
+The default update nonce is random. Keep the approved request ID. Signing again
+can produce a different operation. A binary reply is certified. A nil reply or
+an uncertain transport outcome requires a status read. A reserved file proves
+only that local dispatch was reserved. A crash before transmission can also
+leave a record. Exclusive creation protects the same pathname only. Do not
+delete the record, switch filenames or repeat a write to resolve uncertainty.
+Treat a damaged record as a manual reconciliation case.
+
+### Recover without a write
+
+```ruby
+binding_fields = relay.signed_status_options(path)
+read = signer.sign_request_status(id, binding_fields.fetch(:request_id))
+reply = relay.wait_signed(read.to_bytes, **binding_fields, timeout: 20)
+value = IcAgent::Candid.decode_bytes(reply)
+```
+
+Use trusted local records only. The IC signs the update ID in the status path.
+The effective route comes from the original operation and is not signed into
+the read envelope. Supply it from the same record. The relay checks the root
+digest again before reading. The status envelope has its own request ID.
+After expiry, sign a new **status read** with the original sender. Keep the
+original update ID. For a single read, use `request_status_signed` with the same
+arguments. It returns a status and verified certificate. A nil status means
+proven absence at that point in time. An incomplete proof raises
+`VerificationError`. Neither authorizes a resend. A certified rejection raises
+`RejectError` while waiting. A lost terminal result, local cancellation or
+deadline can raise `UnknownOutcomeError`.
+
+### Run typed queries
+
+```ruby
+pool = IcAgent::QueryPool.new(concurrency: 2, capacity: 8)
+begin
+  actor = IcAgent::Actor.new(agent, id, 'service : { get : () -> (nat) query }')
+  handle = actor.query_async(:get, pool: pool, options: IcAgent::CallOptions.new(timeout: 10))
+  values = handle.value(timeout: 5)
+ensure
+  raise 'Pool still active' unless pool.close
+end
+```
+
+Generated clients expose the same helper. The result matches synchronous
+`invoke`. Encoding captures values before enqueueing. Execution time includes
+queueing. A short caller wait does not cancel the handle. Use `handle.cancel`
+to stop waiting for a read. Updates are rejected by the query helper.
+
+Pass an optional `observer:` callback to Agent, Client and PersistentTransport
+to measure their respective phases. The `http` interval can include `pool_wait`
+and `connect`. An `auth_read` interval can contain HTTP. Do not sum nested
+intervals. Events contain only phase, elapsed seconds and completion flag.

@@ -1,7 +1,7 @@
 # Ruby SDK examples
 
 Start with the [SDK guide](../docs/sdk-guide.md) or return to the [project README](../README.md).
-Run commands from the v1.7.0 checkout with CRuby 3.4 or later and the frozen bundle.
+Run commands from the v1.8.0 development checkout with CRuby 3.4 or later and the frozen bundle.
 No wallets, private keys, model downloads or production credentials are needed.
 
 ## Offline
@@ -27,7 +27,7 @@ for the scripts. They are not part of the installed library.
 
 Follow [PocketIC setup](../test/pocketic/README.md) to verify the binary, set
 `POCKET_IC_BIN` and install the locked Node dependencies. Use Node 24.
-Run all eight with `node test/pocketic/examples.cjs` or append a case below.
+Run all eleven with `node test/pocketic/examples.cjs` or append a case below.
 The launcher creates a loopback gateway and a fresh canister per case, runs
 each Ruby script in a separate process and tears down the instance on exit.
 Setup writes are confined to that instance. Each success prints PASS.
@@ -39,6 +39,9 @@ Setup writes are confined to that instance. Each success prints PASS.
 | [pocketic/subnet](pocketic/subnet.rb) | Read-only certified membership and ranges checked against local topology |
 | [pocketic/async](pocketic/async.rb) | Read the counter and cancel a second query, then close the worker pool |
 | [pocketic/signed](pocketic/signed.rb) | Sign offline, submit once and verify the counter reply without logging the envelope |
+| [pocketic/typed_async](pocketic/typed_async.rb) | Compare a typed asynchronous query with its synchronous result |
+| [pocketic/signed_update](pocketic/signed_update.rb) | Sign an increment offline, reserve a private record and check for a verified reply |
+| [pocketic/signed_recovery](pocketic/signed_recovery.rb) | Pass a signed status request through a pipe to another process |
 | [pocketic/import](pocketic/import.rb) | Create a local canister, upload an empty module as a new snapshot, read it back, resume and explicitly delete it without restoring |
 | [ai/chat](ai/chat.rb) | Two mock updates. The caller preserves the order of Chinese messages |
 | [ai/tools](ai/tools.rb) | Two mock updates. Check the tool name and return a fixed result with its original ID |

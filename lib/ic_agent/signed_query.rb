@@ -1,13 +1,13 @@
 # frozen_string_literal: true
 
 module IcAgent
-  class SignedQuery
-    attr_reader :request_id, :ingress_expiry, :sender, :canister_id, :method_name, :argument_hash
+  class SignedEnvelope
+    attr_reader :request_id, :ingress_expiry, :sender, :canister_id
 
     Leaf = Data.define(:der_pubkey)
     private_constant :Leaf
 
-    def initialize(bytes, canister_id:, method_name:, sender:, argument_hash:, request_id:)
+    def initialize(bytes, canister_id:, sender:, request_id:, method_name: nil, argument_hash: nil)
       raise ArgumentError unless binary?(bytes) && bytes.bytesize.between?(1, 2 << 20)
 
       @bytes = bytes.b.freeze
@@ -15,18 +15,10 @@ module IcAgent
       envelope = envelope.value if envelope.is_a?(CBOR::Tagged) && envelope.tag == 55_799
       keys!(envelope, %w[content sender_pubkey sender_sig], %w[sender_delegation])
       content = envelope.fetch('content')
-      keys!(content, %w[request_type canister_id method_name sender arg ingress_expiry], %w[nonce])
-      if content.key?('nonce')
-        raise ArgumentError unless binary?(content['nonce']) && content['nonce'].bytesize <= 32
-      end
-      raise ArgumentError unless text?(content['request_type']) && content['request_type'] == 'query'
-      raise ArgumentError unless text?(content['method_name']) && content['method_name'] == method_name
-      raise ArgumentError unless binary?(content['arg']) && Digest::SHA256.digest(content['arg']) == argument_hash
+      target = Principal.from_str(canister_id).bytes
+      raise ArgumentError unless target.bytesize.between?(1, 29) && Principal.new(bytes: target).to_str == canister_id
 
-      target = content.fetch('canister_id')
-      raise ArgumentError unless binary?(target) && target.bytesize.between?(1, 29)
-      raise ArgumentError unless Principal.new(bytes: target).to_str == canister_id
-
+      validate_content(content, target, method_name, argument_hash, request_id)
       root = envelope.fetch('sender_pubkey')
       raise ArgumentError unless binary?(root) && [44, 88, 91].include?(root.bytesize)
       principal = Principal.self_authenticating(root)
@@ -34,7 +26,7 @@ module IcAgent
 
       @ingress_expiry = content.fetch('ingress_expiry')
       @request_id = Utils.to_request_id(content).freeze
-      raise ArgumentError unless @request_id == request_id
+      raise ArgumentError unless @request_id == request_id || is_a?(SignedStatus)
 
       key = envelope.key?('sender_delegation') ? delegated_key(root, envelope['sender_delegation'], target) : root
       signature = envelope.fetch('sender_sig')
@@ -44,12 +36,10 @@ module IcAgent
       raise ArgumentError unless @ingress_expiry.is_a?(Integer) && @ingress_expiry.between?(now + 1, now + 300_000_000_000)
 
       @sender = principal.to_str.freeze
-      @method_name = content['method_name'].freeze
       @canister_id = Principal.new(bytes: target).to_str.freeze
-      @argument_hash = Digest::SHA256.digest(content['arg']).freeze
       freeze
     rescue StandardError
-      raise VerificationError, 'Invalid, mismatched or expired signed query', cause: nil
+      raise VerificationError, "Invalid, mismatched or expired signed #{kind}", cause: nil
     end
 
     def to_bytes
@@ -57,11 +47,26 @@ module IcAgent
     end
 
     def inspect
-      '#<IcAgent::SignedQuery>'
+      "#<#{self.class}>"
     end
     alias to_s inspect
 
     private
+
+    def validate_content(content, target, method_name, argument_hash, _id)
+      keys!(content, %w[request_type canister_id method_name sender arg ingress_expiry], %w[nonce])
+      if content.key?('nonce')
+        raise ArgumentError unless binary?(content['nonce']) && content['nonce'].bytesize <= 32
+      end
+      raise ArgumentError unless text?(content['request_type']) && content['request_type'] == kind
+      raise ArgumentError unless text?(content['method_name']) && content['method_name'] == method_name
+      raise ArgumentError unless binary?(content['arg']) && Digest::SHA256.digest(content['arg']) == argument_hash
+
+      raise ArgumentError unless binary?(content['canister_id']) && content['canister_id'] == target
+
+      @method_name = content['method_name'].freeze
+      @argument_hash = Digest::SHA256.digest(content['arg']).freeze
+    end
 
     def binary?(value)
       value.is_a?(String) && value.encoding == Encoding::BINARY
@@ -86,6 +91,7 @@ module IcAgent
         raise ArgumentError unless binary?(link['signature']) && binary?(data['pubkey'])
         raise ArgumentError unless data['expiration'].is_a?(Integer) && data['expiration'] >= @ingress_expiry
         raise ArgumentError if data.key?('permissions') && !text?(data['permissions'])
+        raise ArgumentError if kind == 'call' && data['permissions'] == 'queries'
         next unless data.key?('targets')
 
         targets = data['targets']
@@ -94,6 +100,16 @@ module IcAgent
       leaf = Leaf.new(chain.last.fetch('delegation').fetch('pubkey'))
       DelegateIdentity.new(leaf, { 'publicKey' => root, 'delegations' => chain })
       leaf.der_pubkey
+    end
+  end
+
+  class SignedQuery < SignedEnvelope
+    attr_reader :method_name, :argument_hash
+
+    private
+
+    def kind
+      'query'
     end
   end
 
@@ -137,6 +153,7 @@ module IcAgent
     protected
 
     def dispatch_signed_query(query)
+      @signed_relay = true
       @binary_call = true
       lifetime = -> { (query.ingress_expiry - Process.clock_gettime(Process::CLOCK_REALTIME, :nanosecond)) / 1e9 }
       deadline = monotonic + lifetime.call

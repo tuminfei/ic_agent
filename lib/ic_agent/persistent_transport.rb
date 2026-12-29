@@ -3,11 +3,13 @@
 require 'net/http'
 require 'zlib'
 require_relative 'http_transport'
+require_relative 'instrumentation'
 
 module IcAgent
   # Opt-in pool for a single origin. Each slot is owned by one request at a time.
   class PersistentTransport
-    def initialize(url, size: 4, open_timeout: 30, read_timeout: 120)
+    def initialize(url, size: 4, open_timeout: 30, read_timeout: 120, observer: nil)
+      @observer = observer
       @origin = URI.parse(url)
       unless @origin.is_a?(URI::HTTP) && @origin.host && ['', '/'].include?(@origin.path) &&
              !@origin.userinfo && !@origin.query && !@origin.fragment
@@ -25,10 +27,10 @@ module IcAgent
       read_timeout = [read_timeout, @read_timeout].compact.min if method == :post
       message = { get: Net::HTTP::Get, post: Net::HTTP::Post }.fetch(method).new(path, HttpTransport::HEADERS)
       message.body = body&.b
-      slot = checkout(&before_send)
+      slot = @observer ? Instrumentation.measure(@observer, :pool_wait) { checkout(&before_send) } : checkout(&before_send)
       raise TransportError, 'Pool closed' unless slot
 
-      http = slot.pop || connect
+      http = slot.pop || (@observer ? Instrumentation.measure(@observer, :connect) { connect } : connect)
       http.read_timeout = read_timeout
       http.write_timeout = read_timeout
       before_send&.call

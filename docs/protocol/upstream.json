@@ -1,11 +1,11 @@
 {
   "ruby": ["4.1.0", "https://www.ruby-lang.org/en/downloads/releases/", "runtime", "install + offline matrix", "P0"],
   "agent-rs": ["0.51.0", "https://crates.io/crates/ic-agent", "Agent / Certificate", "U1-U5, C1-C4, X1-X3", "P0"],
-  "agent-go": ["cbc210abfc24766ef7854632a61d87f1f4e87cfe", "https://github.com/aviate-labs/agent-go", "Agent / Identity / Candid", "X1-X3 and Go replay (#66)", "P1"],
+  "icp-py-core": ["2.3.1", "https://pypi.org/project/icp-py-core/", "Python / Candid", "portable fixtures (#113)", "P0", "b9148fb5f23923eeacfee638426d6baf207b32225b0dbfac2b01893f1ca87dfd"],
   "icp-js-core": ["6.1.5", "https://github.com/dfinity/icp-js-core/releases", "Candid / Identity", "X1-X3", "P1"],
   "icp-cli": ["1.11.0", "https://github.com/dfinity/icp-cli/releases", "integration", "ICP-014", "P1"],
   "dfx": ["0.33.1", "https://github.com/dfinity/sdk/releases", "legacy tooling", "ICP-007", "P1"],
-  "interface": [null, "https://docs.internetcomputer.org/references/ic-interface-spec/changelog/", "Protocol / Certification", "U1-U5, C1-C4", "P0"],
+  "interface": ["0.72.0", "https://docs.internetcomputer.org/references/ic-interface-spec/changelog/", "Protocol / Certification", "U1-U5, C1-C4", "P0"],
   "candid": [null, "https://github.com/dfinity/candid", "Candid", "ICP-015 to ICP-018, X2", "P1"],
   "icrc": [null, "https://github.com/dfinity/ICRC-1", "Ledger", "ICP-019 to ICP-020", "P1"]
 }
