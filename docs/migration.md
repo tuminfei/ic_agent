@@ -367,7 +367,7 @@ metadata digest. The reviewed implementation binds Candid bytes, including
 non-finite floating-point globals. Finish any in-flight development imports
 with their original checkout and journal. Do not reset a journal on mismatch.
 
-## 1.8.0 development
+## 1.8.0 release
 
 Keep the synchronous and hex APIs. The new query_async helper reserves that
 Ruby name on Actors and regenerated clients. If the DID has a method named

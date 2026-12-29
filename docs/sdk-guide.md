@@ -12,11 +12,11 @@ and a status check fit together.
 
 ## Install
 
-Use CRuby 3.4 or later. The examples target [ic_agent 1.7.0](#working-with-170). For a Bundler application, add the gem to your
+Use CRuby 3.4 or later. The examples target [ic_agent 1.8.0](#working-with-180). For a Bundler application, add the gem to your
 Gemfile and run `bundle install`.
 
 ```ruby
-gem 'ic_agent', '1.7.0'
+gem 'ic_agent', '1.8.0'
 ```
 
 To work from a local checkout, replace the Gemfile entry above, adjusting
@@ -689,7 +689,7 @@ outstanding IDs. Data can only be written to snapshots created by metadata uploa
 
 ## Working with 1.8.0
 
-Use this development checkout with the frozen bundle. The signed APIs support
+The signed APIs support
 ordinary canisters and authenticated identities. Keep the signing key offline.
 Pass signed bytes through a private channel and derive the expected fields from
 a trusted approval record. Never log envelopes, even when debugging errors.

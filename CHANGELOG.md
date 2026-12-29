@@ -1,6 +1,6 @@
 # Changes
 
-## 1.8.0 (unreleased)
+## 1.8.0
 
 - Sign and verify update status reads separately from submitting an offline update.
 - Reserve an application-owned checkpoint before a signed update can leave the process.
