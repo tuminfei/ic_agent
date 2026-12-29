@@ -1,6 +1,13 @@
 # Changes
 
-## 1.3.0 (unreleased)
+## 1.4.0 (unreleased)
+
+- Add a binary Candid blob view and a per-decode blob budget.
+- Plan and verify chunked deployments, with separate store routing and receipts.
+- Add explicit snapshot operations and support older deployment history variants.
+- Return nil for a certified absent module hash and reject incomplete proofs.
+
+## 1.3.0
 
 - Add opt-in timing events and an experimental native certificate verifier.
 - Read certified creation and installation times, canister metrics and filtered logs.

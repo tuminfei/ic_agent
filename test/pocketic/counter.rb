@@ -89,6 +89,10 @@ if ENV['IC_MANAGEMENT_READS'] == '1'
   abort 'Unexpected logs' unless service.fetch_canister_logs(managed, by_idx: 0...10).empty?
   puts 'PASS managed metrics and log query'
 end
+if ENV['IC_DEPLOY'] == '1'
+  require_relative 'deploy'
+  DeployCheck.run(agent, target.fetch('canister_id'), args, ARGV.fetch(2), options)
+end
 other = IcAgent::Agent.new(IcAgent::Identity.new, client, nil, 240, root)
 begin
   IcAgent::Standards::Management.new(other).call('stop_canister', target)

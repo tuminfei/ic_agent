@@ -1,0 +1,143 @@
+# frozen_string_literal: true
+
+require_relative 'wasm'
+require 'digest'
+
+module IcAgent
+  class Deployment
+    Plan = Data.define(:path, :target, :store, :mode, :persistence, :hashes, :module_hash)
+    Result = Data.define(:request_id, :module_hash, :history)
+
+    def initialize(agent, target, store: nil)
+      # Keep one caller and trust configuration across all stages.
+      @agent = agent.clone(freeze: false)
+      raise ArgumentError, 'Deployment requires verified queries' unless @agent.verify_query_signatures?
+
+      @management = Standards::Management.new(@agent)
+      @target = Principal.from_str(target).to_str.freeze
+      @store = store.nil? ? @target : Principal.from_str(store).to_str.freeze
+    end
+
+    def plan(path, mode: :install, persistence: nil)
+      raise ArgumentError, 'Expected install or upgrade' unless %i[install upgrade].include?(mode)
+
+      unless persistence.nil? || (mode == :upgrade && %i[keep replace].include?(persistence))
+        raise ArgumentError, 'Invalid upgrade persistence'
+      end
+
+      path = File.expand_path(path).freeze
+      hashes = []
+      digest = Digest::SHA256.new
+      File.open(path, 'rb') do |io|
+        raise ArgumentError, 'Expected a regular Wasm file up to 100 MiB' unless io.stat.file? && io.size <= (100 << 20)
+
+        Wasm.check(io)
+        io.rewind
+        chunk = String.new(encoding: Encoding::BINARY)
+        while io.read(1 << 20, chunk)
+          raise ArgumentError, 'Too many chunks' if hashes.size >= 100
+
+          hashes << Digest::SHA256.digest(chunk).freeze
+          digest.update(chunk)
+        end
+      end
+      Plan.new(path, @target, @store, mode, persistence, hashes.freeze, digest.digest.freeze)
+    end
+
+    def execute(plan, arg: ''.b, &audit)
+      raise ArgumentError, 'Invalid plan' unless plan.instance_of?(Plan)
+
+      checked = self.plan(plan.path, mode: plan.mode, persistence: plan.persistence)
+      raise ArgumentError, 'Invalid plan' unless checked == plan
+
+      plan = checked
+      raise ArgumentError, 'Expected binary argument' unless arg.is_a?(String) && arg.encoding == Encoding::BINARY
+
+      arg = arg.dup.freeze
+      check_subnets if @store != @target
+      upload(plan, audit)
+      before = history.fetch('total_num_changes')
+      receipt = submit(:install_chunked_code, @target, audit) do
+        @management.install_chunked_code(@target, hashes: plan.hashes, module_hash: plan.module_hash,
+                                         store: @store, mode: plan.mode, persistence: plan.persistence, arg: arg)
+      end
+      receipt.wait
+      verify_install(plan, receipt.request_id, before, arg)
+    end
+
+    private
+
+    def check_subnets
+      subnets = [@target, @store].map do |id|
+        cert = @agent.read_state_raw(id, [['time']])
+        Certificate.delegation(cert)&.fetch('subnet_id')
+      end
+      raise VerificationError, 'Chunk store is on a different subnet' unless subnets.uniq.size == 1
+    end
+
+    def submit(method, route, audit)
+      sender = @agent.get_principal.to_str
+      begin
+        receipt = yield
+      rescue Error => e
+        begin
+          audit&.call(method, sender, route, e.request_id) if e.request_id
+        rescue StandardError
+          # Preserve the original submission error and recovery ID.
+          raise e, cause: nil
+        end
+        raise
+      end
+      begin
+        audit&.call(method, sender, route, receipt.request_id)
+      rescue StandardError => e
+        raise UnknownOutcomeError.new('Receipt recording failed', request_id: receipt.request_id,
+                                      cause_class: e.class), cause: nil
+      end
+      receipt
+    end
+
+    def upload(plan, audit)
+      listing = submit(:stored_chunks, @store, audit) { @management.stored_chunks(@store) }
+      known = listing.wait.fetch(0).fetch('value').to_h { |item| [item.fetch('hash').pack('C*'), true] }
+      File.open(plan.path, 'rb') do |io|
+        chunk = String.new(encoding: Encoding::BINARY)
+        plan.hashes.each do |hash|
+          raise ArgumentError, 'Wasm changed' unless io.read(1 << 20, chunk) && Digest::SHA256.digest(chunk) == hash
+          next if known[hash]
+
+          receipt = submit(:upload_chunk, @store, audit) { @management.upload_chunk(@store, chunk) }
+          unless receipt.wait.dig(0, 'value', 'hash') == hash.bytes
+            raise VerificationError.new('Chunk digest mismatch', request_id: receipt.request_id)
+          end
+
+          known[hash] = true
+        end
+        raise ArgumentError, 'Wasm changed' unless io.eof?
+      end
+    end
+
+    def history
+      @management.call('canister_info', { 'canister_id' => @target, 'num_requested_changes' => [1] })
+    end
+
+    def verify_install(plan, id, before, arg)
+      hash = SystemState.canister_module_hash(@agent, @target)
+      raise VerificationError, 'Module hash not yet visible' unless hash
+      raise VerificationError, 'Module hash mismatch' unless hash == plan.module_hash.unpack1('H*')
+
+      info = history
+      change = info.dig('recent_changes', 0, 'details', 0, 'code_deployment')
+      unless info['total_num_changes'] == before + 1 && change && change['module_hash'] == plan.module_hash.bytes &&
+             change.fetch('mode').key?(plan.mode.to_s)
+        raise VerificationError, 'Deployment history inconclusive'
+      end
+      args_hash = change.fetch('args_hash').first
+      raise VerificationError, 'Argument hash mismatch' if args_hash && args_hash != Digest::SHA256.digest(arg).bytes
+
+      Result.new(id, hash, args_hash ? :matched : :args_hash_unavailable)
+    rescue Error => e
+      raise e.with_request_id(id), cause: nil
+    end
+  end
+end

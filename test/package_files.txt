@@ -30,6 +30,7 @@ lib/ic_agent/common/governance.rb
 lib/ic_agent/common/ledger.rb
 lib/ic_agent/common/management.rb
 lib/ic_agent/delegate_identity.rb
+lib/ic_agent/deployment.rb
 lib/ic_agent/errors.rb
 lib/ic_agent/http_transport.rb
 lib/ic_agent/identity.rb
@@ -45,6 +46,7 @@ lib/ic_agent/interfaces/governance-legacy.json
 lib/ic_agent/interfaces/governance.json
 lib/ic_agent/interfaces/ic.json
 lib/ic_agent/interfaces/ledger.json
+lib/ic_agent/management_writes.rb
 lib/ic_agent/native_bls.rb
 lib/ic_agent/persistent_transport.rb
 lib/ic_agent/principal.rb
@@ -60,4 +62,5 @@ lib/ic_agent/system_state.rb
 lib/ic_agent/update_receipt.rb
 lib/ic_agent/utils.rb
 lib/ic_agent/version.rb
+lib/ic_agent/wasm.rb
 sig/ic_agent.rbs

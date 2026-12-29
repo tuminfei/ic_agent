@@ -20,6 +20,8 @@ require_relative 'ic_agent/common/ledger'
 require_relative 'ic_agent/common/cycles_wallet'
 require_relative 'ic_agent/common/governance'
 require_relative "ic_agent/standards"
+require_relative 'ic_agent/management_writes'
+require_relative 'ic_agent/deployment'
 require_relative 'ic_agent/common/management'
 
 module IcAgent

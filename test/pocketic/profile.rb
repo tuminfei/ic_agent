@@ -23,6 +23,11 @@ module CounterProfile
     backend = IcAgent::NativeBLS.new(ENV.fetch('IC_NATIVE_LIB')) if ENV['IC_NATIVE_LIB']
     options = backend ? { native_bls: backend } : {}
     reader = IcAgent::Agent.new(agent.identity, IcAgent::Client.new(transport: transport), nil, 240, agent.root_key, **options)
+    experiment = ENV['IC_INFLIGHT'] == '1'
+    if experiment
+      require_relative 'inflight'
+      reader.extend(InflightExperiment)
+    end
     count = Integer(ENV.fetch('IC_SAMPLES', '500'))
     raise 'Invalid sample count' unless count.between?(1, 10_000)
 
@@ -37,6 +42,7 @@ module CounterProfile
         times << CounterProfile.now - started
       end
       cpu = Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID)
+      allocated = GC.stat(:total_allocated_objects)
       gc = GC.count
       before = now
       # One wave at a time, including worker creation and enqueue latency.
@@ -50,10 +56,12 @@ module CounterProfile
       end
       elapsed = now - before
       cpu = Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID) - cpu
-      abort 'Unexpected HTTP count' unless calls.size == count * 2 && times.size == count
+      minimum = experiment ? count + (count.to_f / width).ceil : count * 2
+      abort 'Unexpected HTTP count' unless calls.size.between?(minimum, count * 2) && times.size == count
 
       sorted = Array.new(count) { times.pop }.sort
       puts JSON.generate(version: IcAgent::VERSION, transport: kind, native: !!backend, workers: width, count: count,
+                         experiment: experiment, allocations: GC.stat(:total_allocated_objects) - allocated,
                          qps: count / elapsed, cpu_s: cpu, gc: GC.count - gc, http: calls.size,
                          rss_kib: Integer(IO.popen(['ps', '-o', 'rss=', '-p', Process.pid.to_s], &:read)),
                          threads_after: Thread.list.size, seconds: sorted)

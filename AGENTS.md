@@ -148,3 +148,17 @@ ICP-006 owns [weekly triage](docs/protocol/README.md) and the
 before changing status. A local check does not count as independent review.
 Run `ruby test/upstream_test.rb` without Bundler to verify report generation.
 Keep upstream retrieval outside SDK tests. Do not apply recommendations automatically.
+
+## 1.x maintenance
+
+- Treat 4f29e81 as the legacy fixture anchor. Compare the current release tag,
+  ROADMAP.md, GitHub Epic and docs/protocol before planning a new release.
+- Keep binary blobs explicit. Budget aggregate bytes separately from ordinary
+  elements and recursion. Measure CPU, allocations, GC, RSS and latency with
+  backend, transport, fixture, revision and sample count recorded separately.
+- Keep chunk storage and installation routes distinct. Do not clear shared
+  chunks, replace snapshots, restore or repeat an uncertain installation
+  implicitly. Reconcile with the original sender, route and request ID.
+- Before release, reconcile README, the SDK guide, migration notes and changelog
+  against the installed gem. Keep native verification optional and independently
+  review changes to certificate handling.

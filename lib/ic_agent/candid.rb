@@ -101,6 +101,10 @@ module IcAgent
         TupleClass.new(*types)
       end
 
+      def self.blob
+        BlobClass.new(nat8)
+      end
+
       def self.vec(t)
         VecClass.new(t)
       end

@@ -77,6 +77,10 @@ module IcAgent
       @identity.sender
     end
 
+    def verify_query_signatures?
+      @verify_query_signatures
+    end
+
     # Calculates the expiration date for ingress requests.
     #
     # @return [Integer] The expiration date in nanoseconds.

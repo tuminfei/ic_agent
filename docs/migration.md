@@ -268,7 +268,7 @@ TimeoutError represents a deadline or local query cancellation. Batch errors
 stay at the input index. UpdateReceipt cancellation still affects only that
 waiter.
 
-## 1.3 development
+## 1.3 release
 
 CRuby 3.4 remains the minimum. Existing positional routes, hex inputs,
 string keys and SyetemState continue to work. See the [SDK guide](sdk-guide.md)
@@ -292,3 +292,23 @@ To roll back, drain work, reconcile outstanding writes by the original
 identity, effective target and request ID, then close pools. Restore the
 previous application, gem and lockfile together. Retain the same trusted
 root and verification settings. Never resubmit an uncertain update.
+
+## 1.4 development
+
+- Continue to use CRuby 3.4 or newer. Existing hex and array views remain
+  available. Select BaseTypes.blob and a binary String for bulk bytes.
+  The optional blob_limit keyword applies to decode and decode_bytes.
+- Projects using agent-go v0.9.2 should check non-ASCII record labels
+  before exchanging Candid. Its label hash can differ from the UTF-8 byte
+  hash used by Ruby and agent-go v0.10.0-alpha. See the
+  [recorded wire comparison](v1.4-evidence.md).
+- SystemState.canister_module_hash returns nil for certified absence and
+  raises VerificationError for incomplete proofs or a malformed digest.
+- New chunk and snapshot methods return UpdateReceipt. Wait for the
+  terminal response before relying on the result. Deployment requires
+  query verification and captures the caller configuration at construction.
+  See [deployment and recovery](sdk-guide.md#execute-and-reconcile).
+- To roll back the SDK, stop new operations, reconcile outstanding IDs
+  using their original sender and effective route, close the pools and
+  restore 1.3.0 with its lockfile. This does not restore canister state.
+  Keep response verification enabled. Never replay an uncertain update.

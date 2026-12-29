@@ -56,3 +56,14 @@ Set IC_CLI_BIN to the absolute path to a trusted ICP CLI 1.11.0
 executable for a read-only comparison. The harness uses an isolated
 home, an anonymous query, the counter DID, a loopback URL and its explicit
 test root. The hexadecimal result must equal the Ruby binary response.
+
+For #82 and #83 set IC_DEPLOY=1. Only the harness-created disposable
+canisters are changed. The harness checks chunk reuse, explicit snapshot
+restore, a separate store, repeated chunks, and simulated reply loss after
+an actual installation. It also tests ordinary install_code.
+
+For the #84 experiment use the same native library and IC_SAMPLES=500 with
+IC_AGENT_CONCURRENCY=1. Run IC_PROFILE=pool and default with IC_INFLIGHT=0
+and 1. Save each complete output separately and pass the logs to
+`ruby test/pocketic/compare_inflight.rb`. The experiment runs only in
+this harness. Never use it to alter verification in production.
