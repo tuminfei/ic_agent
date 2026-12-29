@@ -661,6 +661,7 @@ module IcAgent
     def wait: (?timeout: Numeric, ?delay: Numeric, ?cancelled: ^() -> bool) -> Array[untyped]
     def wait_async: (pool: QueryPool, ?timeout: Numeric, ?delay: Numeric, ?cancelled: (^() -> bool)?) -> Wait
     class Wait
+      def inspect: () -> String
       def cancel: () -> bool
       def value: (?timeout: Numeric?) -> Array[untyped]
     end

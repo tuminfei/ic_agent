@@ -51,6 +51,10 @@ module IcAgent
         @id = id
       end
 
+      def inspect
+        '#<IcAgent::TypedReceipt::Wait>'
+      end
+
       def cancel
         @handle ? @handle.cancel : false
       end

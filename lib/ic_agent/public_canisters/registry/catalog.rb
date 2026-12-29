@@ -6,6 +6,15 @@ module IcAgent
     CATEGORIES = JSON.parse(File.binread(snapshot), freeze: true).fetch('categories')
     private_constant :CATEGORIES
 
+    # Never traverse the caller's agent, client configuration or headers in logs.
+    module SafeInspection
+      def inspect
+        "#<#{self.class}>"
+      end
+    end
+    private_constant :SafeInspection
+    include SafeInspection
+
     class Reader < Canister
       def invoke(name, *values)
         raise ProtocolError, 'Unsupported public query' unless @service[name.to_s]&.last == 'query'
@@ -33,6 +42,8 @@ module IcAgent
     end
 
     class Assets
+      include SafeInspection
+
       def initialize(agent)
         @agent = agent
         @entries = CATEGORIES.fetch('assets').values.flatten.to_h { |row| [row.fetch('symbol'), row] }.freeze
@@ -73,6 +84,8 @@ module IcAgent
     end
 
     class Bridges
+      include SafeInspection
+
       def initialize(agent, assets)
         @agent = agent
         @assets = assets
@@ -86,6 +99,8 @@ module IcAgent
     end
 
     class Bridge
+      include SafeInspection
+
       attr_reader :asset, :minter_id
 
       def initialize(agent, assets, asset, config)

@@ -22,6 +22,8 @@ module IcAgent
     end
 
     class Index
+      include SafeInspection
+
       Page = Data.define(:transactions, :balance, :next_cursor, :oldest_tx_id)
 
       def initialize(agent, details)

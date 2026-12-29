@@ -18,6 +18,14 @@ RSpec.describe 'Public canister directory' do
     expect { catalog.bridges.for_asset(catalog.assets.fetch('ICP')) }.to raise_error(ArgumentError)
   end
 
+  it 'does not inspect caller credentials through the catalog' do
+    directory = IcAgent::PublicCanisters.new('private-adapter', network: :ic)
+    asset = directory.assets.fetch('ckBTC')
+    [directory, directory.assets, directory.bridges, asset, asset.index, directory.bridges.for_asset(asset)].each do |item|
+      expect(item.inspect).not_to include('private-adapter')
+    end
+  end
+
   it 'loads the seven certified DID snapshots without discovery' do
     data = JSON.parse(File.read('docs/protocol/public-canisters-1.9.json'))
     %w[ckbtc cketh ckdoge cksol lso index icp_index].zip(data.fetch('certified_candid_service')).each do |name, row|

@@ -110,6 +110,7 @@ RSpec.describe 'Typed operations' do
       IcAgent::TypedReceipt.new(receipt).wait_async(pool: pool, timeout: 0)
     end
     ready = local.call(['replied', bytes])
+    expect(ready.inspect).to eq('#<IcAgent::TypedReceipt::Wait>')
     expect(ready.cancel).to be(false)
     expect(ready.value).to eq([42])
     expect { local.call(['rejected', 'denied', 4]).value }.to raise_error(IcAgent::RejectError)
