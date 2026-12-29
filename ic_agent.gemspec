@@ -8,8 +8,9 @@ Gem::Specification.new do |spec|
   spec.authors = ['Terry.Tu']
   spec.email = ['tuminfei1981@gmail.com']
 
-  spec.summary = 'ICP Agent'
-  spec.description = 'ICP Agent.'
+  spec.summary = 'Ruby SDK for the Internet Computer (ICP)'
+  spec.description = 'Call Internet Computer (ICP) canisters from Ruby. Encode and decode Candid values, ' \
+                     'build actors from DID files, sign queries and updates, and verify certified responses.'
   spec.homepage = 'https://github.com/tuminfei/ic_agent'
   spec.license = 'MIT'
   spec.required_ruby_version = '>= 3.4.0'
@@ -17,7 +18,7 @@ Gem::Specification.new do |spec|
   spec.metadata['homepage_uri'] = spec.homepage
   spec.metadata['source_code_uri'] = spec.homepage
   spec.metadata['changelog_uri'] = "#{spec.homepage}/blob/main/CHANGELOG.md"
-  spec.metadata['documentation_uri'] = 'https://tuminfei.github.io/ic_agent.github.com/'
+  spec.metadata['documentation_uri'] = 'https://tuminfei.github.io/ic_agent/'
 
   spec.files = Dir.chdir(__dir__) do
     Dir['exe/ic-agent', 'lib/**/*.rb', 'lib/ic_agent/interfaces/*.json', 'sig/**/*.rbs', 'README.md', 'LICENSE.txt'].sort

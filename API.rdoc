@@ -1,0 +1,31 @@
+= Internet Computer SDK for Ruby
+
+This reference follows the +main+ branch of the SDK. For installation
+and end-to-end examples, see the
+{SDK guide}[https://github.com/tuminfei/ic_agent/blob/main/docs/sdk-guide.md].
+For a released version, see the
+{release notes}[https://github.com/tuminfei/ic_agent/releases].
+
+== Encode arguments offline
+
+  require 'ic_agent'
+
+  bytes = IcAgent::Candid.encode_bytes([])
+  IcAgent::Candid.decode_bytes(bytes) # => []
+
+Use IcAgent::Candid for wire values and IcAgent::Principal for identifiers.
+
+== Call a canister
+
+* IcAgent::Actor binds methods from a Candid interface.
+* IcAgent::Agent signs and sends queries and updates using an IcAgent::Identity.
+* IcAgent::Client connects the agent to the HTTP transport.
+
+== Manage canisters and assets
+
+* IcAgent::SystemState provides management canister operations.
+* IcAgent::Standards::Account represents a ledger account.
+
+{Source code}[https://github.com/tuminfei/ic_agent] ·
+{RubyGems}[https://rubygems.org/gems/ic_agent] ·
+{Report an issue}[https://github.com/tuminfei/ic_agent/issues]

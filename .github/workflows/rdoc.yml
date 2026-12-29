@@ -1,0 +1,70 @@
+name: API documentation
+on:
+  push:
+    branches: [main]
+    paths: ['lib/**', 'API.rdoc', 'ic_agent.gemspec', '.github/workflows/rdoc.yml']
+  pull_request:
+    paths: ['lib/**', 'API.rdoc', 'ic_agent.gemspec', '.github/workflows/rdoc.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '4.0'
+          bundler: none
+      - name: Generate RDoc
+        run: |
+          gem install rdoc -v 7.0.4 --no-document
+          rdoc _7.0.4_ --quiet --title 'ic_agent · Ruby API' --op doc --main API.rdoc API.rdoc --exclude='\.json$' lib
+      - name: Check the project site and search index
+        run: |
+          grep -Fq 'Internet Computer SDK for Ruby' doc/index.html
+          for page in Agent Actor Candid Client Identity Principal; do
+            test -s "doc/IcAgent/$page.html"
+            grep -Fq "href=\"IcAgent/$page.html\"" doc/index.html
+          done
+          test -s doc/css/rdoc.css
+          grep -Fq 'IcAgent::Actor' doc/js/search_data.js
+          ruby -ruri -e '
+            root = File.expand_path("doc") + "/"
+            Dir["doc/**/*.html"].each do |page|
+              File.read(page).scan(/(?:href|src)="([^"]+)"/).flatten.each do |link|
+                next if link.start_with?("#", "https://", "http://", "mailto:")
+                path = URI::DEFAULT_PARSER.unescape(link.split(/[?#]/).first)
+                file = File.expand_path(path, File.dirname(page))
+                abort "Broken link in #{page}: #{link}" unless file.start_with?(root) && File.file?(file)
+              end
+            end'
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        if: github.event_name != 'pull_request'
+        with:
+          path: doc
+
+  deploy:
+    needs: build
+    if: github.repository == 'tuminfei/ic_agent' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish API reference
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
