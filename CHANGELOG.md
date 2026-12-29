@@ -1,6 +1,12 @@
 # Changes
 
-## 1.4.0 (unreleased)
+## 1.4.1 (unreleased)
+
+- Fix same-second chunk inventory reads during deployment recovery. With
+  the default Agent, each new stored_chunks call gets its own nonce. A
+  custom nonce factory still takes precedence. No update is retried.
+
+## 1.4.0
 
 - Add a binary Candid blob view and a per-decode blob budget.
 - Plan and verify chunked deployments, with separate store routing and receipts.

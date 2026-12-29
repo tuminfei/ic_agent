@@ -293,7 +293,16 @@ identity, effective target and request ID, then close pools. Restore the
 previous application, gem and lockfile together. Retain the same trusted
 root and verification settings. Never resubmit an uncertain update.
 
-## 1.4 development
+## 1.4.1 development
+
+Management.stored_chunks now adds a random 16-byte nonce by default for
+each new inventory request. This avoids reusing an earlier list after a
+confirmed upload. Caller-supplied nonce factories remain responsible for
+unique values. Public signatures, upload and install policies are unchanged.
+Before reverting to 1.4.0, reconcile outstanding requests by ID and avoid
+same-expiry inventory reuse with a fresh nonce factory on a dedicated Agent.
+
+## 1.4 release
 
 - Continue to use CRuby 3.4 or newer. Existing hex and array views remain
   available. Select BaseTypes.blob and a binary String for bulk bytes.

@@ -67,3 +67,9 @@ IC_AGENT_CONCURRENCY=1. Run IC_PROFILE=pool and default with IC_INFLIGHT=0
 and 1. Save each complete output separately and pass the logs to
 `ruby test/pocketic/compare_inflight.rb`. The experiment runs only in
 this harness. Never use it to alter verification in production.
+
+The IC_DEPLOY=1 regression for #82 fixes the expiry on a dedicated Agent
+with the default nonce policy. It interrupts the first upload after submission,
+confirms the original ID on the separate store, then expects a new inventory
+ID and exactly two more uploads for four chunks with one duplicate. The
+installation reply is dropped locally and recovered by ID without resubmission.
