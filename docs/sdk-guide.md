@@ -342,8 +342,10 @@ VerificationError. Last install includes snapshot restoration.
 ## Generate a client (1.3 development)
 
 Run inside an application with the development gem installed. Choose a new
-class name and a dedicated output directory. Generation replaces the named
-.rb and .rbs files. Check mode only compares them and exits nonzero on drift.
+class name and a dedicated output directory. Generation replaces only
+.rb and .rbs files carrying the matching generated class header. Back up and
+move earlier files without the header before regenerating. Check mode only
+compares the pair and exits nonzero on drift.
 
 ```sh
 bundle exec ic-agent generate counter.did --name Counter --output lib/canisters

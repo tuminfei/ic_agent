@@ -61,6 +61,29 @@ RSpec.describe IcAgent::Codegen do
     expect(obj.go([])).to eq([])
   end
 
+  it 'validates both output destinations before replacing either file' do
+    source = 'service : { get : () -> (nat) query }'
+    generate(source, 'Demo')
+    ruby = File.join(@dir, 'demo.rb')
+    before = File.binread(ruby)
+    File.unlink(ruby + 's')
+    Dir.mkdir(ruby + 's')
+    expect { generate(source.sub('nat', 'text'), 'Demo') }.to raise_error(ArgumentError)
+    expect(File.binread(ruby)).to eq(before)
+    Dir.rmdir(ruby + 's')
+    File.write(ruby + 's', 'class Existing; end')
+    expect { generate(source, 'Demo') }.to raise_error(ArgumentError)
+    expect(File.read(ruby + 's')).to eq('class Existing; end')
+  end
+
+  it 'protects bindings with a different class but the same output stem' do
+    source = 'service : {}'
+    generate(source, 'FooBar')
+    expect { generate(source, 'Foo_Bar') }.to raise_error(ArgumentError)
+    expect(generate(source, 'FooBar', check: true)).to be(true)
+    expect(generate(source, 'FooBar')).to be(true)
+  end
+
   it 'rejects constant injection, malformed DID, and output symlinks' do
     expect { generate('service : {}', '../Oops') }.to raise_error(ArgumentError)
     expect { generate('service : {}', 'Object') }.to raise_error(ArgumentError)

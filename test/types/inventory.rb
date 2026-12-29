@@ -37,6 +37,15 @@ File.foreach('sig/ic_agent.rbs') do |line|
     declared << "#{name}=" if Regexp.last_match(1) == 'accessor'
   end
 end
+# Check both directions for the legacy adapter and the standards API.
+[IcAgent::Common::Management, IcAgent::Standards::Management].each do |klass|
+  prefix = "#{klass.name}#"
+  absent = declared.grep(/\A#{Regexp.escape(prefix)}/).reject do |entry|
+    name = entry.delete_prefix(prefix)
+    name == 'initialize' || klass.public_method_defined?(name)
+  end
+  abort "Missing implementations #{absent.join(', ')}" unless absent.empty?
+end
 missing = (methods + constants) - declared
 abort "Missing signatures #{missing.sort.join(', ')}" unless missing.empty?
 puts (methods + constants).sort if ARGV.include?('--list')
