@@ -180,4 +180,40 @@ RSpec.describe IcAgent::Deployment do
     end.to raise_error(IcAgent::UnknownOutcomeError) { |e| expect(e.request_id).to eq(rid) }
     expect(events).to eq([[:stored_chunks, id, id, rid]])
   end
+
+  it 'keeps the submitted ID when cancellation checks fail before or during a receipt wait' do
+    [1, 2, 3].each do |fail_at|
+      client = instance_double(IcAgent::Client)
+      writer = IcAgent::Agent.new(IcAgent::Identity.anonymous, client)
+      operation = described_class.new(writer, id)
+      sent = []
+      expect(client).to receive(:submit).once do |_, request_id, _|
+        sent << request_id
+        IcAgent::HttpTransport::Response.new(202, {}, ''.b)
+      end
+      checks = 0
+      cancelled = lambda do
+        checks += 1 unless sent.empty?
+        raise IOError, 'private cancellation details' if checks == fail_at
+
+        false
+      end
+      expect { operation.execute(operation.plan(path), cancelled: cancelled) }.to raise_error(IcAgent::UnknownOutcomeError) do |e|
+        expect(e.request_id).to eq(sent.fetch(0))
+        expect(e.cause_class).to eq(IOError)
+        expect(e.message).not_to include('private')
+        expect(e.cause).to be_nil
+      end
+    end
+  end
+
+  it 'stops before submission if the cancellation source fails' do
+    expect(agent).not_to receive(:submit_update)
+    expect { deployment.execute(deployment.plan(path), cancelled: -> { raise IOError, 'private details' }) }
+      .to raise_error(IcAgent::AgentError, /Cancellation check failed/) do |e|
+      expect(e.request_id).to be_nil
+      expect(e.cause_class).to eq(IOError)
+      expect(e.cause).to be_nil
+    end
+  end
 end

@@ -27,6 +27,14 @@ RSpec.describe IcAgent::Standards::Management do
     expect(io.string).to eq('ab')
   end
 
+  it 'stops without fetching another segment if the destination only writes part of it' do
+    receipt = double(request_id: rid, wait: [{ 'value' => { 'chunk' => 'ab'.b } }])
+    expect(agent).to receive(:submit_update).once.and_return(receipt)
+    expect(io).to receive(:write).once.with('ab'.b).and_return(1)
+    expect { service.download_snapshot(id, [1], io: io, length: 4, chunk_size: 2) }
+      .to raise_error(IOError, /Short snapshot write/)
+  end
+
   it 'rejects invalid windows before network access' do
     expect(agent).not_to receive(:submit_update)
     [[-1, 1], [0, 0], [2**64 - 1, 2], [0, 524_289]].each do |offset, length|

@@ -494,8 +494,9 @@ details = IcAgent::SystemState.subnet_info(agent, info.id)
 puts details.range_source
 ```
 
-Each result includes the DER public key as binary bytes, certificate time
-in nanoseconds and inclusive pairs of Principals. Use the canister lookup
+Each result includes the DER public key as binary bytes and inclusive pairs
+of Principals. The timestamp_ns field describes the certificate proving
+the ranges. A root-signed delegation can predate the subnet reply. Use the canister lookup
 for routing. A subnet can attest its own ranges on a by-ID read
 (`:subnet`), which does not establish root authority over those ranges.
 Missing or incomplete proofs raise `IcAgent::VerificationError`. No subnet
@@ -518,7 +519,10 @@ is cooperative. Before submission a timeout or cancellation raises
 `IcAgent::TimeoutError`. After sending, keep the receipt or the request ID
 from `IcAgent::UnknownOutcomeError`. Follow [update recovery](#recover-an-update)
 with the recorded route and the same identity. Reconcile before resuming.
-An interrupted local wait cannot undo an accepted write.
+An interrupted local wait cannot undo an accepted write. A failing
+cancellation callback raises an IcAgent::AgentError before submission.
+While waiting, it raises IcAgent::UnknownOutcomeError with the original
+request ID. The original exception class is available in cause_class.
 
 Snapshot reads require controller permissions and use management **updates**.
 For an existing snapshot ID (bytes or an array of octets), fetch metadata

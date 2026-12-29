@@ -8,6 +8,9 @@ module IcAgent
     Plan = Data.define(:path, :target, :store, :mode, :persistence, :hashes, :module_hash)
     Result = Data.define(:request_id, :module_hash, :history)
 
+    class CancellationCheckFailed < AgentError; end
+    private_constant :CancellationCheckFailed
+
     # Compute the remaining budget after Candid encoding, just before signing.
     class TimedManagement < Standards::Management
       def initialize(agent, cancelled, &remaining)
@@ -75,8 +78,8 @@ module IcAgent
 
     def run(plan, arg, timeout, cancelled, audit)
       @deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + timeout if timeout
-      @cancelled = cancelled
-      @management = TimedManagement.new(@agent, cancelled) { remaining }
+      @cancelled = cancellation_check(cancelled) if cancelled
+      @management = TimedManagement.new(@agent, @cancelled) { remaining }
       raise ArgumentError, 'Invalid plan' unless plan.instance_of?(Plan)
 
       checked = bounded_read { self.plan(plan.path, mode: plan.mode, persistence: plan.persistence) }
@@ -98,6 +101,14 @@ module IcAgent
     end
 
     private
+
+    def cancellation_check(callback)
+      lambda do
+        callback.call
+      rescue StandardError => e
+        raise CancellationCheckFailed.new('Cancellation check failed', cause_class: e.class), cause: nil
+      end
+    end
 
     def remaining
       raise TimeoutError, 'Deployment cancelled' if @cancelled&.call
@@ -152,18 +163,17 @@ module IcAgent
     # The generic Agent also supports raw responses. These management
     # methods always require Candid, including an empty tuple for installs.
     def wait_for_reply(receipt, count)
-      result = if @deadline || @cancelled
-                 begin
-                   receipt.wait(timeout: remaining || DEFAULT_POLL_TIMEOUT_SECS, cancelled: @cancelled)
-                 rescue TimeoutError => e
-                   raise UnknownOutcomeError.new(e.message, request_id: receipt.request_id, cause_class: e.class), cause: nil
-                 end
-               else
-                 receipt.wait
-               end
+      options = {}
+      if @deadline || @cancelled
+        options = { timeout: remaining || DEFAULT_POLL_TIMEOUT_SECS, cancelled: @cancelled }
+      end
+      result = receipt.wait(**options)
       return result if result.is_a?(Array) && result.size == count
 
       raise ProtocolError.new('Invalid deployment reply', request_id: receipt.request_id)
+    rescue TimeoutError, CancellationCheckFailed => e
+      raise UnknownOutcomeError.new('Deployment wait interrupted', request_id: receipt.request_id,
+                                    cause_class: e.cause_class || e.class), cause: nil
     end
 
     def upload(plan, audit)

@@ -207,6 +207,9 @@ module IcAgent
     # Blocks until the first response. Never retries a write or starts a polling thread.
     def submit_update(canister_id, method_name, arg, return_type = nil, effective_canister_id = nil,
                       timeout: DEFAULT_POLL_TIMEOUT_SECS, binary: false, cancelled: nil)
+      raise ArgumentError, 'Expected boolean binary mode' unless [true, false].include?(binary)
+      raise ArgumentError, 'Expected cancellation callback' unless cancelled.nil? || cancelled.respond_to?(:call)
+
       if binary && !(arg.is_a?(String) && arg.encoding == Encoding::BINARY)
         raise ArgumentError, 'Expected binary String'
       end

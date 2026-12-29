@@ -71,4 +71,10 @@ RSpec.describe 'Chunk store request IDs' do
     end
     expect(calls).to be_empty
   end
+
+  it 'rejects ambiguous input modes and invalid cancellation callbacks before signing' do
+    expect { agent.submit_update(store, 'x', '00'.b, binary: 'false') }.to raise_error(ArgumentError)
+    expect { agent.submit_update(store, 'x', '', cancelled: false) }.to raise_error(ArgumentError)
+    expect(calls).to be_empty
+  end
 end

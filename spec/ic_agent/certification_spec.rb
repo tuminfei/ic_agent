@@ -98,6 +98,31 @@ RSpec.describe IcAgent::Certification do
     end
   end
 
+  it 'reports the range proof time and rejects an expired delegation even with a fresh subnet reply' do
+    client = instance_double(IcAgent::Client)
+    agent = IcAgent::Agent.new(IcAgent::Identity.anonymous, client, nil, 300, key)
+    allow(Process).to receive(:clock_gettime).and_call_original
+    allow(Process).to receive(:clock_gettime).with(Process::CLOCK_REALTIME, :nanosecond).and_return(now)
+    subnet = 's'.b
+    ranges = IcAgent::CBOR.encode([[target.bytes, target.bytes]])
+    fields = { 'subnet' => { subnet => { 'public_key' => public_der(secret + 1) } },
+               'canister_ranges' => { subnet => { target.bytes => ranges } } }
+    yesterday = now - 86_400 * 10**9
+    responses = [yesterday, now - described_class::DELEGATION_AGE - 1].map do |time|
+      parent = signed(secret, fields, time: time)
+      delegation = { 'subnet_id' => subnet, 'certificate' => IcAgent::CBOR.encode(parent) }
+      cert = signed(secret + 1, fields, delegation)
+      IcAgent::CBOR.encode(IcAgent::CBOR::Tagged.new(55_799, { 'certificate' => IcAgent::CBOR.encode(cert) }))
+    end
+    expect(client).to receive(:read_state).exactly(3).times.and_return(responses.first, *responses)
+    lookup = -> { IcAgent::SystemState.subnet_for_canister(agent, target.to_str) }
+    info = lookup.call
+    expect([info.timestamp_ns, info.range_source]).to eq([yesterday, :root])
+    local = IcAgent::SystemState.subnet_info(agent, info.id)
+    expect([local.timestamp_ns, local.range_source]).to eq([now, :subnet])
+    expect { lookup.call }.to raise_error(IcAgent::VerificationError)
+  end
+
   it 'distinguishes query node signatures from certified data' do
     node = IcAgent::Identity.new
     subnet = OpenSSL::Digest::SHA224.digest(key) + "\x02".b

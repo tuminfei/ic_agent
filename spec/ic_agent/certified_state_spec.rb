@@ -86,7 +86,7 @@ RSpec.describe IcAgent::SystemState do
     end
 
     it 'keeps self-reported ranges out of canister routing decisions' do
-      parent = cert('subnet' => { sid => { 'public_key' => 'key'.b, 'canister_ranges' => ranges } })
+      parent = cert('time' => "\x01", 'subnet' => { sid => { 'public_key' => 'key'.b, 'canister_ranges' => ranges } })
       own = IcAgent::CBOR.encode([['d'.b, 'f'.b]])
       child = cert('canister_ranges' => { sid => { 'd' => own } }, 'time' => "\x02")
       child.value['delegation'] = { 'subnet_id' => sid, 'certificate' => IcAgent::CBOR.encode(parent) }
@@ -95,6 +95,31 @@ RSpec.describe IcAgent::SystemState do
       lookup = ->(v) { described_class.subnet_for_canister(agent, IcAgent::Principal.new(bytes: v.b).to_str) }
       expect(lookup.call('a').range_source).to eq(:root)
       expect { lookup.call('d') }.to raise_error(IcAgent::VerificationError, /outside/)
+    end
+
+    it 'checks each shard against its label and rejects empty or overlapping shards' do
+      block = ->(lo, hi) { IcAgent::CBOR.encode([[lo.b, hi.b]]) }
+      second = block.call('d', 'e')
+      replies = [{ 'a' => ranges, 'd' => second },
+                 { 'a' => ranges, 'd' => IcAgent::CBOR.encode([]) },
+                 { 'a' => ranges, 'c' => second },
+                 { 'a' => ranges, 'c' => block.call('c', 'e') }].map do |shards|
+        cert('canister_ranges' => { sid => shards }, 'time' => "\x01")
+      end
+      allow(agent).to receive(:read_state_raw).and_return(*replies)
+      info = described_class.subnet_info(agent, principal)
+      expect(info.ranges.flatten.map(&:bytes)).to eq(%w[a c d e])
+      3.times { expect { described_class.subnet_info(agent, principal) }.to raise_error(IcAgent::VerificationError) }
+    end
+
+    it 'supports zero-length range bounds and rejects oversized principals' do
+      replies = [29, 30].map do |size|
+        list = IcAgent::CBOR::Tagged.new(55_799, [[''.b, 'z'.b * size]])
+        cert('subnet' => { sid => { 'canister_ranges' => IcAgent::CBOR.encode(list) } }, 'time' => "\x01")
+      end
+      allow(agent).to receive(:read_state_raw).and_return(*replies)
+      expect(described_class.subnet_info(agent, principal).ranges.first.first.bytes).to be_empty
+      expect { described_class.subnet_info(agent, principal) }.to raise_error(IcAgent::VerificationError)
     end
 
     it 'reads the legacy form and rejects incomplete and malformed shards' do

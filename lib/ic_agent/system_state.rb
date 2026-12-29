@@ -93,7 +93,8 @@ module IcAgent
 
       proof = by_canister && parent ? parent : cert
       ranges = proven_ranges(proof, ['canister_ranges', id], ['subnet', id, 'canister_ranges'])
-      time = Certificate.lookup(['time'], cert)
+      # A fresh subnet reply may carry an older root-signed delegation.
+      time = Certificate.lookup(['time'], proof)
       raise VerificationError, 'Missing subnet time' unless time.is_a?(String)
 
       source = delegation && !by_canister ? :subnet : :root
@@ -104,29 +105,34 @@ module IcAgent
     def self.proven_ranges(cert, path, legacy)
       root = Certificate.subtree(path, Certificate.tree(cert))
       if root
-        blocks = children(root).map do |_, leaf|
+        blocks = children(root).map do |label, leaf|
           raise VerificationError, 'Incomplete range shard' unless leaf[0] == NodeId::LEAF
 
-          leaf[1]
+          [label, leaf[1]]
         end
       else
         state, bytes = Certificate.lookup_result(legacy, cert)
         raise VerificationError, 'Incomplete range proof' if state == :unknown || (state == :absent && Certificate.lookup_result(path, cert).first == :unknown)
         raise VerificationError, 'No certified ranges' if state == :absent
 
-        blocks = [bytes]
+        blocks = [[nil, bytes]]
       end
-      pairs = blocks.flat_map do |block|
+      pairs = blocks.flat_map do |label, block|
+        raise VerificationError, 'Invalid range bytes' unless block.is_a?(String) && block.encoding == Encoding::BINARY
+
         value = CBOR.decode(block)
         value = value.value if value.is_a?(CBOR::Tagged) && value.tag == 55_799
         raise VerificationError, 'Invalid range list' unless value.is_a?(Array)
+        if label && !(value.first.is_a?(Array) && value.first.first == label)
+          raise VerificationError, 'Invalid range shard start'
+        end
 
         value
       end
       previous = nil
       pairs.map do |pair|
         unless pair.is_a?(Array) && pair.size == 2 &&
-               pair.all? { |v| v.is_a?(String) && v.encoding == Encoding::BINARY && v.bytesize.between?(1, MAX_LENGTH_IN_BYTES) } &&
+               pair.all? { |v| v.is_a?(String) && v.encoding == Encoding::BINARY && v.bytesize <= MAX_LENGTH_IN_BYTES } &&
                pair.first <= pair.last && (!previous || previous < pair.first)
           raise VerificationError, 'Invalid certified range'
         end
