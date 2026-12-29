@@ -37,7 +37,11 @@ class Redemption
   def reconcile(id, burns, status, external: nil)
     raise 'Unrelated or resolved' unless @events.last == [:pending, nil, id]
     raise 'Invalid result' unless %i[rejected refund sent].include?(status) && (burns.keys - @amounts.keys).empty?
-    raise 'Partial or missing transfer' if status == :sent && (burns.size != @amounts.size || !external)
+    raise 'Invalid burn ID' unless burns.values.all? { |index| index.is_a?(Integer) && index >= 0 }
+    raise 'Missing refunded burn' if status == :refund && burns.empty?
+    if status == :sent && (burns.size != @amounts.size || !external.is_a?(String) || external.strip.empty?)
+      raise 'Partial or missing transfer'
+    end
     raise 'Unexpected burn' if status == :rejected && !burns.empty?
 
     burns.each_key do |token|

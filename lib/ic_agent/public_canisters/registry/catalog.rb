@@ -10,7 +10,10 @@ module IcAgent
       def invoke(name, *values)
         raise ProtocolError, 'Unsupported public query' unless @service[name.to_s]&.last == 'query'
 
-        super
+        result = super
+        raise DecodeError, 'Expected one public query result' unless result.is_a?(Array) && result.size == 1
+
+        result
       end
     end
     private_constant :Reader

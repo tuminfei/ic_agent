@@ -25,7 +25,7 @@ jobs:
       - name: Generate RDoc
         run: |
           gem install rdoc -v 7.0.4 --no-document
-          rdoc _7.0.4_ --quiet --title 'ic_agent · Ruby API' --op doc --main API.rdoc API.rdoc --exclude='\.json$' lib
+          rdoc _7.0.4_ --quiet --title 'ic_agent · Ruby API' --op doc --main API.rdoc API.rdoc --exclude='\.(json|did)$' lib
       - name: Check the project site and search index
         run: |
           grep -Fq 'Internet Computer SDK for Ruby' doc/index.html

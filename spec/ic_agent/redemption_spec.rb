@@ -34,4 +34,16 @@ RSpec.describe Redemption do
       expect(job.allowances[asset]).to eq(0)
     end
   end
+
+  it 'does not settle a partial or unidentifiable burn and can reconcile a rejection' do
+    job = described_class.new({ 'ckBTC' => 3 }, { 'ckBTC' => 10 }, { 'ckBTC' => 0 })
+    job.approve('ckBTC', expected: 0, fee: 1, now: 1, expires_at: 4, id: 'a')
+    job.submit(id: 'w', now: 2)
+    expect { job.reconcile('w', { 'ckBTC' => nil }, :sent, external: 'tx') }.to raise_error(RuntimeError)
+    expect { job.reconcile('w', { 'ckBTC' => 0 }, :sent, external: '') }.to raise_error(RuntimeError)
+    expect { job.reconcile('w', {}, :refund) }.to raise_error(RuntimeError)
+    job.reconcile('w', {}, :rejected)
+    expect(job.balances['ckBTC']).to eq(9)
+    expect(job.allowances['ckBTC']).to eq(3)
+  end
 end

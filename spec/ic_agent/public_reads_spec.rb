@@ -89,4 +89,31 @@ RSpec.describe 'Pinned public queries' do
       expect(reader.preview_withdrawal(amount: 10, recipient: '0x' + '1' * 40)).to include(executable: false)
     end
   end
+
+  it 'binds the shared Ethereum withdrawal ID to the selected asset' do
+    detail = { 'token_symbol' => 'ckUSDT', 'withdrawal_id' => 9 }
+    answers['withdrawal_status'] = [detail]
+    expect(bridge.withdrawal_status(9)).to eq([detail])
+    expect { bridge.withdrawal_status(8) }.to raise_error(IcAgent::VerificationError)
+    detail['token_symbol'] = 'ckETH'
+    expect { bridge.withdrawal_status(9) }.to raise_error(IcAgent::VerificationError)
+  end
+
+  it 'keeps ETH wei and other contracts out of token limits' do
+    entries = [{ 'erc20_contract_address' => row['erc20_contract'].upcase, 'minimum_deposit_amount' => 42 },
+               { 'erc20_contract_address' => 'another', 'minimum_deposit_amount' => 33 }]
+    answers['get_minter_info'].merge!('minimum_withdrawal_amount' => [10**18], 'minimum_deposit_amounts' => [entries])
+    plan = bridge.preview_withdrawal(amount: 100, recipient: '0x' + 'a' * 40)
+    expect(plan[:limits]).to eq('minimum_deposit_amount' => 42)
+    expect(plan[:ledger_fee_asset]).to eq('ckUSDT')
+  end
+
+  it 'rejects contradictions between history and its oldest known transaction' do
+    answers['get_account_transactions'] = page(2)
+    answers['get_account_transactions']['Ok']['oldest_tx_id'] = [3]
+    expect { index.transactions(account) }.to raise_error(IcAgent::ProtocolError)
+    answers['get_account_transactions'] = page
+    expect { index.transactions(account, start: 2) }.to raise_error(IcAgent::ProtocolError)
+    expect(index.transactions(account, start: 0).transactions).to be_empty
+  end
 end

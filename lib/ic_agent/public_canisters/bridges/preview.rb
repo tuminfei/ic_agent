@@ -26,7 +26,7 @@ module IcAgent
         case asset.details.fetch('bridge')
         when 'bitcoin' then query(:retrieve_btc_status_v2, { 'block_index' => id })
         when 'dogecoin' then query(:retrieve_doge_status, { 'block_index' => id })
-        when 'ethereum' then query(:withdrawal_status, { 'ByWithdrawalId' => id })
+        when 'ethereum' then ethereum_status(id)
         else raise ProtocolError, 'This status requires an update'
         end
       end
@@ -52,12 +52,39 @@ module IcAgent
                else query(:estimate_withdrawal_fee, { 'amount' => [amount] })
                end
         { asset: asset.symbol, amount: amount, recipient: recipient.dup.freeze, fees: fees,
-          ledger_fee: asset.ledger.fee, fee_asset: chain == 'ethereum' ? 'ckETH' : asset.symbol,
-          limits: state.select { |key, _| key.include?('min_amount') || key.start_with?('minimum_', 'min_confirmations') },
+          ledger_fee: asset.ledger.fee, ledger_fee_asset: asset.symbol,
+          fee_asset: chain == 'ethereum' ? 'ckETH' : asset.symbol,
+          limits: limits(chain, state),
           steps: withdrawal_steps(chain), executable: false }.freeze
       end
 
       private
+
+      def ethereum_status(id)
+        rows = query(:withdrawal_status, { 'ByWithdrawalId' => id })
+        unless rows.size <= 1 && rows.all? { |row| row['withdrawal_id'] == id && row['token_symbol'] == asset.symbol }
+          raise VerificationError, 'Withdrawal asset or ID mismatch'
+        end
+
+        rows
+      end
+
+      def limits(chain, state)
+        case chain
+        when 'bitcoin' then state.slice('min_confirmations', 'deposit_btc_min_amount', 'retrieve_btc_min_amount')
+        when 'dogecoin' then state.slice('min_confirmations', 'deposit_doge_min_amount', 'retrieve_doge_min_amount')
+        when 'solana' then state.slice('minimum_deposit_amount', 'minimum_withdrawal_amount')
+        when 'ethereum'
+          contract = asset.details['erc20_contract']
+          return state.slice('minimum_withdrawal_amount') unless contract
+
+          entries = state.fetch('minimum_deposit_amounts', []).first || []
+          matches = entries.select { |entry| contract.casecmp?(entry.fetch('erc20_contract_address')) }
+          raise VerificationError, 'Ambiguous token minimum' if matches.size > 1
+
+          matches.empty? ? {} : matches.first.slice('minimum_deposit_amount')
+        end
+      end
 
       def withdrawal_steps(chain)
         approvals = asset.details['erc20_contract'] ? %i[approve_token approve_gas] : [:approve]

@@ -29,7 +29,7 @@ class ChainReplay
     blocks = IcAgent::Standards::Blocks.new(@agent, @ledger)
     rows = []
     blocks.each_block(start: tip - count + 1, length: count, max_requests: requests - 1) do |index, block|
-      remaining -= IcAgent::CBOR.encode(block).bytesize
+      remaining -= value_bytes(block)
       raise Error, 'Block budget exceeded' if remaining.negative?
 
       rows << [index, block]
@@ -54,6 +54,13 @@ class ChainReplay
     tree = IcAgent::CBOR.decode(witness, max_items: 4096)
     tree = tree.value if tree.is_a?(IcAgent::CBOR::Tagged) && tree.tag == 55_799
     validate(tree, 0)
+    labels = IcAgent::Certificate.flatten_forks(tree).filter_map do |node|
+      next if node.first == 4
+      raise Error, 'Invalid tip labels' unless node.first == 2
+
+      node[1]
+    end
+    raise Error, 'Ambiguous tip labels' unless labels.each_cons(2).all? { |a, b| a < b }
     certificate = IcAgent::Certification.decode(cert, max_items: 16_384)
     root = IcAgent::Certificate.reconstruct(tree)
     IcAgent::Certification.new(@agent.root_key).certified_data!(certificate, @ledger, root)
@@ -93,6 +100,31 @@ class ChainReplay
     raise Error, 'Duplicate key' unless list.to_h.size == list.size
 
     list
+  end
+
+  # Count the Candid Value payload, including variant indices and lengths.
+  # Nat and Int can be wider than the SDK's CBOR integer representation.
+  def value_bytes(node, depth = 0)
+    raise Error, 'Invalid value' unless depth <= 48 && node.is_a?(Hash) && node.size == 1
+
+    kind, value = node.first
+    size = case kind
+           when 'Nat' then LEB128.encode_unsigned(value).string.bytesize
+           when 'Int' then LEB128.encode_signed(value).string.bytesize
+           when 'Text' then sized(value.bytesize)
+           when 'Blob' then sized(value.size)
+           when 'Array'
+             LEB128.encode_unsigned(value.size).string.bytesize + value.sum { |item| value_bytes(item, depth + 1) }
+           when 'Map'
+             LEB128.encode_unsigned(value.size).string.bytesize +
+               pairs(value).sum { |k, v| sized(k.bytesize) + value_bytes(v, depth + 1) }
+           else raise Error, 'Invalid variant'
+           end
+    1 + size
+  end
+
+  def sized(length)
+    LEB128.encode_unsigned(length).string.bytesize + length
   end
 
   def digest(node, depth = 0)

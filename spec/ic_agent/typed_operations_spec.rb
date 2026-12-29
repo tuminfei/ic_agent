@@ -74,4 +74,45 @@ RSpec.describe 'Typed operations' do
     pool.close
     expect(actor.query_many([[:get, 1]], pool: pool).first.error).to be_a(IcAgent::AgentError)
   end
+
+  it 'keeps opaque bytes out of typed replies and preserves the submission ID' do
+    raw = 'opaque'.b
+    id = 'r'.b * 32
+    receipt = IcAgent::TypedReceipt.new(IcAgent::UpdateReceipt.new(id, target, nil) { raw })
+    [-> { receipt.wait }, -> { receipt.wait_async(pool: pool).value }].each do |read|
+      expect(&read).to raise_error(IcAgent::DecodeError) do |error|
+        expect(error.request_id).to eq(id)
+        expect(error.message).not_to include(raw)
+      end
+    end
+    reply = { 'status' => 'replied', 'reply' => { 'arg' => raw } }
+    expect(client).to receive(:query).once.and_return(IcAgent::CBOR.encode(IcAgent::CBOR::Tagged.new(55_799, reply)))
+    expect(actor.query_many([[:get, 1]], pool: pool).first.error).to be_a(IcAgent::DecodeError)
+  end
+
+  it 'pins the identity and destination before encoding mutable input' do
+    original = target.dup
+    mutable = IcAgent::Actor.new(agent, original, did)
+    expect(client).to receive(:submit).once.and_return(IcAgent::HttpTransport::Response.new(202, {}, ''.b))
+    allow(IcAgent::Candid).to receive(:encode_bytes).and_wrap_original do |call, args|
+      original.replace('qhbym-qaaaa-aaaaa-aaafq-cai')
+      agent.identity = nil
+      call.call(args)
+    end
+    expect(mutable.submit_update(:put, 1).effective_id).to eq(target)
+  end
+
+  it 'checks terminal state without network or queue on zero timeout' do
+    id = 'r'.b * 32
+    bytes = IcAgent::Candid.encode_bytes([{ type: IcAgent::Candid::BaseTypes.nat, value: 42 }])
+    local = lambda do |terminal|
+      receipt = agent.send(:build_receipt, target, id, nil, terminal)
+      IcAgent::TypedReceipt.new(receipt).wait_async(pool: pool, timeout: 0)
+    end
+    ready = local.call(['replied', bytes])
+    expect(ready.cancel).to be(false)
+    expect(ready.value).to eq([42])
+    expect { local.call(['rejected', 'denied', 4]).value }.to raise_error(IcAgent::RejectError)
+    expect { local.call(nil).value }.to raise_error(IcAgent::UnknownOutcomeError)
+  end
 end

@@ -737,7 +737,9 @@ only. No calls are dispatched by these groups. An application proxy must enforce
 a cycles budget, provider agreement, response size and deadline.
 
 `withdrawal_status` accepts a ledger block index for BTC and DOGE and a
-withdrawal ID for Ethereum. SOL withdrawal status requires an update and is
+ckETH burn index for Ethereum. The result must match the selected asset
+and the requested ID. ERC-20 limits exclude the ETH minimum withdrawal.
+The ledger fee uses `ledger_fee_asset` and the gas estimate uses `fee_asset`. SOL withdrawal status requires an update and is
 blocked. Use `deposit_status` for SOL. Results retain the DID variants.
 A preview always has `executable: false`. It reports the ledger fee separately
 from Minter estimates. Ethereum gas is priced in ckETH. The ERC-20 path
@@ -762,7 +764,11 @@ end
 ```
 
 Use a built-in Agent and an ordinary update on a non-management canister.
-A wait returns the same array as a typed method. Local cancellation does not
+A wait returns the same array as a typed method. A zero timeout checks
+cached terminal state without scheduling network I/O. Non-Candid replies
+raise `DecodeError`. If the DID defines `submit_update`, the submission helper
+is disabled to prevent an old method call from dispatching a different update.
+Use `invoke` for the remote method. Local cancellation does not
 cancel a submitted update. On an unknown outcome, keep the exception's request
 ID. After a restart, reconstruct the original actor and use
 `actor.resume_update(:increment, request_id: original_id).wait` only.

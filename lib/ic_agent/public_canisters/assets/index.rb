@@ -65,6 +65,9 @@ module IcAgent
           cursor = id
         end
         oldest = data.fetch('oldest_tx_id').first
+        if oldest && (rows.empty? ? start.nil? || start > oldest : cursor < oldest)
+          raise ProtocolError, 'Inconsistent index history'
+        end
         more = !rows.empty? && cursor.positive? && (!oldest || cursor > oldest)
         Page.new(rows, data.fetch('balance'), more ? cursor : nil, oldest)
       end

@@ -35,6 +35,8 @@ RSpec.describe ChainReplay do
   it 'verifies both blocks after a simulated trust check and fails closed' do
     verifier = instance_double(IcAgent::Certification, certified_data!: true)
     allow(IcAgent::Certification).to receive(:new).with(agent.root_key).and_return(verifier)
+    expect(verifier).to receive(:certified_data!).with(IcAgent::CBOR::Tagged.new(55_799, {}),
+                                                      '2vxsx-fae', IcAgent::Certificate.reconstruct(tree)).at_least(:once)
     expect(chain.replay(count: 2).map(&:first)).to eq([0, 1])
     expect { chain.replay(count: 2, bytes: 1) }.to raise_error(IcAgent::VerificationError)
     blocks.first['block']['Map'].clear
@@ -43,5 +45,14 @@ RSpec.describe ChainReplay do
     expect { chain.replay(count: 2) }.to raise_error(IcAgent::ProtocolError)
     tree[1] = [4, last]
     expect { chain.replay(count: 2) }.to raise_error(IcAgent::VerificationError, /witness/)
+  end
+
+  it 'accounts for arbitrary precision Candid values and rejects ambiguous witnesses' do
+    big = { 'Array' => [{ 'Nat' => 20 * 10**18 }, { 'Int' => -(2**90) }] }
+    expect(chain.send(:value_bytes, big)).to eq(2 + 1 + 10 + 1 + 13)
+    [[1, tree[2], tree[1]], [1, tree[1], [1, tree[2], tree[2]]]].each do |bad|
+      tree.replace(bad)
+      expect { chain.replay(count: 2) }.to raise_error(IcAgent::VerificationError, /tree|labels/)
+    end
   end
 end

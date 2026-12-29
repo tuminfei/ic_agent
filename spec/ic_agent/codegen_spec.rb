@@ -118,4 +118,16 @@ RSpec.describe IcAgent::Codegen do
     File.symlink(@path, File.join(@dir, 'demo.rb'))
     expect { generate('service : {}', 'Demo') }.to raise_error(ArgumentError)
   end
+
+  it 'never interprets an old same-name query argument as an update method' do
+    source = 'service : { submit_update : (text) -> (nat) query; delete : () -> () }'
+    generate(source, 'Demo')
+    transport = instance_double(IcAgent::Client)
+    agent = IcAgent::Agent.new(IcAgent::Identity.anonymous, transport, verify_query_signatures: false)
+    id = 'ryjl3-tyaaa-aaaaa-aaaba-cai'
+    expect(transport).not_to receive(:submit)
+    [IcAgent::Actor.new(agent, id, source), client('Demo').new(agent, id)].each do |actor|
+      expect { actor.submit_update('delete') }.to raise_error(ArgumentError, /invoke/)
+    end
+  end
 end
