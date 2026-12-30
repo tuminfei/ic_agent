@@ -52,6 +52,8 @@ id = 'a'.b * 32
 [[:query, id], [:certified, 'b'.b * 32], [:certified, id]].each do |source, rejected_id|
   receipt = Struct.new(:request_id).new(id)
   receipt.define_singleton_method(:wait) do |timeout:|
+    raise unless timeout == 5
+
     raise IcAgent::RejectError.new(request_id: rejected_id, source: source, reject_code: 4)
   end
   actor = Object.new

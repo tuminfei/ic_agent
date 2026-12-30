@@ -80,9 +80,14 @@ module IcAgent
         id = receipt.request_id
         deadline = monotonic + timeout
         run = lambda do
-          check_cancelled(cancelled, id)
-          read = -> { poll_until(receipt.effective_id, id, delay, deadline - monotonic, cancelled) }
-          terminal = yield read
+          begin
+            check_cancelled(cancelled, id)
+            read = -> { poll_until(receipt.effective_id, id, delay, deadline - monotonic, cancelled) }
+            terminal = yield read
+          rescue RejectError => e
+            # A callback or read_state rejection is not the update's terminal status.
+            raise UnknownOutcomeError.new('Update status unavailable', request_id: id, cause_class: e.class), cause: nil
+          end
           update_result(terminal, id, returns)
         end
         timeout.zero? ? run.call : within_deadline(deadline, id, &run)
