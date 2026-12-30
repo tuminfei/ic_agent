@@ -117,3 +117,52 @@ RSpec.describe 'Typed operations' do
     expect { local.call(nil).value }.to raise_error(IcAgent::UnknownOutcomeError)
   end
 end
+
+RSpec.describe 'Authenticated recovery' do
+  it 'binds sender, root, route, method, schema and ID without resubmission' do
+    client = instance_double(IcAgent::Client)
+    agent = IcAgent::Agent.new(IcAgent::Identity.anonymous, client)
+    target = 'ryjl3-tyaaa-aaaaa-aaaba-cai'
+    did = 'service : { put : () -> (); drop : () -> () }'
+    actor = IcAgent::Actor.new(agent, target, did)
+    key = SecureRandom.random_bytes(32)
+    expect(client).to receive(:submit).once.and_return(IcAgent::HttpTransport::Response.new(202, {}, ''.b))
+    receipt = actor.submit_update(:put)
+    token = receipt.recovery_record(key: key)
+    expect(actor.restore_update(:put, record: token, key: key).request_id).to eq(receipt.request_id)
+    expect { receipt.recovery_record(key: 'short') }.to raise_error(ArgumentError)
+    [token[0...-1], token.sub(/v1\.(.)/) { "v1.#{Regexp.last_match(1) == '1' ? '0' : '1'}" }].each do |bad|
+      expect { actor.restore_update(:put, record: bad, key: key) }.to raise_error(IcAgent::VerificationError)
+    end
+    expect { actor.restore_update(:put, record: token, key: 'x' * 32) }.to raise_error(IcAgent::VerificationError)
+    expect { actor.restore_update(:drop, record: token, key: key) }.to raise_error(IcAgent::VerificationError)
+    [IcAgent::Actor.new(agent, '2vxsx-fae', did), IcAgent::Actor.new(agent, target, did + ' '),
+     IcAgent::Actor.new(IcAgent::Agent.new(IcAgent::Identity.new, client), target, did)].each do |other|
+      expect { other.restore_update(:put, record: token, key: key) }.to raise_error(IcAgent::VerificationError)
+    end
+    agent.root_key = 'different'
+    expect { actor.restore_update(:put, record: token, key: key) }.to raise_error(IcAgent::VerificationError)
+  end
+end
+
+RSpec.describe 'Lost typed submission' do
+  it 'exports the original context on transport loss even if the caller changes its agent' do
+    client = instance_double(IcAgent::Client)
+    agent = IcAgent::Agent.new(IcAgent::Identity.anonymous, client)
+    target = 'ryjl3-tyaaa-aaaaa-aaaba-cai'
+    did = 'service : { put : () -> () }'
+    actor = IcAgent::Actor.new(agent, target, did)
+    expect(actor.did_sha256).to be_frozen
+    key = SecureRandom.random_bytes(32)
+    expect(client).to receive(:submit).once do
+      agent.identity = IcAgent::Identity.new
+      raise IcAgent::TransportError
+    end
+    expect { actor.submit_update(:put) }.to raise_error(IcAgent::UnknownOutcomeError) do |error|
+      token = error.recovery_record(key: key)
+      expect { actor.restore_update(:put, record: token, key: key) }.to raise_error(IcAgent::VerificationError)
+      fresh = IcAgent::Actor.new(IcAgent::Agent.new(IcAgent::Identity.anonymous, client), target, did)
+      expect(fresh.restore_update(:put, record: token, key: key).request_id).to eq(error.request_id)
+    end
+  end
+end

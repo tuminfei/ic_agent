@@ -392,3 +392,24 @@ requires an explicit network and chain ID for ERC-20 assets.
 See [return values and errors](sdk-guide.md#working-with-190).
 Before rolling back, stop submissions and retain the current status reader
 until every pending request is reconciled. Keep local roots isolated.
+
+## 1.10.0 development
+
+Existing raw-ID recovery remains available. Regenerate clients to use
+`restore_update`. If a remote method has that name, call it through `invoke`.
+DID digests are frozen. Keep exact DID bytes and original credentials with
+each operation reference. See [recovery](sdk-guide.md#recover-a-typed-update-after-restart).
+
+Bridge previews now reject malformed recipients before querying. Bitcoin
+accepts mainnet Base58Check, SegWit v0 and Taproot v1. Dogecoin accepts
+mainnet Base58Check. Solana checks a 32-byte Base58 public key. Ethereum
+accepts uniform case or a verified EIP-55 checksum. Mixed case fails closed
+when OpenSSL lacks KECCAK-256. Ethereum and Solana addresses alone cannot
+prove network or ownership. Check the network independently. Previews remain
+non-executable. Keep the ledger fee separate from the estimated bridge fee.
+Dogecoin amount errors retain the raw variant and a nil estimate.
+
+To roll back, stop new submissions, drain workers and preserve tokens, keys,
+original request IDs and terminal results. Recover pending operations with
+the original version or use trusted raw IDs on 1.9.0 with the same sender,
+root and route. Never replace proof verification with Index history.

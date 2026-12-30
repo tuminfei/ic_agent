@@ -16,3 +16,4 @@
 !docs/protocol/upstream.json
 !exe/
 !docs/protocol/public-canisters-1.9.json
+!bin/public-canister-diff

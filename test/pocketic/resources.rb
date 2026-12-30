@@ -17,6 +17,7 @@ task, count = case mode
               when 'constant' then [-> { codec.encode([]) }, 50_000]
               when 'threads' then [-> { Array.new(4) { Thread.new { 1 } }.map(&:value) }, 500]
               when 'pool' then [-> { Array.new(4) { pool.send(:schedule, opts) { 1 } }.map(&:value) }, 500]
+              when 'repeated' then [-> { IcAgent::Candid.encode_bytes([{ type: args.first[:type], value: 'x'.b }]) }, 50_000]
               when 'blob' then [-> { IcAgent::Candid.encode_bytes(args) }, 100]
               when 'hex' then [-> { [IcAgent::Candid.encode(args)].pack('H*') }, 100]
               else raise ArgumentError

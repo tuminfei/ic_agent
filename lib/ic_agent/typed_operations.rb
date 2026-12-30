@@ -1,11 +1,62 @@
 # frozen_string_literal: true
 
+require 'openssl'
+require 'json'
+
 module IcAgent
+  # Only the ID and MAC are exported. Recovery requires the original actor context.
+  module RecoveryRecord
+    module_function
+
+    def context(agent, target, route, method, did)
+      JSON.generate(['ic_agent/receipt/v1', agent.get_principal.to_str,
+                     Digest::SHA256.hexdigest(agent.root_key), target, route, method, did]).freeze
+    end
+
+    def dump(context, id, key)
+      raise ArgumentError, 'Expected a dedicated 32-byte recovery key' unless key.is_a?(String) && key.bytesize == 32
+      raise ArgumentError, 'Missing submission context' unless context
+
+      token = "v1.#{id.unpack1('H*')}"
+      token + '.' + OpenSSL::HMAC.hexdigest('SHA256', key, context + token)
+    end
+
+    def load(context, token, key)
+      unless token.is_a?(String) && token.bytesize == 132 && token.b.match?(/\Av1\.[0-9a-f]{64}\.[0-9a-f]{64}\z/)
+        raise VerificationError, 'Invalid recovery record'
+      end
+
+      id = [token.b.byteslice(3, 64)].pack('H*')
+      unless OpenSSL.fixed_length_secure_compare(dump(context, id, key), token.b)
+        raise VerificationError, 'Invalid recovery record'
+      end
+
+      id
+    end
+  end
+  private_constant :RecoveryRecord
+
+  class UnknownOutcomeError
+    # Available only on an uncertain typed submission with a request ID.
+    def recovery_record(key:)
+      RecoveryRecord.dump(@recovery_context, request_id, key)
+    end
+
+    private
+
+    def with_recovery_context(context)
+      copy = dup
+      copy.instance_variable_set(:@recovery_context, context)
+      copy
+    end
+  end
+
   # A submitted operation. Only status reads can be scheduled.
   class TypedReceipt
     attr_reader :request_id, :effective_id
 
-    def initialize(receipt)
+    def initialize(receipt, context = nil)
+      @context = context
       @receipt = receipt
       @request_id = receipt.request_id
       @effective_id = receipt.effective_id
@@ -13,6 +64,10 @@ module IcAgent
 
     def inspect
       '#<IcAgent::TypedReceipt>'
+    end
+
+    def recovery_record(key:)
+      RecoveryRecord.dump(@context, request_id, key)
     end
 
     def wait(**options)
@@ -86,18 +141,34 @@ module IcAgent
       method = name.to_s.dup.freeze
       TypedCall.check_update(sender, target, @service.fetch(method))
       args, returns, _, route = TypedCall.arguments(@service, target, method, values)
+      context = RecoveryRecord.context(sender, target, route, method, @did_sha256)
       bytes = Candid.encode_bytes(args)
       remaining = deadline - Process.clock_gettime(Process::CLOCK_MONOTONIC)
       raise TimeoutError, 'Expired before submission' unless remaining.positive?
 
       TypedReceipt.new(sender.submit_update(target, method, bytes, returns, route, binary: true,
-                                            timeout: remaining, cancelled: opts.cancelled))
+                                            timeout: remaining, cancelled: opts.cancelled), context)
+    rescue UnknownOutcomeError => e
+      raise unless context && e.request_id
+
+      raise e.send(:with_recovery_context, context), cause: nil
     end
 
     def resume_update(name, request_id:)
       signature = @service.fetch(name.to_s)
       TypedCall.check_update(@agent, @canister_id, signature)
       TypedReceipt.new(@agent.resume_update(@canister_id, request_id, signature[1]))
+    end
+
+    def restore_update(name, record:, key:)
+      method = name.to_s.dup.freeze
+      signature = @service.fetch(method)
+      target = @canister_id.dup.freeze
+      TypedCall.check_update(@agent, target, signature)
+      reader = @agent.send(:operation_copy)
+      context = RecoveryRecord.context(reader, target, target, method, @did_sha256)
+      id = RecoveryRecord.load(context, record, key)
+      TypedReceipt.new(reader.resume_update(target, id, signature[1]), context)
     end
 
     def query_many(requests, pool:, options: @options)

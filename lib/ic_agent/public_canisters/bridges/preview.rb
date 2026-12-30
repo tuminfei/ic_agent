@@ -39,26 +39,59 @@ module IcAgent
 
       def preview_withdrawal(amount:, recipient:)
         raise ArgumentError, 'Expected positive base units' unless amount.is_a?(Integer) && amount.positive?
-        raise ArgumentError, 'Expected recipient' unless recipient.is_a?(String) && !recipient.strip.empty?
+        recipient = recipient.dup.freeze if recipient.is_a?(String)
+        raise ArgumentError, 'Invalid address format or network' unless valid_recipient?(recipient)
 
         chain = asset.details.fetch('bridge')
-        if chain == 'ethereum' && !recipient.match?(/\A0x[0-9a-fA-F]{40}\z/)
-          raise ArgumentError, 'Invalid address format'
-        end
         state = info
         fees = case chain
                when 'ethereum' then gas_estimate(state)
                when 'solana' then state.slice('withdrawal_fee', 'minimum_withdrawal_amount')
                else query(:estimate_withdrawal_fee, { 'amount' => [amount] })
                end
-        { asset: asset.symbol, amount: amount, recipient: recipient.dup.freeze, fees: fees,
-          ledger_fee: asset.ledger.fee, ledger_fee_asset: asset.symbol,
+        network_fee = fee_estimate(chain, fees)
+        ledger_fee = units(asset.ledger.fee)
+        { estimated_bridge_fee: network_fee, asset: asset.symbol, amount: amount, recipient: recipient, fees: fees,
+          ledger_fee: ledger_fee, ledger_fee_asset: asset.symbol,
           fee_asset: chain == 'ethereum' ? 'ckETH' : asset.symbol,
           limits: limits(chain, state),
           steps: withdrawal_steps(chain), executable: false }.freeze
       end
 
       private
+
+      def units(value)
+        raise ProtocolError, 'Invalid fee units' unless value.is_a?(Integer) && value >= 0
+
+        value
+      end
+
+      def fee_estimate(chain, fees)
+        raise ProtocolError, 'Invalid fee response' unless fees.is_a?(Hash)
+
+        case chain
+        when 'ethereum'
+          total = units(fees['max_transaction_fee'])
+          unless total == units(fees['max_fee_per_gas']) * units(fees['gas_limit'])
+            raise ProtocolError, 'Inconsistent gas estimate'
+          end
+          total
+        when 'solana' then units(fees['withdrawal_fee'])
+        when 'bitcoin' then units(fees['bitcoin_fee']) + units(fees['minter_fee'])
+        when 'dogecoin'
+          if fees.keys == ['Err']
+            error = fees.fetch('Err')
+            return nil if error == { 'AmountTooHigh' => nil }
+            if error.is_a?(Hash) && error.keys == ['AmountTooLow'] && error['AmountTooLow'].is_a?(Hash)
+              units(error['AmountTooLow']['min_amount'])
+              return nil
+            end
+          end
+          raise ProtocolError, 'Fee estimate unavailable' unless fees.keys == ['Ok'] && fees['Ok'].is_a?(Hash)
+
+          units(fees['Ok']['dogecoin_fee']) + units(fees['Ok']['minter_fee'])
+        end
+      end
 
       def ethereum_status(id)
         rows = query(:withdrawal_status, { 'ByWithdrawalId' => id })

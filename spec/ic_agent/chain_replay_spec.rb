@@ -21,7 +21,7 @@ RSpec.describe ChainReplay do
                when 'icrc3_get_tip_certificate'
                  [{ 'certificate' => [160], 'hash_tree' => IcAgent::CBOR.encode(tree).bytes }]
                when 'icrc3_get_blocks'
-                 { 'log_length' => 2, 'blocks' => blocks, 'archived_blocks' => [] }
+                 { 'log_length' => 2, 'blocks' => JSON.parse(JSON.generate(blocks)), 'archived_blocks' => [] }
                else raise name
                end
       [{ 'value' => result }]

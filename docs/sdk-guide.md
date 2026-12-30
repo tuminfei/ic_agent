@@ -12,7 +12,7 @@ and a status check fit together.
 
 ## Install
 
-Use CRuby 3.4 or later. The examples target [ic_agent 1.9.0](#working-with-190). For a Bundler application, add the gem to your
+Use CRuby 3.4 or later. The latest examples target the [1.10.0 development checkout](#working-with-1100). The published release is 1.9.0. For a Bundler application, add the gem to your
 Gemfile and run `bundle install`.
 
 ```ruby
@@ -859,3 +859,70 @@ Pass an optional `observer:` callback to Agent, Client and PersistentTransport
 to measure their respective phases. The `http` interval can include `pool_wait`
 and `connect`. An `auth_read` interval can contain HTTP. Do not sum nested
 intervals. Events contain only phase, elapsed seconds and completion flag.
+
+## Working with 1.10.0
+
+Use a local path dependency for this development version. The snippets below
+assume an existing Agent, an explicit DID and a trusted application store.
+
+### Verify recent blocks
+
+```ruby
+directory = IcAgent::PublicCanisters.new(agent, network: :ic)
+asset = directory.assets.fetch('ckUSDT', chain_id: 1)
+rows = asset.ledger.certified_blocks(count: 3, requests: 10, bytes: 4_194_304)
+rows.each { |height, block| puts height }
+```
+
+This experimental reader checks the tip certificate, witness and parent hashes
+before returning a frozen array in ascending order. It uses an anonymous copy
+of a built-in Agent with query verification enabled and retains the configured
+root. The count is 1–1,000, the request budget is 2–1,000 logical queries
+including the tip, and the byte budget is one byte to 16 MiB.
+The latter counts aggregate Candid replies before decoding, after HTTP receipt.
+Transport retries and authentication state reads can add HTTP requests.
+A missing proof or broken chain raises an SDK error. Interpret the block fields
+using the ledger's own schema. Index history and external settlement require
+separate checks. Try [two local archives](../examples/pocketic/certified_transactions.rb).
+
+### Recover a typed update after restart
+
+```ruby
+# Obtain a dedicated, stable 32-byte random key from a secret store.
+begin
+  receipt = actor.submit_update(:increment)
+  token = receipt.recovery_record(key: recovery_key)
+rescue IcAgent::UnknownOutcomeError => error
+  token = error.recovery_record(key: recovery_key)
+end
+store.save(operation_id, token)
+# In a worker using the original sender, root, target and exact DID bytes
+receipt = actor.restore_update(:increment, record: store.fetch(operation_id), key: recovery_key)
+result = receipt.wait(timeout: 15)
+```
+
+The versioned token contains a request ID and HMAC. It authenticates context
+without encrypting the ID. Protect stored records, bind each record to its
+business operation and keep the key outside job arguments. Two valid records
+for the same context can be swapped by a compromised store. This example
+cannot cover a crash between transmission and storage. Use the existing
+pre-signed submission workflow when the ID must be durable before sending.
+Only typed submissions and their unknown-outcome exceptions carry export
+context. Raw IDs still use `resume_update`. A restored receipt polls status,
+so save terminal results before the network forgets them. Never resubmit
+based on a timeout. See [the worker](../examples/rails/resume_update_job.rb).
+
+### Read public services and prepare proxy inputs
+
+```ruby
+proposal = directory.proposal_info(123)
+quote = directory.exchange_rate_request(base: 'ICP', quote: 'USD', max_cycles: 100_000_000)
+logs = directory.evm_logs_request(address: contract, from: 100, to: 109, max_cycles: 100_000_000)
+```
+
+The NNS query returns a proposal or nil. The other calls only encode inputs
+for a cryptocurrency/fiat pair or Ethereum mainnet logs over at most 500
+blocks. The application proxy must validate the canister, method, arguments
+and authorization, enforce the cycle cap, and handle errors and inconsistent
+providers. The cap is metadata, separate from the Candid bytes. No paid
+request is sent. See [examples](../examples/README.md#new-in-1100).

@@ -19,7 +19,7 @@ RSpec.describe 'Pinned public queries' do
       'get_minter_info' => { 'supported_ckerc20_tokens' => [[token]],
                              'cketh_ledger_id' => [catalog.assets.fetch('ckETH').details['ledger']] },
       'canister_ids' => [{ 'ledger' => [row['ledger']], 'index' => [row['index']] }],
-      'eip_1559_transaction_price' => 42 }
+      'eip_1559_transaction_price' => { 'max_fee_per_gas' => 21, 'gas_limit' => 2, 'max_transaction_fee' => 42 } }
   end
 
   before do
@@ -57,7 +57,7 @@ RSpec.describe 'Pinned public queries' do
     expect(asset.supported_standards.first.fetch('name')).to eq('ICRC-1')
     expect(asset.decimals).to eq(6)
     expect(bridge.supported_tokens).to eq([token])
-    expect(bridge.preview_withdrawal(**args)).to include(executable: false, ledger_fee: 2, fees: 42, fee_asset: 'ckETH')
+    expect(bridge.preview_withdrawal(**args)).to include(executable: false, ledger_fee: 2, estimated_bridge_fee: 42, fee_asset: 'ckETH')
     expect { bridge.preview_withdrawal(**args.merge(recipient: 'oops')) }.to raise_error(ArgumentError)
     answers['canister_ids'] = []
     expect { bridge.preview_withdrawal(**args) }.to raise_error(IcAgent::VerificationError, /Orchestrator/)
@@ -72,6 +72,7 @@ RSpec.describe 'Pinned public queries' do
       reader = catalog.bridges.for_asset(catalog.assets.fetch(symbol))
       case symbol
       when 'ckSOL'
+        answers['get_minter_info']['withdrawal_fee'] = 3
         answers['deposit_sol_status'] = :unknown
         expect(reader.deposit_status(1)).to eq(:unknown)
         expect { reader.withdrawal_status(1) }.to raise_error(IcAgent::ProtocolError)
@@ -79,15 +80,30 @@ RSpec.describe 'Pinned public queries' do
         answers['withdrawal_status'] = []
         expect(reader.withdrawal_status(1)).to eq([])
       else
-        answers.merge!('get_known_utxos' => [], 'get_deposit_fee' => 10, 'estimate_withdrawal_fee' => 4,
+        fee = symbol == 'ckBTC' ? { 'bitcoin_fee' => 2, 'minter_fee' => 2 } :
+          { 'Ok' => { 'dogecoin_fee' => 2, 'minter_fee' => 2 } }
+        answers.merge!('get_known_utxos' => [], 'get_deposit_fee' => 10, 'estimate_withdrawal_fee' => fee,
                        'retrieve_btc_status_v2' => :btc, 'retrieve_doge_status' => :doge)
         expect(reader.known_utxos(account)).to eq([])
         expect(reader.deposit_fee).to eq(10) if symbol == 'ckBTC'
         expect(reader.withdrawal_status(1)).to eq(symbol == 'ckBTC' ? :btc : :doge)
         expect { reader.deposit_status(1) }.to raise_error(IcAgent::ProtocolError)
       end
-      expect(reader.preview_withdrawal(amount: 10, recipient: '0x' + '1' * 40)).to include(executable: false)
+      address = { 'ckETH' => '0x' + '1' * 40, 'ckSOL' => '1' * 32,
+                  'ckBTC' => '1BoatSLRHtKNngkdXEeobR76b53LETtpyT', 'ckDOGE' => 'D5EQRCnPMXmRvUoZwC7gu7fYspean3PQ9a' }
+      expect(reader.preview_withdrawal(amount: 10, recipient: address.fetch(symbol))).to include(executable: false)
     end
+  end
+
+  it 'retains Dogecoin business errors and rejects inconsistent ETH gas totals' do
+    doge = catalog.bridges.for_asset(catalog.assets.fetch('ckDOGE'))
+    [{ 'AmountTooLow' => { 'min_amount' => 1_000 } }, { 'AmountTooHigh' => nil }].each do |error|
+      answers['estimate_withdrawal_fee'] = { 'Err' => error }
+      plan = doge.preview_withdrawal(amount: 10, recipient: 'D5EQRCnPMXmRvUoZwC7gu7fYspean3PQ9a')
+      expect(plan).to include(estimated_bridge_fee: nil, fees: { 'Err' => error }, executable: false)
+    end
+    answers['eip_1559_transaction_price']['max_transaction_fee'] = 1
+    expect { bridge.preview_withdrawal(amount: 1, recipient: '0x' + 'a' * 40) }.to raise_error(IcAgent::ProtocolError)
   end
 
   it 'binds the shared Ethereum withdrawal ID to the selected asset' do

@@ -16,7 +16,11 @@ module TypedProfile
     url = "http://127.0.0.1:#{port}"
     if ENV['IC_TYPED_PHASES'] == '1'
       phases = Hash.new { |h, k| h[k] = [] }
-      observer = ->(e) { phases[e[:phase]] << e[:seconds] }
+      timeline = []
+      observer = lambda do |event|
+        phases[event[:phase]] << event[:seconds]
+        timeline << [event[:phase], event[:seconds], Process.clock_gettime(Process::CLOCK_MONOTONIC)]
+      end
     end
     transport = case kind
                 when 'default' then IcAgent::HttpTransport.new(url)
@@ -33,16 +37,24 @@ module TypedProfile
     actor = IcAgent::Actor.new(agent, id, File.read(File.join(__dir__, 'counter.did')))
     5.times { raise 'Warmup failed' unless actor.get == [0] }
     phases&.clear
+    timeline&.clear
+    samples = [] if timeline
     allocated = GC.stat(:total_allocated_objects)
     gc = GC.count
     cpu = Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID)
     times = Array.new(250) do
+      gc_before = GC.count if timeline
       start = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       raise 'Incorrect signed reply' unless actor.get == [0]
 
-      Process.clock_gettime(Process::CLOCK_MONOTONIC) - start
+      elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start
+      if timeline
+        samples << { gc: GC.count - gc_before, events: timeline.map { |phase, duration, at| [phase, duration, at - start] } }
+        timeline.clear
+      end
+      elapsed
     end
-    puts JSON.generate(transport: kind, hex: legacy, seconds: times, phases: phases, peak_rss_bytes: linux_peak,
+    puts JSON.generate(transport: kind, hex: legacy, seconds: times, timeline: samples, phases: phases, peak_rss_bytes: linux_peak,
                        cpu: Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID) - cpu,
                        gc: GC.count - gc, allocations: GC.stat(:total_allocated_objects) - allocated,
                        rss_kib: Integer(IO.popen(['ps', '-o', 'rss=', '-p', Process.pid.to_s], &:read)))

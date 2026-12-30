@@ -1,7 +1,7 @@
 # Ruby SDK examples
 
 Start with the [SDK guide](../docs/sdk-guide.md) or return to the [project README](../README.md).
-Run commands from the v1.9.0 checkout with CRuby 3.4 or later and the frozen bundle.
+Run commands from the v1.10.0 development checkout with CRuby 3.4 or later and the frozen bundle.
 No wallets, private keys, model downloads or production credentials are needed.
 
 ## Offline
@@ -76,3 +76,24 @@ Check the caller and DID digest before resuming. Retries may only read status.
 For [mock AI tools](ai/tools.rb), require explicit user approval before a
 side effect, bind it to the tool ID and arguments, and persist its receipt.
 Never put a signing key or signed envelope in job arguments.
+
+## New in 1.10.0
+
+Run `bundle exec ruby test/examples.rb` for all 22 offline cases. The
+[portfolio](offline/portfolio.rb), [Bitcoin deposits](offline/btc_deposits.rb),
+[gas](offline/eth_fees.rb), [Dogecoin minimum](offline/doge_minimum.rb) and
+[proposal](offline/proposal.rb) use synthetic replies. [XRC](offline/xrc_quote.rb)
+and [EVM logs](offline/evm_logs.rb) only prepare proxy inputs. The [tool
+policy](offline/structured_tool.rb) validates a synthetic response.
+
+The [worker replay](offline/resume_job.rb) uses a simulated repository and
+status replies. In Rails, load [the job](rails/resume_update_job.rb) with
+Active Job loaded and set `Rails.application.config.x.ic_recovery` to a
+`ResumeUpdate` with a durable repository, original actor and recovery key.
+Use an atomic conditional terminal write. The optional `ruby -Ilib test/active_job.rb`
+exercise requires Active Job outside the SDK bundle.
+
+Run `node test/pocketic/examples.cjs` for the 13 loopback examples after
+[PocketIC setup](../test/pocketic/README.md). The new [certified block
+example](pocketic/certified_transactions.rb) uses a local ledger and two
+archive canisters with synthetic block data.

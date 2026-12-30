@@ -15,3 +15,7 @@ Compute throughput as width times wave count divided by summed seconds.
 Use nearest rank for wave p95. This comparison includes client scheduling
 overhead. It cannot isolate protocol cost or establish mainnet performance.
 The reset and timeout probes are separate from the timing samples.
+
+Each measured wave must return the requested number of responses. The server
+echoes its negotiated protocol, connection port and, for HTTP/2, stream ID.
+The streams field counts unique connection and stream pairs per 32 waves.

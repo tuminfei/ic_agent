@@ -4,6 +4,7 @@ target :consumer do
   library 'tempfile'
   library 'digest'
   library 'open3'
+  library 'securerandom'
   check 'examples'
   check 'test/types/invalid.rb' if ENV['IC_NEGATIVE_TYPES']
 end

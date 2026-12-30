@@ -42,3 +42,4 @@ module IcAgent
   BLS_DER_PREFIX = '308182301d060d2b0601040182dc7c0503010201060c2b0601040182dc7c05030201036100'
 end
 require_relative 'ic_agent/public_canisters'
+require_relative 'ic_agent/certified_blocks'

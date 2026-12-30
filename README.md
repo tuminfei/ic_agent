@@ -7,10 +7,17 @@ a canister's DID to an Actor, sign requests and verify certified responses.
 [IC compatibility](#ic-compatibility) · [Migration](docs/migration.md) ·
 [Performance](#performance-report) · [Tests](#development-and-offline-tests) · [MIT license](LICENSE.txt)
 
+## 1.10.0 development
+
+[Verify recent ledger blocks and restore typed updates](docs/sdk-guide.md#working-with-1100)
+with the development checkout. Try the [35 examples](examples/README.md).
+The [validation notes](docs/v1.10-evidence.md) distinguish synthetic fixtures,
+PocketIC and performance experiments. No cross-chain withdrawals are enabled.
+
 ## 1.9.0 release
 
 Explore the [classified public canisters](docs/sdk-guide.md#working-with-190),
-typed update recovery and bounded batches in the [25 examples](examples/README.md).
+typed update recovery and bounded batches in the [25 examples](https://github.com/tuminfei/ic_agent/blob/v1.9.0/examples/README.md).
 Bridge previews never submit withdrawals. See the [performance results](docs/v1.9-evidence.md)
 and [open latency target](https://github.com/tuminfei/ic_agent/issues/97).
 
@@ -139,6 +146,7 @@ simulated state. No mainnet writes are part of this test suite.
 | 1.6.0 | Binary arguments, per-call budgets, certified subnet directory and optional latency routing. |
 | 1.7.0 | Resumable snapshot imports, bounded asynchronous queries and offline query signing. |
 | 1.8.0 | Signed status reads, offline updates with recovery records and typed asynchronous queries. |
+| 1.10.0 (development) | Experimental certified blocks, recovery records and bounded proxy requests. |
 | 1.9.0 | Public canister catalog, asset history, bridge previews, typed update recovery and query batches. |
 
 Use Ruby 3.4.0 or later. For native build prerequisites, see

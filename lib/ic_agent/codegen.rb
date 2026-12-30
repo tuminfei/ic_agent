@@ -8,7 +8,7 @@ module IcAgent
   class Codegen
     RESERVED = %w[alias and begin break case class def defined do else elsif end ensure false for if in module
                   next nil not or redo rescue retry return self super then true undef unless until when while yield
-                  invoke initialize query_async submit_update resume_update query_many].freeze
+                  invoke initialize query_async submit_update resume_update restore_update query_many].freeze
     private_constant :RESERVED
 
     def self.generate(path, name:, output: '.', check: false)
@@ -67,6 +67,7 @@ module IcAgent
              "  def invoke: (String, *untyped) -> untyped",
              "  def query_async: (String | Symbol, *untyped, pool: ::IcAgent::QueryPool, ?options: ::IcAgent::CallOptions?) -> ::IcAgent::QueryPool::Handle"]
       { 'submit_update' => '(String | Symbol, *untyped, ?options: ::IcAgent::CallOptions?) -> ::IcAgent::TypedReceipt',
+        'restore_update' => '(String | Symbol, record: String, key: String) -> ::IcAgent::TypedReceipt',
         'resume_update' => '(String | Symbol, request_id: String) -> ::IcAgent::TypedReceipt',
         'query_many' => '(Array[Array[untyped]], pool: ::IcAgent::QueryPool, ?options: ::IcAgent::CallOptions?) -> Array[::IcAgent::QueryBatch::Result]' }.each do |method, type|
         ruby.concat(['', "  def #{method}(...)", "    @actor.#{method}(...)", '  end'])
