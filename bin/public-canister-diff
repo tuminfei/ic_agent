@@ -1,0 +1,50 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require 'json'
+require 'digest'
+
+# Compare a separately collected snapshot. This command never changes the registry.
+abort 'usage: public-canister-diff snapshot.json did-directory' unless ARGV.size == 2
+baseline = JSON.parse(File.binread(File.expand_path('../docs/protocol/public-canisters-1.9.json', __dir__)))
+candidate = JSON.parse(File.binread(ARGV.first))
+changes = []
+def compare(old, new_value, path, changes)
+  if old.is_a?(Hash) && new_value.is_a?(Hash)
+    (old.keys | new_value.keys).sort.each do |key|
+      name = "#{path}/#{key}"
+      if old.key?(key) && new_value.key?(key)
+        compare(old[key], new_value[key], name, changes)
+      else
+        changes << [name, old.key?(key) ? 'removed' : 'added']
+      end
+    end
+  elsif old.is_a?(Array) && new_value.is_a?(Array)
+    [old.length, new_value.length].max.times do |i|
+      if i >= [old.length, new_value.length].min
+        changes << ["#{path}/#{i}", i >= old.length ? 'added' : 'removed']
+      else
+        compare(old[i], new_value[i], "#{path}/#{i}", changes)
+      end
+    end
+  elsif !old.eql?(new_value)
+    changes << [path, 'changed', old, new_value]
+  end
+end
+
+%w[network categories sources certified_candid_service].each do |key|
+  compare(baseline.fetch(key), candidate[key], key, changes)
+end
+files = %w[ckbtc cketh ckdoge cksol lso index icp_index]
+records = baseline.fetch('certified_candid_service')
+abort 'Update DID manifest' unless files.size == records.size
+(Dir.glob('*.did', base: ARGV.last) - files.map { |name| "#{name}.did" }).each do |name|
+  changes << [name, 'unexpected DID']
+end
+files.zip(records).each do |name, record|
+  path = File.join(ARGV.last, "#{name}.did")
+  hash = Digest::SHA256.file(path).hexdigest if File.file?(path)
+  changes << [name, 'DID missing or changed', record['canister']] unless hash == record.fetch('mainnet_sha256')
+end
+puts JSON.pretty_generate(changes: changes)
+exit(changes.empty? ? 0 : 1)

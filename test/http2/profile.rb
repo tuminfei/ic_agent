@@ -11,16 +11,23 @@ abort 'Invalid benchmark settings' unless DELAY.between?(1, 1000) && LIMIT.betwe
 def measure(kind, width)
   samples = []
   ports = []
+  streams = []
   36.times do |index|
     before = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     connections = yield
     duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - before
     next if index < 4
 
+    raise 'Missing response' unless connections.size == width
+    if kind == :h2
+      streams.concat(connections)
+      connections = connections.map(&:first)
+    end
     ports.concat(connections)
     samples << duration
   end
-  puts JSON.generate(protocol: kind, delay_ms: DELAY, h1_limit: LIMIT, width: width, connections: ports.uniq.size, seconds: samples)
+  puts JSON.generate(protocol: kind, delay_ms: DELAY, h1_limit: LIMIT, width: width, connections: ports.uniq.size,
+                     alpn: kind == :h2 ? 'h2' : 'http/1.1', streams: streams.uniq.size, seconds: samples)
 end
 
 def compare(origin, cert, width)
@@ -57,7 +64,7 @@ def compare(origin, cert, width)
         response.raise_for_status
         raise 'Wrong HTTP/2' unless response.headers['x-protocol'] == 'h2' && response.to_s == 'ok'
 
-        response.headers['x-connection']
+        [Integer(response.headers['x-connection']), Integer(response.headers['x-stream'])]
       end
     end
     [[:http1, h1_wave], [:httpx1, httpx_wave], [:h2, h2_wave],

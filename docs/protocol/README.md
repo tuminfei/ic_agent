@@ -24,3 +24,22 @@ Track Rust and Python stable releases. The sixth Python field pins the PyPI sour
    only for checked sources. Do not edit issues, dependencies or pins automatically.
 5. After review, link the decision and evidence in the PR updating the ledger.
    Keep an unresolved change visible until accepted or explicitly deferred.
+
+## Public deployment drift
+
+Run `ruby bin/public-canister-diff docs/protocol/public-canisters-1.9.json lib/ic_agent/public_canisters/registry`
+to verify the packaged DID bytes. To review an update, substitute a separately
+collected deployment snapshot and a directory of seven certified DID files
+with the same names. A nonempty JSON difference returns status 1. Reordering
+entries is reported too. Reconcile each change against its upstream source
+and the certified canister metadata. This offline comparison never authenticates
+the origin of the candidate or writes the registry.
+
+For the 1.10 input projections, compare against the full
+[XRC DID](https://github.com/dfinity/exchange-rate-canister/blob/main/src/xrc/xrc.did)
+(SHA-256 `fbbc3ca8aac252dd6a88b9a3318ce23f8520f3f7365e137f2433370dc22b4fbe`)
+and [EVM RPC DID](https://github.com/dfinity/evm-rpc-canister/blob/main/candid/evm_rpc.did)
+(`9239cb0744733fe446b6d0dc45ac180452d1abaaad6591ca2b839c096a33318a`).
+These are source snapshots, independent of deployment certification.
+The Bitcoin witness vectors come from [BIP-350](https://bips.dev/350/).
+Dogecoin mainnet version bytes follow [chainparams.cpp](https://github.com/dogecoin/dogecoin/blob/master/src/chainparams.cpp).

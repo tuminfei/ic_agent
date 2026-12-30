@@ -174,3 +174,9 @@ Run from the checkout root with the native bundle installed.
 
 Keep the raw samples and record the git revision, runtime, operating system,
 CPU and dependency versions separately. Do not combine platforms.
+
+For the ICRC-3 fixture, run `python3 archive_vector.py > archive_vector.json`
+and `moc -c archives.mo` with Motoko 0.16.2 in this directory. Review hashes
+in SHA256SUMS before changing them. The Python script builds the witness and
+hashes independently. The ledger and each archive run in separate canisters.
+The launcher supplies the two archive addresses during ledger installation.

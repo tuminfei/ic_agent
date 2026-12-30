@@ -9,7 +9,7 @@ RSpec.describe ChainReplay do
   let(:last) { ['ffbd6f8f1574240022211608fb9e17c080296dd73028500e820bb654b259f16d'].pack('H*') }
   let(:tree) { [1, [2, 'last_block_hash'.b, [3, last]], [2, 'last_block_index'.b, [3, "\x01".b]]] }
   let(:agent) { double('reader', root_key: IcAgent::IC_ROOT_KEY) }
-  let(:chain) { described_class.new(agent, '2vxsx-fae') }
+  let(:chain) { described_class.new(agent, '2vxsx-fae', IcAgent::Certification.new(agent.root_key)) }
   let(:blocks) do
     [{ 'id' => 0, 'block' => { 'Map' => [['n', { 'Nat' => 1 }]] } },
      { 'id' => 1, 'block' => { 'Map' => [['phash', { 'Blob' => first.bytes }]] } }]
@@ -21,7 +21,7 @@ RSpec.describe ChainReplay do
                when 'icrc3_get_tip_certificate'
                  [{ 'certificate' => [160], 'hash_tree' => IcAgent::CBOR.encode(tree).bytes }]
                when 'icrc3_get_blocks'
-                 { 'log_length' => 2, 'blocks' => blocks, 'archived_blocks' => [] }
+                 { 'log_length' => 2, 'blocks' => JSON.parse(JSON.generate(blocks)), 'archived_blocks' => [] }
                else raise name
                end
       [{ 'value' => result }]

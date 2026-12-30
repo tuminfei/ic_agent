@@ -15,3 +15,34 @@ end
 class Object
   def read_logs: (Hash[Symbol, untyped]) -> (Symbol | Array[Integer])
 end
+
+class Object
+  def weather_result: (Hash[String, untyped], Hash[Symbol, Integer]) -> (Symbol | Hash[String, untyped])
+end
+
+class ExampleRepository
+  @row: Hash[Symbol, untyped]
+  def initialize: (String) -> void
+  def fetch: (Integer) -> Hash[Symbol, untyped]
+  def finish_if_pending: (Integer, Symbol, untyped) -> void
+end
+
+class ResumeUpdate
+  def inspect: () -> String
+  def initialize: (repository: ExampleRepository, actor: IcAgent::Actor, key: String) -> void
+  def call: (Integer) -> void
+end
+
+module ActiveJob
+  class Base
+    def self.retry_on: (singleton(IcAgent::UnknownOutcomeError), wait: Integer, attempts: Integer) -> void
+  end
+end
+
+class ResumeUpdateJob < ActiveJob::Base
+  def perform: (Integer) -> void
+end
+
+module Rails
+  def self.application: () -> untyped
+end

@@ -1,0 +1,26 @@
+// Input-only projection of the 2026-12-30 EVM RPC and XRC interfaces.
+// Source URLs and SHA-256 digests in docs/protocol/README.md.
+type BlockTag = variant { Earliest; Safe; Finalized; Latest; Number : nat; Pending };
+type EthMainnetService = variant { Alchemy; Ankr; BlockPi; Cloudflare; PublicNode; Llama };
+type EthSepoliaService = variant { Alchemy; Ankr; BlockPi; PublicNode; Sepolia };
+type L2MainnetService = variant { Alchemy; Ankr; BlockPi; PublicNode; Llama };
+type RpcApi = record { url : text; headers : opt vec record { name : text; value : text } };
+type RpcServices = variant {
+  Custom : record { chainId : nat64; services : vec RpcApi };
+  EthSepolia : opt vec EthSepoliaService;
+  EthMainnet : opt vec EthMainnetService;
+  ArbitrumOne : opt vec L2MainnetService;
+  BaseMainnet : opt vec L2MainnetService;
+  OptimismMainnet : opt vec L2MainnetService;
+};
+type Config = record {
+  maxBlockRange : opt nat32;
+  responseSizeEstimate : opt nat64;
+  responseConsensus : opt variant { Equality; Threshold : record { total : opt nat8; min : nat8 } };
+};
+type Logs = record { fromBlock : opt BlockTag; toBlock : opt BlockTag; addresses : vec text; topics : opt vec vec text };
+type Asset = record { symbol : text; class : variant { Cryptocurrency; FiatCurrency } };
+service : {
+  eth_getLogs : (RpcServices, opt Config, Logs) -> ();
+  get_exchange_rate : (record { base_asset : Asset; quote_asset : Asset; timestamp : opt nat64 }) -> ();
+}

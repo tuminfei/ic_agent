@@ -127,3 +127,13 @@ mappings. Require mismatched network, incorrect ledger and cursor regressions.
 Run the installed offline and PocketIC examples, including recovery in a
 separate process. Keep simulation, mainnet reads and asset writes separate.
 Keep #86, #97 and #109 open until each original gate has independent evidence.
+
+## 1.10.0 development
+
+Follow [Epic 133](https://github.com/tuminfei/ic_agent/issues/133), the
+[ordered gates](docs/roadmap-1.10.md) and [evidence](docs/v1.10-evidence.md).
+Require a signed tip and two separate archive canisters, anonymous reads,
+incorrect-root and stale-proof failures, an authenticated lost-response
+record and a status-only second process. Compare 22 offline and 13 loopback
+examples against the installed gem. Run the optional Active Job adapter
+separately. Keep #97, #86 and #109 open until their individual gates pass.

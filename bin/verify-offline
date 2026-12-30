@@ -15,7 +15,7 @@ puts RUBY_DESCRIPTION
 puts "Gemfile.lock SHA256 #{Digest::SHA256.file('Gemfile.lock')}"
 $stdout.sync = true
 
-%w[upstream offline legacy_fixture offline_results cbor].each do |name|
+%w[upstream offline public_directory legacy_fixture offline_results cbor].each do |name|
   abort "FAIL: #{name}" unless system(RbConfig.ruby, "test/#{name}_test.rb")
 end
 abort 'BLOCKED: Bundler unavailable' unless system('bundle', '-v')

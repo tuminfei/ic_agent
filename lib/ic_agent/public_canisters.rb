@@ -11,6 +11,7 @@ module IcAgent
     def initialize(agent, network:)
       raise ArgumentError, 'Expected explicit :ic network' unless network == :ic
 
+      @agent = agent
       @assets = Assets.new(agent)
       @bridges = Bridges.new(agent, @assets)
       @rpc = Directory.new(:rpc)
@@ -24,3 +25,5 @@ end
 
 require_relative 'public_canisters/assets/index'
 require_relative 'public_canisters/bridges/preview'
+require_relative 'public_canisters/bridges/address'
+require_relative 'public_canisters/services'

@@ -20,7 +20,8 @@ module IcAgent
       @did_source, @candid = resolve_did(candid, version, cache, metadata)
       raise ValueError, "Invalid DID from #{@did_source}" unless @candid.is_a?(String) && @candid.valid_encoding? && !@candid.strip.empty?
 
-      @did_sha256 = Digest::SHA256.hexdigest(@candid)
+      @candid = @candid.dup.freeze
+      @did_sha256 = Digest::SHA256.hexdigest(@candid).freeze
       @service = Ast::Compiler.compile(@candid)
       @service.each_key do |method_name|
         next if respond_to?(method_name, true) || method_name.empty? || method_name.include?("\0")

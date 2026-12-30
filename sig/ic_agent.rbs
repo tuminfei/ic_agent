@@ -37,6 +37,7 @@ module IcAgent
 
   class HttpTransport
     class Response < Data
+      def self.new: (Integer, Hash[String, String], String) -> instance
       attr_reader status: Integer
       attr_reader headers: Hash[String, String]
       attr_reader body: String
@@ -255,6 +256,7 @@ module IcAgent
       def initialize: (Agent, String) -> void
     end
     class Ledger < Service
+      def certified_blocks: (count: Integer, ?bytes: Integer, ?requests: Integer) -> Array[[Integer, untyped]]
       def balance_of: (Account) -> Integer
       def metadata: () -> Array[untyped]
       def fee: () -> Integer
@@ -650,11 +652,13 @@ end
 module IcAgent
   class Canister
     def submit_update: (String | Symbol, *untyped, ?options: CallOptions?) -> TypedReceipt
+    def restore_update: (String | Symbol, record: String, key: String) -> TypedReceipt
     def resume_update: (String | Symbol, request_id: String) -> TypedReceipt
     def query_many: (Array[Array[untyped]], pool: QueryPool, ?options: CallOptions?) -> Array[QueryBatch::Result]
   end
 
   class TypedReceipt
+    def recovery_record: (key: String) -> String
     attr_reader request_id: String
     attr_reader effective_id: String | Principal | Subnet
     def inspect: () -> String
@@ -720,7 +724,29 @@ module IcAgent
       def deposit_status: (Integer) -> untyped
       def withdrawal_status: (Integer) -> untyped
       def supported_tokens: () -> Array[untyped]
+      def valid_recipient?: (String) -> bool
       def preview_withdrawal: (amount: Integer, recipient: String) -> Hash[Symbol, untyped]
     end
+  end
+end
+
+module IcAgent
+  class PublicCanisters
+    class ProxyRequest
+      attr_reader canister: String
+      attr_reader method_name: String
+      attr_reader arguments: String
+      attr_reader max_cycles: Integer
+    end
+    def proposal_info: (Integer) -> Hash[String, untyped]?
+    def exchange_rate_request: (base: String, quote: String, max_cycles: Integer, ?timestamp: Integer?) -> ProxyRequest
+    def evm_logs_request: (address: String, from: Integer, to: Integer, max_cycles: Integer) -> ProxyRequest
+  end
+end
+
+module IcAgent
+  class UnknownOutcomeError
+    def with_request_id: (String id) -> instance
+    def recovery_record: (key: String) -> String
   end
 end

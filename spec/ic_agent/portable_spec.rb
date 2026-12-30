@@ -34,3 +34,18 @@ RSpec.describe 'Rust and Python portable vectors' do
       .to raise_error(IcAgent::RejectError) { |e| expect(e.reject_code).to eq(4) }
   end
 end
+
+RSpec.describe 'Single binary argument' do
+  it 'preserves length boundaries, aggregate limits and byte ownership' do
+    types = IcAgent::Candid::BaseTypes
+    blob = types.blob
+    [0, 1, 127, 128, 16_384].each do |size|
+      data = "\xff".b * size
+      wire = IcAgent::Candid.encode_bytes([{ type: blob, value: data }])
+      expect(wire).to eq(IcAgent::Candid.encode_bytes([{ type: types.vec(types.nat8), value: data.bytes }]))
+      data.clear
+      expect(IcAgent::Candid.decode_bytes(wire, blob, blob_limit: size).first['value'].size).to eq(size)
+    end
+    expect { IcAgent::Candid.encode_bytes([{ type: blob, value: 'not binary' }]) }.to raise_error(IcAgent::TypeError)
+  end
+end

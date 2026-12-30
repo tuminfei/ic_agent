@@ -9,18 +9,18 @@ module IcAgent
 
       protected
 
-      def run_submission(target, method, arg, returns, route, timeout, binary, cancelled)
+      def run_submission(target, method, arg, returns, route, timeout, binary, cancelled, recovery_context = nil)
         # build_receipt resets the reply mode independently of the input format.
         @binary_call = binary
         check = lambda do
           raise SubmissionStopped if cancelled.call
         end if cancelled
-        run_update(target, method, arg, returns, route, true, timeout: timeout, &check)
+        run_update(target, method, arg, returns, route, true, recovery_context, timeout: timeout, &check)
       rescue SubmissionStopped
         raise TimeoutError, 'Cancelled before submission', cause: nil
       end
 
-      def run_update(target, method, arg, returns, route, receipt = false, **options, &before_send)
+      def run_update(target, method, arg, returns, route, receipt = false, recovery_context = nil, **options, &before_send)
         delay, timeout = polling_options(**options)
         deadline = monotonic + timeout
         target = snapshot_target(target)
@@ -44,11 +44,21 @@ module IcAgent
           update_result(terminal, id, returns)
         end
         timeout.zero? ? run.call : within_deadline(deadline, id, &run)
+      rescue UnknownOutcomeError => e
+        # A user callback can propagate the failure of an unrelated write.
+        # Attach context only to this operation's signed request.
+        raise unless id
+        raise e.with_request_id(id), cause: nil unless recovery_context
+        raise unless id == e.request_id
+
+        raise e.send(:with_recovery_context, recovery_context), cause: nil
       rescue TransportError => e
         raise unless id
 
-        raise UnknownOutcomeError.new('Update status unavailable', request_id: id,
-                                      cause_class: e.cause_class || e.class), cause: nil
+        error = UnknownOutcomeError.new('Update status unavailable', request_id: id,
+                                        cause_class: e.cause_class || e.class)
+        error = error.send(:with_recovery_context, recovery_context) if recovery_context
+        raise error, cause: nil
       rescue Error => e
         raise unless id
 
@@ -70,9 +80,14 @@ module IcAgent
         id = receipt.request_id
         deadline = monotonic + timeout
         run = lambda do
-          check_cancelled(cancelled, id)
-          read = -> { poll_until(receipt.effective_id, id, delay, deadline - monotonic, cancelled) }
-          terminal = yield read
+          begin
+            check_cancelled(cancelled, id)
+            read = -> { poll_until(receipt.effective_id, id, delay, deadline - monotonic, cancelled) }
+            terminal = yield read
+          rescue RejectError => e
+            # A callback or read_state rejection is not the update's terminal status.
+            raise UnknownOutcomeError.new('Update status unavailable', request_id: id, cause_class: e.class), cause: nil
+          end
           update_result(terminal, id, returns)
         end
         timeout.zero? ? run.call : within_deadline(deadline, id, &run)

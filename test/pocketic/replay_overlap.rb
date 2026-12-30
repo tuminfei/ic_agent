@@ -50,3 +50,30 @@ Zlib::GzipReader.open(File.join(__dir__, '../../docs/benchmarks/1.7.0-probe.json
   end
 end
 counts.sort.each { |kind, reads| puts "no-preparation #{kind} 4 1000 #{reads}" }
+
+# Sensitivity only. If all read durations equalled the observed median,
+# would removing preparation and transport jitter be enough at width four?
+waves = Hash.new { |h, key| h[key] = [] }
+Zlib::GzipReader.open(File.join(__dir__, '../../docs/benchmarks/1.7.0-probe.jsonl.gz')) do |stream|
+  stream.each_line do |line|
+    item = JSON.parse(line)
+    next unless item['kind'] == 'OVERLAP' && item['width'] == 4
+
+    waves[item.fetch('transport')].concat(item.fetch('spans').each_slice(4).to_a)
+  end
+end
+waves.sort.each do |kind, batches|
+  durations = batches.flatten(1).map { |_, start, finish| finish - start }.sort
+  abort 'Expected 1,000 positive durations' unless durations.size == 1000 && durations.first.positive?
+  median = (durations[499] + durations[500]) / 2.0
+  reads = batches.sum do |wave|
+    finish = -Float::INFINITY
+    wave.sort_by(&:first).count do |ready, *|
+      next false if ready < finish
+
+      finish = ready + median
+      true
+    end
+  end
+  puts "median-duration #{kind} 4 1000 #{reads}"
+end
