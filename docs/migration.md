@@ -393,7 +393,7 @@ See [return values and errors](sdk-guide.md#working-with-190).
 Before rolling back, stop submissions and retain the current status reader
 until every pending request is reconciled. Keep local roots isolated.
 
-## 1.10.0 development
+## 1.10.0 release
 
 Existing raw-ID recovery remains available. Regenerate clients to use
 `restore_update`. If a remote method has that name, call it through `invoke`.

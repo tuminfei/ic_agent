@@ -7,10 +7,10 @@ a canister's DID to an Actor, sign requests and verify certified responses.
 [IC compatibility](#ic-compatibility) · [Migration](docs/migration.md) ·
 [Performance](#performance-report) · [Tests](#development-and-offline-tests) · [MIT license](LICENSE.txt)
 
-## 1.10.0 development
+## 1.10.0 release
 
 [Verify recent ledger blocks and restore typed updates](docs/sdk-guide.md#working-with-1100)
-with the development checkout. Try the [35 examples](examples/README.md).
+with ic_agent 1.10.0. Try the [35 examples](examples/README.md).
 The [validation notes](docs/v1.10-evidence.md) distinguish synthetic fixtures,
 PocketIC and performance experiments. No cross-chain withdrawals are enabled.
 
@@ -81,7 +81,7 @@ decoded = IcAgent::Candid.decode_bytes(reply)
 
 ## IC compatibility
 
-For **ic_agent 1.0.0, 1.0.1, 1.1.0, 1.2.0, 1.3.0, 1.4.0, 1.4.1, 1.5.0, 1.6.0, 1.7.0, 1.8.0 and 1.9.0**, check the endpoints your gateway exposes.
+For **ic_agent 1.0.0, 1.0.1, 1.1.0, 1.2.0, 1.3.0, 1.4.0, 1.4.1, 1.5.0, 1.6.0, 1.7.0, 1.8.0, 1.9.0 and 1.10.0**, check the endpoints your gateway exposes.
 The SDK uses several versions of the [IC HTTPS interface](https://docs.internetcomputer.org/references/ic-interface-spec/https-interface/).
 A successful status request alone does not establish query or update support.
 No minimum replica build or dfx version has been established.
@@ -146,7 +146,7 @@ simulated state. No mainnet writes are part of this test suite.
 | 1.6.0 | Binary arguments, per-call budgets, certified subnet directory and optional latency routing. |
 | 1.7.0 | Resumable snapshot imports, bounded asynchronous queries and offline query signing. |
 | 1.8.0 | Signed status reads, offline updates with recovery records and typed asynchronous queries. |
-| 1.10.0 (development) | Experimental certified blocks, recovery records and bounded proxy requests. |
+| 1.10.0 | Experimental certified blocks, recovery records and bounded proxy requests. |
 | 1.9.0 | Public canister catalog, asset history, bridge previews, typed update recovery and query batches. |
 
 Use Ruby 3.4.0 or later. For native build prerequisites, see
@@ -155,15 +155,15 @@ Use Ruby 3.4.0 or later. For native build prerequisites, see
 [RubyGems listing](https://rubygems.org/gems/ic_agent) separately before
 selecting a version. A branch version may be unreleased.
 
-Install the 1.9.0 release from RubyGems or download the gem
+Install the 1.10.0 release from RubyGems or download the gem
 and its SHA-256 file from [GitHub Releases](https://github.com/tuminfei/ic_agent/releases).
 The [Docker image](https://hub.docker.com/r/tuminfei1981/ruby_ic_agent) contains
 the development environment and runs offline checks by default.
 
 ```sh
-gem install ic_agent -v 1.9.0
-ruby -e 'gem "ic_agent", "= 1.9.0"; require "ic_agent"; puts IcAgent::VERSION'
-docker pull tuminfei1981/ruby_ic_agent:1.9.0
+gem install ic_agent -v 1.10.0
+ruby -e 'gem "ic_agent", "= 1.10.0"; require "ic_agent"; puts IcAgent::VERSION'
+docker pull tuminfei1981/ruby_ic_agent:1.10.0
 ```
 
 ### Building a candidate from source

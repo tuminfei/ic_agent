@@ -12,11 +12,11 @@ and a status check fit together.
 
 ## Install
 
-Use CRuby 3.4 or later. The latest examples target the [1.10.0 development checkout](#working-with-1100). The published release is 1.9.0. For a Bundler application, add the gem to your
+Use CRuby 3.4 or later. The latest examples target [ic_agent 1.10.0](#working-with-1100). For a Bundler application, add the gem to your
 Gemfile and run `bundle install`.
 
 ```ruby
-gem 'ic_agent', '1.9.0'
+gem 'ic_agent', '1.10.0'
 ```
 
 To work from a local checkout, replace the Gemfile entry above, adjusting
@@ -744,7 +744,7 @@ blocked. Use `deposit_status` for SOL. Results retain the DID variants.
 A preview always has `executable: false`. It reports the ledger fee separately
 from Minter estimates. Ethereum gas is priced in ckETH. The ERC-20 path
 checks the Minter and orchestrator. Starting in 1.10, previews [check address
-syntax](migration.md#1100-development) before any queries. They cannot establish
+syntax](migration.md#1100-release) before any queries. They cannot establish
 ownership, available funds, allowances or final costs. Never use a
 preview as payment instructions. External deposits may require a separately
 signed wallet transaction. No new bridge writes are provided.
@@ -863,7 +863,7 @@ intervals. Events contain only phase, elapsed seconds and completion flag.
 
 ## Working with 1.10.0
 
-Use a local path dependency for this development version. The snippets below
+The snippets below
 assume an existing Agent, an explicit DID and a trusted application store.
 
 ### Verify recent blocks

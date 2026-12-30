@@ -1,12 +1,12 @@
 # Changes
 
-## 1.10.0 (unreleased)
+## 1.10.0
 
 - Verify a recent ICRC-3 suffix across archives using anonymous signed-query verification.
 - Export authenticated status recovery records for typed submissions and lost responses.
 - Validate bridge recipients and provide separate fee estimates, NNS reads and XRC/EVM proxy inputs.
 - Reduce single-Blob encoding allocations. Add registry drift checks, tail traces and ten examples.
-- Keep HTTP/2 and shared authentication experimental. See [migration notes](docs/migration.md#1100-development).
+- Keep HTTP/2 and shared authentication experimental. See [migration notes](docs/migration.md#1100-release).
 
 ## 1.9.0
 

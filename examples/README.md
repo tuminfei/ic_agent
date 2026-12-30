@@ -1,12 +1,12 @@
 # Ruby SDK examples
 
 Start with the [SDK guide](../docs/sdk-guide.md) or return to the [project README](../README.md).
-Run commands from the v1.10.0 development checkout with CRuby 3.4 or later and the frozen bundle.
+Run commands from the v1.10.0 checkout with CRuby 3.4 or later and the frozen bundle.
 No wallets, private keys, model downloads or production credentials are needed.
 
 ## Offline
 
-Run all thirteen with `bundle exec ruby test/examples.rb`. For one example use
+Run all 22 offline examples with `bundle exec ruby test/examples.rb`. For one example use
 `bundle exec ruby examples/offline/candid.rb`, replacing the path as needed.
 Each script checks its result before printing it. None sends requests.
 
@@ -27,7 +27,7 @@ for the scripts. They are not part of the installed library.
 
 Follow [PocketIC setup](../test/pocketic/README.md) to verify the binary, set
 `POCKET_IC_BIN` and install the locked Node dependencies. Use Node 24.
-Run all twelve with `node test/pocketic/examples.cjs` or append a case below.
+Run all 13 PocketIC examples with `node test/pocketic/examples.cjs` or append a case below.
 The launcher creates a loopback gateway and a fresh canister per case, runs
 each Ruby script in a separate process and tears down the instance on exit.
 Setup writes are confined to that instance. Each success prints PASS.
