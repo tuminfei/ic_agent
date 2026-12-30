@@ -38,6 +38,9 @@ end
 files = %w[ckbtc cketh ckdoge cksol lso index icp_index]
 records = baseline.fetch('certified_candid_service')
 abort 'Update DID manifest' unless files.size == records.size
+(Dir.glob('*.did', base: ARGV.last) - files.map { |name| "#{name}.did" }).each do |name|
+  changes << [name, 'unexpected DID']
+end
 files.zip(records).each do |name, record|
   path = File.join(ARGV.last, "#{name}.did")
   hash = Digest::SHA256.file(path).hexdigest if File.file?(path)

@@ -36,6 +36,20 @@ RSpec.describe IcAgent::Codegen do
     pool&.close
   end
 
+  it 'restores the signed ID even when a query is named restore_update' do
+    generate('service : { restore_update : () -> (nat) query; put : () -> () }', 'Demo')
+    transport = instance_double(IcAgent::Client)
+    expect(transport).to receive(:submit).once.and_return(IcAgent::HttpTransport::Response.new(202, {}, ''.b))
+    agent = IcAgent::Agent.new(IcAgent::Identity.anonymous, transport)
+    agent.define_singleton_method(:invoke_candid) { |*_, **_| [{ 'value' => 42 }] }
+    actor = client('Demo').new(agent, '2vxsx-fae')
+    expect(actor.invoke('restore_update')).to eq([42])
+    key = 'k'.b * 32
+    receipt = actor.submit_update(:put)
+    record = receipt.recovery_record(key: key)
+    expect(actor.restore_update(:put, record: record, key: key).request_id).to eq(receipt.request_id)
+  end
+
   it 'generates deterministic bindings and detects drift without writing' do
     source = 'service : { get : (nat) -> (text) query }'
     expect(generate(source, 'Demo', check: true)).to be(false)

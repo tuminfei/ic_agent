@@ -44,7 +44,10 @@ actor.define_singleton_method(:restore_update) do |*args, **options|
   receipt
 end
 3.times do
-  ResumeUpdate.new(repository: repo, actor: actor, key: key).call(7)
+  worker = ResumeUpdate.new(repository: repo, actor: actor, key: key)
+  raise 'Worker exposes recovery state' unless worker.inspect == '#<ResumeUpdate>'
+
+  worker.call(7)
 rescue IcAgent::UnknownOutcomeError
   next
 end

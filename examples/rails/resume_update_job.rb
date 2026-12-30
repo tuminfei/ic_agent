@@ -11,15 +11,23 @@ class ResumeUpdate
     @key = key
   end
 
+  def inspect
+    '#<ResumeUpdate>'
+  end
+
   def call(id)
     row = @repository.fetch(id)
     return if row.fetch(:state) != :pending
 
     receipt = @actor.restore_update(:increment, record: row.fetch(:record), key: @key)
-    result = receipt.wait(timeout: 5)
+    begin
+      result = receipt.wait(timeout: 5)
+    rescue IcAgent::RejectError => e
+      raise unless e.source == :certified && e.request_id == receipt.request_id
+
+      return @repository.finish_if_pending(id, :rejected, e.reject_code)
+    end
     @repository.finish_if_pending(id, :confirmed, result)
-  rescue IcAgent::RejectError => e
-    @repository.finish_if_pending(id, :rejected, e.reject_code)
   end
 end
 

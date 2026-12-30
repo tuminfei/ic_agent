@@ -166,3 +166,24 @@ RSpec.describe 'Lost typed submission' do
     end
   end
 end
+
+RSpec.describe 'Recovery context ownership' do
+  it 'retains a nested write failure without attributing it to the cancelled outer call' do
+    client = instance_double(IcAgent::Client)
+    agent = IcAgent::Agent.new(IcAgent::Identity.anonymous, client)
+    actor = IcAgent::Actor.new(agent, '2vxsx-fae', 'service : { put : () -> (); drop : () -> () }')
+    key = SecureRandom.random_bytes(32)
+    expect(client).to receive(:submit).once do |_, _, envelope|
+      expect(IcAgent::CBOR.decode(envelope).dig('content', 'method_name')).to eq('drop')
+      raise IcAgent::TransportError
+    end
+    options = IcAgent::CallOptions.new(cancelled: -> { actor.submit_update(:drop) })
+    expect { actor.submit_update(:put, options: options) }.to raise_error(IcAgent::UnknownOutcomeError) do |error|
+      record = error.recovery_record(key: key)
+      expect { actor.restore_update(:put, record: record, key: key) }.to raise_error(IcAgent::VerificationError)
+      expect(actor.restore_update(:drop, record: record, key: key).request_id).to eq(error.request_id)
+      replaced = error.with_request_id('x'.b * 32)
+      expect { replaced.recovery_record(key: key) }.to raise_error(ArgumentError)
+    end
+  end
+end

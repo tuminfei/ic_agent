@@ -37,6 +37,12 @@ module IcAgent
   private_constant :RecoveryRecord
 
   class UnknownOutcomeError
+    def with_request_id(id)
+      copy = super
+      copy.instance_variable_set(:@recovery_context, nil) unless copy.request_id == request_id
+      copy
+    end
+
     # Available only on an uncertain typed submission with a request ID.
     def recovery_record(key:)
       RecoveryRecord.dump(@recovery_context, request_id, key)
@@ -45,6 +51,8 @@ module IcAgent
     private
 
     def with_recovery_context(context)
+      return self if @recovery_context
+
       copy = dup
       copy.instance_variable_set(:@recovery_context, context)
       copy
@@ -138,6 +146,7 @@ module IcAgent
       raise ArgumentError, 'Expected built-in Agent' unless @agent.instance_of?(Agent)
 
       sender = @agent.send(:operation_copy)
+      raise ArgumentError, 'Expected built-in submission' unless sender.method(:submit_update).owner == Agent
       method = name.to_s.dup.freeze
       TypedCall.check_update(sender, target, @service.fetch(method))
       args, returns, _, route = TypedCall.arguments(@service, target, method, values)
@@ -146,12 +155,9 @@ module IcAgent
       remaining = deadline - Process.clock_gettime(Process::CLOCK_MONOTONIC)
       raise TimeoutError, 'Expired before submission' unless remaining.positive?
 
-      TypedReceipt.new(sender.submit_update(target, method, bytes, returns, route, binary: true,
-                                            timeout: remaining, cancelled: opts.cancelled), context)
-    rescue UnknownOutcomeError => e
-      raise unless context && e.request_id
-
-      raise e.send(:with_recovery_context, context), cause: nil
+      receipt = sender.send(:run_submission, target, method, bytes, returns, route,
+                            remaining, true, opts.cancelled, context)
+      TypedReceipt.new(receipt, context)
     end
 
     def resume_update(name, request_id:)

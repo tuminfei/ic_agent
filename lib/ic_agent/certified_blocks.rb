@@ -13,16 +13,14 @@ module IcAgent
         # Archive callbacks are untrusted. Never sign their queries as the caller.
         copy.identity = Identity.anonymous
         reader = BudgetReader.new(copy, bytes)
-        ChainReplay.new(reader, @id).replay(count: count, bytes: bytes, requests: requests)
+        verifier = copy.send(:certification)
+        ChainReplay.new(reader, @id, verifier).replay(count: count, bytes: bytes, requests: requests)
       end
 
       # Count every Candid reply, including callback metadata, before decoding.
       class BudgetReader
-        attr_reader :root_key
-
         def initialize(agent, bytes)
           @agent = agent
-          @root_key = agent.root_key.dup.freeze
           @remaining = bytes
         end
 
@@ -42,7 +40,8 @@ module IcAgent
       class ChainReplay
         Error = VerificationError
 
-        def initialize(agent, ledger)
+        def initialize(agent, ledger, verifier)
+          @verifier = verifier
           @agent = agent
           @ledger = ledger
         end
@@ -113,7 +112,7 @@ module IcAgent
           raise Error, 'Ambiguous tip labels' unless labels.each_cons(2).all? { |a, b| a < b }
           certificate = IcAgent::Certification.decode(cert, max_items: 16_384)
           root = IcAgent::Certificate.reconstruct(tree)
-          IcAgent::Certification.new(@agent.root_key).certified_data!(certificate, @ledger, root)
+          @verifier.certified_data!(certificate, @ledger, root)
           wrapper = IcAgent::CBOR::Tagged.new(55_799, { 'tree' => tree })
           raw, hash = %w[last_block_index last_block_hash].map do |key|
             status, value = IcAgent::Certificate.lookup_result([key], wrapper)

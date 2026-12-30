@@ -743,8 +743,9 @@ The ledger fee uses `ledger_fee_asset` and the gas estimate uses `fee_asset`. SO
 blocked. Use `deposit_status` for SOL. Results retain the DID variants.
 A preview always has `executable: false`. It reports the ledger fee separately
 from Minter estimates. Ethereum gas is priced in ckETH. The ERC-20 path
-checks the Minter and orchestrator. Quotes do not validate address ownership,
-non-Ethereum address syntax, funds, allowances or final costs. Never use a
+checks the Minter and orchestrator. Starting in 1.10, previews [check address
+syntax](migration.md#1100-development) before any queries. They cannot establish
+ownership, available funds, allowances or final costs. Never use a
 preview as payment instructions. External deposits may require a separately
 signed wallet transaction. No new bridge writes are provided.
 

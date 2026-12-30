@@ -23,5 +23,7 @@ Dir.mktmpdir do |dir|
   File.open(File.join(dir, 'ckbtc.did'), 'ab') { |f| f.write("\n") }
   File.delete(File.join(dir, 'index.did'))
   check.call(5)
+  File.write(File.join(dir, 'unexpected.did'), 'service : {}')
+  check.call(6)
 end
 puts 'PASS directory, contracts, DID bytes and drift'

@@ -28,6 +28,7 @@ class ExampleRepository
 end
 
 class ResumeUpdate
+  def inspect: () -> String
   def initialize: (repository: ExampleRepository, actor: IcAgent::Actor, key: String) -> void
   def call: (Integer) -> void
 end

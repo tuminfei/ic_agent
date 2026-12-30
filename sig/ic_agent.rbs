@@ -746,6 +746,7 @@ end
 
 module IcAgent
   class UnknownOutcomeError
+    def with_request_id: (String id) -> instance
     def recovery_record: (key: String) -> String
   end
 end

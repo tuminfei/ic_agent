@@ -72,7 +72,7 @@ RSpec.describe 'Pinned public queries' do
       reader = catalog.bridges.for_asset(catalog.assets.fetch(symbol))
       case symbol
       when 'ckSOL'
-        answers['get_minter_info']['withdrawal_fee'] = 3
+        answers['get_minter_info']['withdrawal_fee'] = 13
         answers['deposit_sol_status'] = :unknown
         expect(reader.deposit_status(1)).to eq(:unknown)
         expect { reader.withdrawal_status(1) }.to raise_error(IcAgent::ProtocolError)
@@ -80,8 +80,8 @@ RSpec.describe 'Pinned public queries' do
         answers['withdrawal_status'] = []
         expect(reader.withdrawal_status(1)).to eq([])
       else
-        fee = symbol == 'ckBTC' ? { 'bitcoin_fee' => 2, 'minter_fee' => 2 } :
-          { 'Ok' => { 'dogecoin_fee' => 2, 'minter_fee' => 2 } }
+        fee = symbol == 'ckBTC' ? { 'bitcoin_fee' => 3, 'minter_fee' => 4 } :
+          { 'Ok' => { 'dogecoin_fee' => 5, 'minter_fee' => 6 } }
         answers.merge!('get_known_utxos' => [], 'get_deposit_fee' => 10, 'estimate_withdrawal_fee' => fee,
                        'retrieve_btc_status_v2' => :btc, 'retrieve_doge_status' => :doge)
         expect(reader.known_utxos(account)).to eq([])
@@ -91,7 +91,10 @@ RSpec.describe 'Pinned public queries' do
       end
       address = { 'ckETH' => '0x' + '1' * 40, 'ckSOL' => '1' * 32,
                   'ckBTC' => '1BoatSLRHtKNngkdXEeobR76b53LETtpyT', 'ckDOGE' => 'D5EQRCnPMXmRvUoZwC7gu7fYspean3PQ9a' }
-      expect(reader.preview_withdrawal(amount: 10, recipient: address.fetch(symbol))).to include(executable: false)
+      estimate = { 'ckBTC' => 7, 'ckDOGE' => 11, 'ckSOL' => 13, 'ckETH' => 42 }
+      plan = reader.preview_withdrawal(amount: 100, recipient: address.fetch(symbol))
+      expect(plan).to include(executable: false, estimated_bridge_fee: estimate.fetch(symbol), fee_asset: symbol,
+                              ledger_fee: 2, ledger_fee_asset: symbol)
     end
   end
 
