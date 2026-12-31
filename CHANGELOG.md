@@ -1,5 +1,16 @@
 # Changes
 
+## 1.13.0 (unreleased)
+
+- Read advisory asset inventories using separate pinned DIDs. Verify exact
+  static-site paths, identity-encoded HTTP 200 and sequential 206 responses.
+- Add temporary-file Ledger replay, scoped recovery journals, aggregate
+  metrics, indexed async results and one-use wallet approval objects.
+- Extend Bitcoin snapshots, EVM and Solana request plans, governance cursors,
+  subnet counter decoding and AI session limits.
+- Add CLI drift reporting, portable fixtures and 20 offline examples.
+  See [migration](docs/migration.md#upgrading-from-1120) and [local validation](docs/v1.13-evidence.md).
+
 ## 1.12.0
 
 - Add experimental certified identities, a bounded GET gateway and wallet request verification.

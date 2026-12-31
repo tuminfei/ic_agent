@@ -21,7 +21,7 @@ Gem::Specification.new do |spec|
   spec.metadata['documentation_uri'] = 'https://tuminfei.github.io/ic_agent/'
 
   spec.files = Dir.chdir(__dir__) do
-    Dir['exe/ic-agent', 'lib/**/*.rb', 'lib/ic_agent/public_canisters/registry/*.did', 'lib/ic_agent/interfaces/*.json', 'docs/protocol/public-canisters-1.9.json', 'sig/**/*.rbs', 'README.md', 'LICENSE.txt'].sort
+    Dir['exe/ic-agent', 'lib/**/*.rb', 'lib/ic_agent/assets/*.did', 'lib/ic_agent/public_canisters/registry/*.did', 'lib/ic_agent/interfaces/*.json', 'docs/protocol/public-canisters-1.9.json', 'sig/**/*.rbs', 'README.md', 'LICENSE.txt'].sort
   end
   spec.bindir = 'exe'
   spec.executables = ['ic-agent']

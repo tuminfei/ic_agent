@@ -24,7 +24,7 @@ RSpec.describe IcAgent::Instrumentation do
                                                 IcAgent::HttpTransport::Response.new(200, {}, body))
     agent = IcAgent::Agent.new(IcAgent::Identity.anonymous, client, observer: events.method(:push), verify_query_signatures: false)
     expect(agent.query_many([[id, 'private', '4449444c0000']]).first.value).to eq('ok')
-    expect(events.map { |e| e[:phase] }).to eq(%i[queue http retry http decode])
+    expect(events.map { |e| e[:phase] }).to eq(%i[queue sign http retry http decode])
     events.each do |event|
       expect(event.keys).to contain_exactly(:phase, :seconds, :completed)
       expect(event).to be_frozen

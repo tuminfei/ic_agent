@@ -16,6 +16,9 @@ out = {}
 for name, typ, value in [
     ("large", T.Vec(T.Nat8), [173] * (1 << 20)),
     ("variant", variant, {"Ok": [42]}),
+    ("u64", T.Nat64, 2**64-1), ("i32", T.Int32, -(2**31)),
+    ("flag", T.Bool, True), ("empty_blob", T.Vec(T.Nat8), []),
+    ("optional", T.Opt(T.Nat32), []), ("ticks", T.Vec(T.Nat64), [0, 2**63]),
     ("empty", None, None), ("unicode", T.Text, "測試🚀"), ("int", T.Int64, -129),
     ("nested", T.Opt(T.Vec(T.Nat32)), [[0, 42]]),
     ("record", T.Record({"n": T.Nat32, "text": T.Text}), {"n": 7, "text": "ruby"}),
@@ -24,7 +27,7 @@ for name, typ, value in [
     data = encode([] if typ is None else [{"type": typ, "value": value}])
     if typ:
         decoded = decode(data, [typ])[0]["value"]
-        assert (list(decoded) if name in ("blob", "large") else decoded) == value, name
+        assert (list(decoded) if name in ("blob", "large", "empty_blob") else decoded) == value, name
     req = dict(request_type="query", method_name="echo", ingress_expiry=1700000000000000000,
                canister_id=bytes([1]), sender=bytes([4]), arg=data)
     out[name] = [str(len(data)) if name == "large" else data.hex(), to_request_id(req).hex()]

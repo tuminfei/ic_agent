@@ -1,4 +1,4 @@
-use ic_http_certification::{HttpRequest, HttpResponse};
+use ic_http_certification::{HttpRequest, HttpResponse, StatusCode};
 use ic_response_verification::verify_request_response_pair;
 
 // Test-only. Never read the trust root or clock from an HTTP response.
@@ -15,7 +15,15 @@ fn main() {
         HttpRequest::get(path)
             .with_headers(vec![("Accept".into(), "text/plain".into())])
             .build(),
-        HttpResponse::ok(hex::decode(body).unwrap(), headers).build(),
+        HttpResponse::builder()
+            .with_status_code(if std::env::args().nth(1).as_deref() == Some("206") {
+                StatusCode::PARTIAL_CONTENT
+            } else {
+                StatusCode::OK
+            })
+            .with_body(hex::decode(body).unwrap())
+            .with_headers(headers)
+            .build(),
         &hex::decode(id).unwrap(),
         now as u128,
         300_000_000_000,

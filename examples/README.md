@@ -1,12 +1,12 @@
 # Ruby SDK examples
 
 Start with the [SDK guide](../docs/sdk-guide.md) or return to the [project README](../README.md).
-Run commands from the v1.12.0 checkout with CRuby 3.4 or later and the frozen bundle.
+Run commands from the v1.13.0 development checkout with CRuby 3.4 or later and the frozen bundle.
 No wallets, private keys, model downloads or production credentials are needed.
 
 ## Offline
 
-Run all 57 offline examples with `bundle exec ruby test/examples.rb`. For one example use
+Run all 77 offline examples with `bundle exec ruby test/examples.rb`. For one example use
 `bundle exec ruby examples/offline/candid.rb`, replacing the path as needed.
 Each script checks its result before printing it. None sends requests.
 
@@ -118,6 +118,31 @@ The following examples use synthetic data or build requests locally. No funds or
 - [Solana balance](offline/solana_balance.rb)
 - [Solana status](offline/solana_status.rb)
 
+
+## New in 1.13.0
+
+These offline programs use synthetic inputs and never submit requests.
+
+- [batch cancelled](offline/batch_cancelled.rb)
+- [btc reorg](offline/btc_reorg.rb)
+- [btc tip](offline/btc_tip.rb)
+- [ckbtc pending](offline/ckbtc_pending.rb)
+- [context limit](offline/context_limit.rb)
+- [did drift](offline/did_drift.rb)
+- [ethereum ledgers](offline/ethereum_ledgers.rb)
+- [evm fee history](offline/evm_fee_history.rb)
+- [generate types](offline/generate_types.rb)
+- [governance cursor](offline/governance_cursor.rb)
+- [key plan](offline/key_plan.rb)
+- [ledger spool](offline/ledger_spool.rb)
+- [legacy profile](offline/legacy_profile.rb)
+- [metrics summary](offline/metrics_summary.rb)
+- [model output](offline/model_output.rb)
+- [range budget](offline/range_budget.rb)
+- [site profile](offline/site_profile.rb)
+- [solana account](offline/solana_account.rb)
+- [solana slot](offline/solana_slot.rb)
+- [wallet preview](offline/wallet_preview.rb)
 
 ## New in 1.12.0
 

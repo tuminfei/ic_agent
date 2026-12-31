@@ -46,6 +46,12 @@ fn main() {
     for (name, arg) in [
         ("variant", encode_one(Reply::Ok(Some(42)))),
         ("large", encode_one(vec![0xadu8; 1 << 20])),
+        ("u64", encode_one(u64::MAX)),
+        ("i32", encode_one(i32::MIN)),
+        ("flag", encode_one(true)),
+        ("empty_blob", encode_one(Vec::<u8>::new())),
+        ("optional", encode_one(None::<u32>)),
+        ("ticks", encode_one(vec![0u64, 1u64 << 63])),
         ("empty", encode_args(())),
         ("unicode", encode_one("測試🚀")),
         ("int", encode_one(-129i64)),

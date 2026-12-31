@@ -117,3 +117,25 @@ waves.sort.each do |kind, batches|
     puts "overlap-half-service-#{service}% #{kind} 4 1000 #{reads}"
   end
 end
+
+# A fixed scheduling cost differs from proportional speedup. Model removing
+# up to one half of a typical read from follower readiness (e.g. a worker
+# handoff), without moving the leader or extending its actual HTTP duration.
+waves.sort.each do |kind, batches|
+  times = batches.flatten(1).map { |_, start, finish| finish - start }.sort
+  saving = (times.fetch(499) + times.fetch(500)) / 4.0
+  reads = batches.sum do |wave|
+    first = wave.map(&:first).min
+    finish = -Float::INFINITY
+    wave.sort_by(&:first).count do |ready, started, ended|
+      raise 'Invalid span' unless ready <= started && started <= ended
+
+      arrival = [first, ready - saving].max
+      next false if arrival < finish
+
+      finish = arrival + (ended - started)
+      true
+    end
+  end
+  puts "fixed-handoff #{kind} 4 1000 #{reads} saving_seconds=#{saving}"
+end

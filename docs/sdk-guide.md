@@ -1139,3 +1139,145 @@ bundle exec ic-agent assets diff public manifest.json
 
 DID checks report wire type encodings and call modes. Review changed methods
 for compatibility in both directions before regenerating clients.
+
+## Working with 1.13.0
+
+These interfaces are available from the development checkout. See the
+[migration notes](migration.md#upgrading-from-1120) before changing a service.
+
+### Read an inventory and verify a file
+
+Use the exact DID bytes from a trusted deployment record. The selector
+compares them with the packaged interfaces. It rejects unknown revisions.
+Alternatively, configure `:legacy` or `:static_site` explicitly.
+
+```ruby
+profile = IcAgent::CertifiedAssets::Inventory.profile_for(trusted_did)
+inventory = IcAgent::CertifiedAssets::Inventory.new(
+  agent, canister_id: site_id, profile: profile
+)
+version = inventory.version
+rows = inventory.entries(max_pages: 32, max_items: 10_000)
+rules = inventory.redirects if profile == :static_site
+```
+
+The anonymous, signature-verified queries read a version and advisory data.
+The inventory is paginated and can change during traversal. Never use it as
+proof of file contents or as permission to delete files. Confirm the deployed
+version against your own release records. The legacy interface uses numeric
+offsets. Static sites continue after the previous key. Both need an empty
+last page. A scan allows 16 MiB of Candid replies within 30 seconds.
+
+For the [static-site 1.1.0 interface](https://github.com/dfinity/certified-assets/blob/v1.1.0/certified-assets.did),
+request a public identity-encoded resource by its exact path.
+
+```ruby
+gateway = IcAgent::HttpGateway.new(agent, canister_id: site_id)
+body = gateway.download_site('/docs/', max_bytes: 8 << 20, max_calls: 32, timeout: 30)
+```
+
+This profile verifies the exact path and the certified response. It does
+not authenticate arbitrary request headers or input parameters. It requires
+a certified content type and SHA-256 ETag. A 206 response must certify
+Content-Range. All pieces must agree on the representation and cover the
+entire object. Bytes are returned in memory only after the final hash check.
+The maximum configurable file size is 64 MiB. Unsupported expressions,
+compressed representations, callbacks, redirects, HEAD and conditional
+requests are outside this profile. Never retry a failed proof under another profile.
+
+For local planning use `CertifiedAssets.diff(directory, manifest: trusted_hashes)`.
+The manifest maps paths to lowercase SHA-256 hex strings. To check an
+application-authenticated journal use `CertifiedAssets.resume_plan(plan, key,
+network: network, canister_id: site_id, batch: batch, journal: journal)`.
+Its string keys are network, canister, batch, key, sha256, chunk_size and
+confirmed. The result enumerates missing indices. Neither operation writes.
+
+### Replay verified Ledger history
+
+```ruby
+ledger.sync_verified(checkpoint, network: 'ic', storage: :temporary_file,
+                     page_size: 100, max_blocks: 10_000, requests: 250) do |block, position|
+  repository.transaction do
+    repository.save_block(block)
+    repository.save_checkpoint(position)
+  end
+end
+```
+
+Here `repository` is your transactional store. Start with a nil checkpoint.
+Temporary storage is anonymous, capped at eight times the input byte budget
+and released on exit. Reserve disk space and protect the temporary directory.
+The SDK verifies the chain before calling the block, rechecks each record
+on read and keeps the checkpoint format unchanged. Stop and reconcile a fork.
+Never change the network name or trusted root to make a checkpoint fit.
+
+### Monitor and gather queries
+
+```ruby
+metrics = IcAgent::Metrics.new
+client = IcAgent::Client.new(observer: metrics)
+agent = IcAgent::Agent.new(identity, client, observer: metrics)
+pool = IcAgent::QueryPool.new(concurrency: 4, capacity: 32)
+begin
+  tasks = ids.map { |id| agent.query_async(id, 'get', '4449444c0000', pool: pool) }
+  results = IcAgent::QueryPool.gather(tasks, timeout: 5)
+ensure
+  pool.close
+end
+summary = metrics.snapshot
+```
+
+Each outcome has an index and either a value or an error. The single
+deadline bounds waiting. Outstanding work may continue until cancelled.
+A local cancellation does not cancel an on-chain update. Keep the original
+request ID. Metrics provide counts, failures, total seconds and maximum
+duration per phase. Durations may overlap. Do not add nested phases.
+Export these fixed fields to your own monitoring system without arguments.
+
+### Inspect public services
+
+Use `directory.bitcoin(network: :mainnet).snapshot(address: address)` to
+retain a tip with a UTXO set. `IcAgent::PublicCanisters::Bitcoin.changes(old, current)`
+reports observed changes. A higher tip alone cannot establish ancestry.
+Read NNS pages with `directory.each_proposal(max_pages: 5, limit: 20)`.
+
+```ruby
+plan = directory.evm_fee_history_request(number: block, count: 10,
+                                         percentiles: [25, 75], max_cycles: cap)
+# Your authorized proxy supplies the Candid reply.
+outcome = directory.rpc_result(plan, reply_bytes)
+```
+
+Keep `:inconsistent` provider results and `:error` replies separate from
+`:ok`. The same adapter handles Solana account and slot plans. The
+`exchange_rate_result(plan, reply_bytes, max_age: 120)` adapter checks the
+requested asset pair and time window of a successful XRC quote. Preserve
+upstream errors. Decoding cannot prove origin, payment or settlement.
+
+### Keep approval and model output separate
+
+Use `delegated.remaining_ns` for display only. The SDK checks delegation
+at signing. `call.approve(timeout: 60) { |preview| review_exact_call(preview) }`
+requires an explicit true decision by your application. Compare the sender,
+target, method and SHA-256 of independently inspected arguments. The returned
+object allows a single `request(permissions)` or can be closed unused.
+Hand the request to your separately authenticated wallet channel. A consent
+message does not authorize submission.
+
+For a tool-free message, `IcAgent::AI.structured_output(message, schema:
+{ 'total' => :integer })` checks exact keys and scalar types. Supported
+types are integer, string and boolean. A session awaiting tool results accepts
+`session.tool_results('call-id' => 'application-supplied result')` once for
+the complete set of outstanding IDs. Check every input before acting. No tool
+is dispatched by the SDK. Require separate approval for all side effects.
+
+### Detect interface drift in CI
+
+```sh
+ic-agent did diff old.did current.did --fail-on-change
+ic-agent generate current.did --class LedgerClient --output generated --rbs
+ic-agent generate current.did --class LedgerClient --output generated --check
+```
+
+The diff flag exits with status 1 on structural changes. Review the JSON
+before regenerating. Both generation commands check the same Ruby/RBS pair.

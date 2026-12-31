@@ -11,6 +11,9 @@ RSpec.describe 'Rust and Python portable vectors' do
     'nested' => [types.opt(types.vec(types.nat32)), [[0, 42]]],
     'record' => [types.record('n' => types.nat32, 'text' => types.text), { 'n' => 7, 'text' => 'ruby' }],
     'variant' => [types.variant('Ok' => types.opt(types.nat32), 'Err' => types.text), { 'Ok' => [42] }],
+    'u64' => [types.nat64, 2**64 - 1], 'i32' => [types.int32, -(2**31)],
+    'flag' => [types.bool, true], 'empty_blob' => [types.blob, ''.b],
+    'optional' => [types.opt(types.nat32), []], 'ticks' => [types.vec(types.nat64), [0, 2**63]],
     'large' => [types.blob, "\xad".b * (1 << 20)],
     'blob' => [types.blob, [0, 128, 255].pack('C*')]
   }.each do |name, (type, value)|

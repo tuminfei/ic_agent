@@ -22,7 +22,11 @@ module IcAgent
       end
 
       # Do not expose partial results from an inconsistent snapshot.
-      def utxos(address:, min_confirmations: 6, max_pages: 8, max_items: 10_000)
+      def utxos(**options)
+        snapshot(**options).fetch(:outputs).dup
+      end
+
+      def snapshot(address:, min_confirmations: 6, max_pages: 8, max_items: 10_000)
         args = request(address, min_confirmations)
         unless max_pages.is_a?(Integer) && max_pages.between?(1, 64) && max_items.is_a?(Integer) && max_items.between?(1, 100_000)
           raise ArgumentError, 'Invalid Bitcoin budget'
@@ -46,7 +50,10 @@ module IcAgent
             outputs[point] = row
           end
           cursor = page.fetch('next_page')
-          return outputs.values if cursor.empty?
+          if cursor.empty?
+            return Ractor.make_shareable({ address: address.dup, network: :mainnet, confirmations: min_confirmations,
+                                           height: tip.first, hash: tip.last, outputs: outputs.values })
+          end
           token = cursor.first
           unless cursor.size == 1 && token.size.between?(1, 4096) && !seen[token] && !page.fetch('utxos').empty?
             raise ProtocolError, 'Invalid Bitcoin pagination'
@@ -56,6 +63,26 @@ module IcAgent
           filter = { 'page' => token }
         end
         raise ProtocolError, 'Bitcoin page limit'
+      end
+
+      # A higher tip alone does not prove ancestry. These are observed
+      # differences, never settlement or a guarantee against deeper reorgs.
+      def self.changes(previous, current)
+        %i[address network confirmations].each do |field|
+          raise ArgumentError unless previous.fetch(field) == current.fetch(field)
+        end
+        raise ArgumentError unless previous.fetch(:network) == :mainnet
+        before, after = [previous, current].map do |snapshot|
+          rows = snapshot.fetch(:outputs)
+          index = rows.to_h { |row| [row.fetch('outpoint'), row] }
+          raise ProtocolError unless rows.size == index.size
+          index
+        end
+        old = previous.fetch(:height)
+        height = current.fetch(:height)
+        fork = height < old || (height == old && previous.fetch(:hash) != current.fetch(:hash))
+        { reorg_detected: fork, added: (after.keys - before.keys).map { |k| after.fetch(k) },
+          removed: (before.keys - after.keys).map { |k| before.fetch(k) } }
       end
 
       private

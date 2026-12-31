@@ -23,6 +23,21 @@ module IcAgent
       count.times.lazy.reject { |index| seen.key?(index) }
     end
 
+    # The caller owns the journal and must authenticate it before use.
+    def self.resume_plan(plan, key, network:, canister_id:, batch:, journal:)
+      raise ArgumentError unless network.is_a?(String) && network.match?(/\A[a-zA-Z0-9_.-]{1,64}\z/)
+      raise ArgumentError unless batch.is_a?(Integer) && batch >= 0 && journal.is_a?(Hash)
+
+      id = Principal.from_str(canister_id).to_str
+      raise ArgumentError if id == 'aaaaa-aa'
+      file = plan.chunks.fetch(key)
+      scope = { 'network' => network, 'canister' => id, 'batch' => batch, 'key' => key,
+                'sha256' => file.fetch(:sha256), 'chunk_size' => file.fetch(:size) }
+      raise VerificationError unless scope.all? { |field, value| value.eql?(journal[field]) }
+
+      missing_chunks(plan, key, sha256: file[:sha256], size: file[:size], confirmed: journal.fetch('confirmed'))
+    end
+
     def initialize(gateway)
       raise ArgumentError unless gateway.instance_of?(HttpGateway)
       @gateway = gateway
@@ -75,5 +90,118 @@ module IcAgent
                                  path.match?(%r{\A(?:/[A-Za-z0-9_.-]+)+\z}) && !path.split('/').intersect?(%w[. ..])
     end
     private_class_method :validate
+  end
+end
+
+module IcAgent
+  class CertifiedAssets
+    # Advisory, read-only inventory. Remote metadata is never promoted to a
+    # trusted digest or used as authorization to mutate a deployment.
+    class Inventory
+      # Only accept exact bytes from the caller's independently verified DID.
+      # A method failure must never trigger a different adapter.
+      def self.profile_for(did)
+        raise ArgumentError unless did.is_a?(String) && did.bytesize <= 1 << 20
+
+        %i[legacy static_site].find do |profile|
+          File.binread(File.join(__dir__, "assets/#{profile}.did")) == did.b
+        end || raise(ProtocolError, 'Unknown asset DID')
+      end
+
+      def initialize(agent, canister_id:, profile:)
+        raise ArgumentError unless agent.instance_of?(Agent) && agent.verify_query_signatures?
+        raise ArgumentError unless %i[legacy static_site].include?(profile)
+
+        @reader = agent.send(:operation_copy)
+        @reader.identity = Identity.anonymous
+        @id = Principal.from_str(canister_id).to_str.freeze
+        raise ArgumentError if @id == 'aaaaa-aa'
+
+        @profile = profile
+        @schema = Ast::Compiler.compile(File.read(File.join(__dir__, "assets/#{profile}.did")))
+      end
+
+      def version
+        @profile == :legacy ? query('api_version') : query('version')
+      end
+
+      def entries(max_pages: 32, max_items: 10_000)
+        collect_pages(false, max_pages, max_items)
+      end
+
+      def redirects(max_pages: 32, max_items: 10_000)
+        raise ProtocolError unless @profile == :static_site
+
+        collect_pages(true, max_pages, max_items)
+      end
+
+      def inspect
+        '#<IcAgent::CertifiedAssets::Inventory>'
+      end
+
+      private
+
+      def collect_pages(rules, pages, limit)
+        raise ArgumentError unless pages.is_a?(Integer) && pages.between?(1, 128)
+        raise ArgumentError unless limit.is_a?(Integer) && limit.between?(1, 10_000)
+
+        result = []
+        seen = {}
+        cursor = []
+        budget = { bytes: 16 << 20, deadline: Process.clock_gettime(Process::CLOCK_MONOTONIC) + 30 }
+        pages.times do
+          page = if rules
+                   query('get_redirect_rules', result.length, budget: budget)
+                 elsif @profile == :legacy
+                   query('list', { 'start' => [result.length], 'length' => [500] }, budget: budget)
+                 else
+                   query('get_asset_details', cursor, budget: budget)
+                 end
+          return Ractor.make_shareable(result) if page.empty?
+          raise ProtocolError, 'Inventory size' if page.size > limit - result.size
+
+          unless rules
+            page.each do |row|
+              key = row.fetch('key')
+              CertifiedAssets.send(:validate, key)
+              raise ProtocolError, 'Invalid inventory cursor' if seen[key] || (@profile == :static_site && cursor.first && key <= cursor.first)
+
+              seen[key] = true
+              cursor = [key]
+              encodings = {}
+              row.fetch('encodings').each do |entry|
+                encoding = entry['encoding'] || entry.fetch('content_encoding')
+                digest = entry.fetch('sha256')
+                digest = digest.first if @profile == :legacy
+                raise ProtocolError, 'Invalid encoding' if encodings[encoding] || (digest && digest.size != 32)
+
+                encodings[encoding] = true
+              end
+            end
+          end
+          result.concat(page)
+        end
+        raise ProtocolError, 'Inventory page limit'
+      end
+
+      def query(name, *values, budget: nil)
+        inputs, outputs, mode = @schema.fetch(name)
+        raise ProtocolError unless mode == 'query' && inputs.size == values.size
+
+        args = inputs.zip(values).map { |t, v| { type: t, value: v } }
+        timeout = budget ? budget[:deadline] - Process.clock_gettime(Process::CLOCK_MONOTONIC) : 30
+        raise TimeoutError unless timeout.positive?
+
+        reply = @reader.query_bytes(@id, name, Candid.encode_bytes(args), timeout: timeout)
+        if budget
+          budget[:bytes] -= reply.bytesize
+          raise ProtocolError, 'Inventory budget exhausted' if budget[:bytes].negative?
+          raise TimeoutError if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= budget[:deadline]
+        end
+        raise ProtocolError, 'Inventory reply too large' if reply.bytesize > 2 << 20
+
+        Candid.decode_bytes(reply, outputs, exact_arity: true).first.fetch('value')
+      end
+    end
   end
 end

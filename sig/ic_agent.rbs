@@ -111,6 +111,7 @@ module IcAgent
   end
 
   class DelegateIdentity
+    def remaining_ns: () -> Integer
     attr_reader identity: Identity | ExternalIdentity
     attr_reader delegations: Array[Hash[String, untyped]]
     attr_reader der_pubkey: String
@@ -259,7 +260,7 @@ module IcAgent
       def initialize: (Agent, String) -> void
     end
     class Ledger < Service
-      def sync_verified: (Hash[String, untyped]?, network: String, ?max_blocks: Integer, ?page_size: Integer, ?bytes: Integer, ?requests: Integer) { (untyped, Hash[String, untyped]) -> untyped } -> Hash[String, untyped]
+      def sync_verified: (Hash[String, untyped]?, network: String, ?storage: :memory | :temporary_file, ?max_blocks: Integer, ?page_size: Integer, ?bytes: Integer, ?requests: Integer) { (untyped, Hash[String, untyped]) -> untyped } -> Hash[String, untyped]
       def certified_blocks: (count: Integer, ?bytes: Integer, ?requests: Integer) -> Array[[Integer, untyped]]
       def balance_of: (Account) -> Integer
       def metadata: () -> Array[untyped]
@@ -590,7 +591,7 @@ module IcAgent
     def wait: (?timeout: Numeric, ?delay: Numeric, ?cancelled: ^() -> bool) -> untyped
   end
 
-  type observer = ^(Hash[Symbol, untyped]) -> void
+  type observer = Metrics | ^(Hash[Symbol, untyped]) -> void
   module Instrumentation
     def self.measure: [A] (observer?, Symbol) { () -> A } -> A
     def self.emit: (observer, Symbol, Float, bool) -> untyped
@@ -889,7 +890,8 @@ module IcAgent
 
   module AI
     class Session
-      def initialize: (Client, model: String, max_turns: Integer, max_cycles: Integer, ?timeout: Numeric) -> void
+      def tool_results: (Hash[String, String]) -> nil
+      def initialize: (Client, model: String, max_turns: Integer, max_cycles: Integer, ?context_bytes: Integer, ?timeout: Numeric) -> void
       attr_reader remaining: Integer
       attr_reader turns: Integer
       def prompt: (String, ?max_cycles: Integer) -> PublicCanisters::ProxyRequest
@@ -898,5 +900,82 @@ module IcAgent
       def inspect: () -> String
       def to_s: () -> String
     end
+  end
+end
+
+module IcAgent
+  class Metrics
+    def initialize: () -> void
+    def call: (Hash[Symbol, untyped]) -> nil
+    def snapshot: () -> Hash[Symbol, Hash[Symbol, Numeric]]
+  end
+end
+
+module IcAgent
+  class HttpGateway
+    def download_site: (String, ?max_bytes: Integer, ?max_calls: Integer, ?timeout: Numeric) -> String
+  end
+  class CertifiedAssets
+    class Inventory
+      def initialize: (Agent, canister_id: String, profile: :legacy | :static_site) -> void
+      def version: () -> (Integer | Hash[String, Integer])
+      def entries: (?max_pages: Integer, ?max_items: Integer) -> Array[Hash[String, untyped]]
+      def redirects: (?max_pages: Integer, ?max_items: Integer) -> Array[Hash[String, untyped]]
+      def inspect: () -> String
+    end
+  end
+  class SignerCall
+    def preview: () -> Hash[Symbol, String | Integer]
+    def approve: (?timeout: Integer) { (Hash[Symbol, String | Integer]) -> bool } -> Approval
+    class Approval
+      def request: (Hash[String, untyped]) -> Hash[String, untyped]
+      def close: () -> nil
+      def inspect: () -> String
+    end
+  end
+  class PublicCanisters
+    def evm_fee_history_request: (number: Integer, count: Integer, ?percentiles: Array[Integer], max_cycles: Integer) -> ProxyRequest
+    def solana_slot_request: (max_cycles: Integer) -> ProxyRequest
+    def solana_account_request: (address: String, max_cycles: Integer) -> ProxyRequest
+    def rpc_result: (ProxyRequest, String) -> Hash[Symbol, untyped]
+    class Bitcoin
+      def snapshot: (address: String, ?min_confirmations: Integer, ?max_pages: Integer, ?max_items: Integer) -> Hash[Symbol, untyped]
+      def self.changes: (Hash[Symbol, untyped], Hash[Symbol, untyped]) -> Hash[Symbol, untyped]
+    end
+  end
+  module Standards
+    class Management
+      def ecdsa_key_request: (name: String, curve: :secp256k1 | :secp256r1, path: Array[String], max_cycles: Integer) -> ProxyPlan
+      def subnet_counters: (ProxyPlan, String) -> Hash[String, Integer]
+    end
+  end
+  class QueryPool
+    def self.gather: (Array[Handle], timeout: Numeric) -> Array[Hash[Symbol, untyped]]
+  end
+  module AI
+    def self.structured_output: (Hash[String, untyped], schema: Hash[String, Symbol]) -> Hash[String, String | Integer | bool]
+  end
+end
+module IcAgent
+  class PublicCanisters
+    def exchange_rate_result: (ProxyRequest, String, max_age: Integer, ?now: Integer) -> Hash[String, untyped]
+    def each_proposal: (max_pages: Integer, ?limit: Integer, ?statuses: Array[Integer]) { (Hash[String, untyped]) -> void } -> Integer?
+                    | (max_pages: Integer, ?limit: Integer, ?statuses: Array[Integer]) -> Enumerator[Hash[String, untyped], Integer?]
+  end
+end
+module IcAgent
+  class CertifiedAssets
+    def self.resume_plan: (Plan, String, network: String, canister_id: String, batch: Integer, journal: Hash[String, untyped]) -> Enumerator::Lazy[Integer, untyped]
+    class Inventory
+      def self.profile_for: (String) -> (:static_site | :legacy)
+    end
+  end
+end
+module IcAgent
+  class PublicCanisters
+    def evm_transaction_count_request: (address: String, number: Integer, max_cycles: Integer) -> ProxyRequest
+    def solana_token_balance_request: (address: String, max_cycles: Integer) -> ProxyRequest
+    def solana_signatures_request: (address: String, before: String, max_cycles: Integer, ?limit: Integer) -> ProxyRequest
+    def solana_transaction_request: (signature: String, max_cycles: Integer) -> ProxyRequest
   end
 end

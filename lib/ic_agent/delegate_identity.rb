@@ -38,6 +38,12 @@ module IcAgent
       @identity.sign(msg)
     end
 
+    # Informational only. Signing still verifies every delegation and target.
+    def remaining_ns
+      expiry = @delegations.map { |link| link.fetch('delegation').fetch('expiration') }.min
+      [expiry - @clock.call, 0].max
+    end
+
     def sender
       Principal.self_authenticating(@der_pubkey)
     end

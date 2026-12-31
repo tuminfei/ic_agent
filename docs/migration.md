@@ -452,3 +452,22 @@ Store the entire JSON checkpoint from `sync_verified` in the same transaction
 as the imported block. Older height-only cursors lack proof and scope.
 Keep a copy of the old cursor during migration. See the
 [production guide](production-guide.md) and [usage guide](sdk-guide.md#working-with-1120).
+
+## Upgrading from 1.12.0
+
+The development build retains CRuby 3.4+, existing byte arrays and the
+default in-memory Ledger path. Observers now receive a `sign` phase for
+online request signing. Allow extra phase names in event consumers.
+AI sessions account for message bytes as well as cycles and turns. Supply
+`context_bytes:` explicitly for smaller limits. Tool IDs are unique within
+a session. A tool result requires a matching outstanding ID.
+
+Static-site response certification is an explicit API. Continue using
+`HttpGateway#get` for the original full-request profile. Do not call
+`download_site` to recover from a failed proof. See the
+[development guide](sdk-guide.md#working-with-1130).
+
+To roll back, stop new submissions, drain workers and preserve signed request
+IDs, sender, network, root and route. Reconcile pending requests before
+changing the deployment. Persist ordinary checkpoints only. Spool files are
+private to a single call and cannot be used for recovery across restarts.

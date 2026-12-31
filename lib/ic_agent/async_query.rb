@@ -268,3 +268,34 @@ module IcAgent
     end
   end
 end
+
+module IcAgent
+  class QueryPool
+    # Return one outcome per original index. Waiting never resubmits or
+    # cancels work. A timed-out handle can be observed again by its owner.
+    def self.gather(handles, timeout:)
+      pending = checked_handles(handles)
+      deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + CallOptions.new(timeout: timeout).timeout
+      pending.each_with_index.map do |handle, index|
+        remaining = deadline - Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        value = remaining.positive? ? handle.value(timeout: remaining) : handle.send(:completed_value)
+        { index: index, value: value }.freeze
+      rescue Error, ArgumentError => e
+        { index: index, error: e }.freeze
+      end.freeze
+    end
+
+    class Handle
+      private
+
+      def completed_value
+        @lock.synchronize do
+          raise TimeoutError, 'Batch wait timed out' unless @done
+          raise @error if @error
+
+          @value
+        end
+      end
+    end
+  end
+end
