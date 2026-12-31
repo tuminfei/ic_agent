@@ -2,12 +2,28 @@ module IcAgent
   class Candid
     # through Pipe to decode bytes
     def self.leb128u_decode(pipe)
-      LEB128.decode_unsigned(read_leb(pipe))
+      decode_integer(pipe, false)
     end
 
     def self.leb128i_decode(pipe)
-      LEB128.decode_signed(read_leb(pipe))
+      decode_integer(pipe, true)
     end
+
+    # Read directly from the bounded byte stream without a StringIO per field.
+    def self.decode_integer(pipe, signed)
+      value = 0
+      shift = 0
+      while shift < 7 * 1024
+        byte = pipe.byte
+        value |= (byte & 127) << shift
+        shift += 7
+        next if byte >= 128
+
+        return signed && byte >= 64 ? value - (1 << shift) : value
+      end
+      raise ValueError, 'Candid integer limit'
+    end
+    private_class_method :decode_integer
 
     def self.read_leb(pipe)
       bytes = ''.b

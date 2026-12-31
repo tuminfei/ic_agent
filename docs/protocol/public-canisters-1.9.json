@@ -163,7 +163,11 @@
         "source": "protocol",
         "evidence": "documentation",
         "methods": {
-          "bitcoin_get_utxos": "application_proxy"
+          "bitcoin_get_utxos": "application_proxy",
+          "bitcoin_get_balance_query": "query",
+          "bitcoin_get_utxos_query": "query",
+          "bitcoin_get_block_headers": "application_proxy",
+          "bitcoin_get_current_fee_percentiles": "application_proxy"
         }
       },
       "evm": {
@@ -171,7 +175,9 @@
         "source": "protocol",
         "evidence": "documentation",
         "methods": {
-          "eth_getLogs": "application_proxy"
+          "eth_getLogs": "application_proxy",
+          "eth_getTransactionReceipt": "application_proxy",
+          "eth_getBlockByNumber": "application_proxy"
         }
       },
       "solana": {
@@ -179,7 +185,8 @@
         "source": "sol_rpc_prod",
         "evidence": "certified_did_hash",
         "methods": {
-          "getBalance": "application_proxy"
+          "getBalance": "application_proxy",
+          "getSignatureStatuses": "application_proxy"
         }
       }
     },
@@ -289,6 +296,48 @@
       "canister": "qhbym-qaaaa-aaaaa-aaafq-cai",
       "mainnet_sha256": "1599c878e2f2bd4ad368beac4c0a5339c6e1d1306317fd9e411c834fb6fdb727",
       "role": "ICP Index"
+    },
+    {
+      "canister": "ghsi2-tqaaa-aaaan-aaaca-cai",
+      "mainnet_sha256": "16d1b76e380296dde0e7dd779a2a96ce9b5516101ac3c33904689343ccb4378a",
+      "role": "bitcoin",
+      "observed_utc": "2026-12-31"
+    },
+    {
+      "canister": "qaa6y-5yaaa-aaaaa-aaafa-cai",
+      "mainnet_sha256": "22e29d842421411234454008847eadb74cb8aec9afa1f903d96eaae4ef9a779f",
+      "role": "sns_wasm",
+      "observed_utc": "2026-12-31"
+    },
+    {
+      "canister": "rkp4c-7iaaa-aaaaa-aaaca-cai",
+      "mainnet_sha256": "abbcd458765c674ae0683cc90f1fa070fbdefa53cd4a46f487a9c1e50a642f37",
+      "role": "cmc",
+      "observed_utc": "2026-12-31"
+    },
+    {
+      "canister": "uf6dk-hyaaa-aaaaq-qaaaq-cai",
+      "mainnet_sha256": "fbbc3ca8aac252dd6a88b9a3318ce23f8520f3f7365e137f2433370dc22b4fbe",
+      "role": "xrc",
+      "observed_utc": "2026-12-31"
+    },
+    {
+      "canister": "7hfb6-caaaa-aaaar-qadga-cai",
+      "mainnet_sha256": "ff64d5d3bb9225cf864157a5838924e82903df0226596458d71edc4fe2afe15b",
+      "role": "evm",
+      "observed_utc": "2026-12-31"
+    },
+    {
+      "canister": "tghme-zyaaa-aaaar-qarca-cai",
+      "mainnet_sha256": "8680a9d04b539be897b1fb628110db4827c2d8fb9b1747336a20a105d5624fe6",
+      "role": "solana",
+      "observed_utc": "2026-12-31"
+    },
+    {
+      "canister": "w36hm-eqaaa-aaaal-qr76a-cai",
+      "mainnet_sha256": "19b3d15bc3c7aac9bc2633d22ff9cb5bf0825ba2e819121c123e3db604f55a5f",
+      "role": "llm",
+      "observed_utc": "2026-12-31"
     }
   ]
 }

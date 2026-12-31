@@ -5,6 +5,27 @@ require_relative 'typed_call'
 
 module IcAgent
   class Canister
+    # At most 1 MiB of source (32 entries, 32 KiB each). No agent,
+    # metadata lookup, request, credential or invocation state is shared.
+    TABLES = {}
+    TABLE_LOCK = Mutex.new
+    private_constant :TABLES, :TABLE_LOCK
+
+    def self.compiled_table(source, digest)
+      return Ast::Compiler.compile(source) if source.bytesize > 32_768
+
+      key = [digest, source.encoding]
+      hit = TABLE_LOCK.synchronize { TABLES[key] }
+      return hit if hit
+
+      table = Ractor.make_shareable(Ast::Compiler.compile(source))
+      TABLE_LOCK.synchronize do
+        TABLES.shift if TABLES.size >= 32 && !TABLES.key?(key)
+        TABLES[key] ||= table
+      end
+    end
+    private_class_method :compiled_table
+
     # Constructor for the Canister class.
     #
     # Parameters:
@@ -22,7 +43,7 @@ module IcAgent
 
       @candid = @candid.dup.freeze
       @did_sha256 = Digest::SHA256.hexdigest(@candid).freeze
-      @service = Ast::Compiler.compile(@candid)
+      @service = Canister.send(:compiled_table, @candid, @did_sha256)
       @service.each_key do |method_name|
         next if respond_to?(method_name, true) || method_name.empty? || method_name.include?("\0")
 

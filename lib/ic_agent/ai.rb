@@ -1,0 +1,65 @@
+# frozen_string_literal: true
+
+module IcAgent
+  module AI
+    # Builds v1_chat inputs for a caller-controlled proxy. Never executes tools.
+    class Client
+      def initialize(directory, tools: {})
+        @directory = directory
+        raise ArgumentError unless tools.is_a?(Hash) && tools.size <= 16
+
+        @tools = tools.to_h do |name, keys|
+          unless valid_name?(name) && keys.is_a?(Array) && keys.size <= 32 && keys.uniq.size == keys.size && keys.all? { |key| valid_name?(key) }
+            raise ArgumentError, 'Expected unique tool and argument names'
+          end
+          [name.dup.freeze, keys.map { |key| key.dup.freeze }.freeze]
+        end.freeze
+      end
+
+      def chat(messages:, model:, max_cycles:)
+        unless model.is_a?(String) && model.bytesize.between?(1, 128) && messages.is_a?(Array) && messages.size.between?(1, 64)
+          raise ArgumentError, 'Invalid chat request'
+        end
+        definitions = @tools.map do |name, keys|
+          fields = keys.map { |k| { 'name' => k, 'type' => 'string', 'description' => [], 'enum' => [] } }
+          parameters = { 'type' => 'object', 'properties' => [fields], 'required' => [keys] }
+          { 'function' => { 'name' => name, 'description' => [], 'parameters' => [parameters] } }
+        end
+        args = { 'model' => model, 'messages' => messages, 'tools' => definitions.empty? ? [] : [definitions] }
+        @directory.send(:plan, :llm, 'v1_chat', [args], max_cycles)
+      end
+
+      # Costs must come from the application proxy, never from the model.
+      def decode(plan, bytes, spent_cycles:, deadline:)
+        raise ArgumentError unless plan.method_name == 'v1_chat' && spent_cycles.is_a?(Integer) && spent_cycles.between?(0, plan.max_cycles)
+        raise TimeoutError unless Process.clock_gettime(Process::CLOCK_MONOTONIC) < deadline
+
+        message = @directory.decode_proxy(plan, bytes).fetch('message')
+        ids = {}
+        message.fetch('tool_calls').each do |call|
+          id = call.fetch('id')
+          raise ProtocolError, 'Invalid tool ID' if id.empty? || ids[id]
+
+          ids[id] = true
+          fn = call.fetch('function')
+          keys = @tools[fn.fetch('name')]
+          names = fn.fetch('arguments').map { |a| a.fetch('name') }
+          raise ProtocolError, 'Unexpected tool or parameters' unless keys && names.sort == keys.sort
+        end
+        raise TimeoutError unless Process.clock_gettime(Process::CLOCK_MONOTONIC) < deadline
+
+        Ractor.make_shareable(message)
+      end
+
+      def inspect
+        '#<IcAgent::AI::Client>'
+      end
+
+      private
+
+      def valid_name?(name)
+        name.is_a?(String) && name.match?(/\A[a-zA-Z_][a-zA-Z0-9_]{0,63}\z/)
+      end
+    end
+  end
+end

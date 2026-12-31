@@ -9,6 +9,7 @@ module IcAgent
         @cancelled = options.cancelled
         @lock = Mutex.new
         @signal = ConditionVariable.new
+        @listeners = {}
       end
 
       def cancel
@@ -35,6 +36,21 @@ module IcAgent
       end
 
       protected
+
+      def subscribe(queue, index)
+        @lock.synchronize do
+          if @done
+            queue << index
+          else
+            @listeners[queue] = index
+          end
+          @deadline
+        end
+      end
+
+      def unsubscribe(queue)
+        @lock.synchronize { @listeners.delete(queue) }
+      end
 
       def run
         stop = method(:stopped?).to_proc
@@ -70,6 +86,8 @@ module IcAgent
           @value = value
           @error = error
           @done = true
+          @listeners.each { |queue, index| queue << index }
+          @listeners.clear
           @signal.broadcast
           true
         end
@@ -94,6 +112,55 @@ module IcAgent
       @queue.close
       @workers.each(&:join)
       raise
+    end
+
+    # Returns the original index and handle, allowing callers to observe
+    # individual errors without dropping the other completed queries.
+    def self.each_completed(handles, timeout: nil)
+      return enum_for(__method__, handles, timeout: timeout) unless block_given?
+      unless handles.is_a?(Array) && handles.all? { |h| h.instance_of?(Handle) } && handles.uniq.size == handles.size
+        raise ArgumentError, 'Expected distinct query handles'
+      end
+      pending = handles.dup
+      queue = Queue.new
+      clock = -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) }
+      limit = clock.call + CallOptions.new(timeout: timeout).timeout unless timeout.nil?
+      begin
+        deadlines = pending.each_with_index.map { |h, i| h.send(:subscribe, queue, i) }
+        order = deadlines.each_index.sort_by { |i| -deadlines[i] }
+        pending.size.times do
+          order.pop while !order.empty? && deadlines[order.last].nil?
+          deadline = deadlines.fetch(order.last)
+          deadline = limit if limit && limit < deadline
+          index = queue.pop(timeout: [deadline - clock.call, 0].max)
+          raise TimeoutError, 'Batch wait timed out' if index.nil?
+
+          deadlines[index] = nil
+          yield index, pending[index]
+        end
+      ensure
+        pending.each { |h| h.send(:unsubscribe, queue) }
+      end
+    end
+
+    def self.wait_any(handles, timeout: nil)
+      each_completed(handles, timeout: timeout).first
+    end
+
+    def self.wait_all(handles, timeout: nil)
+      snapshot = handles.dup
+      each_completed(snapshot, timeout: timeout) { |_index, _handle| }
+      snapshot
+    end
+
+    def self.cancel_all(handles)
+      handles.map(&:cancel)
+    end
+
+    def stats
+      @lock.synchronize do
+        { active: @active.size, queued: @queue.size, capacity: @queue.max, closed: @queue.closed? }.freeze
+      end
     end
 
     # Cancellation is cooperative. A false return means an underlying call is still exiting.

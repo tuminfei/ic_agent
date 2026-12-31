@@ -10,13 +10,23 @@ abort 'Invalid benchmark settings' unless DELAY.between?(1, 1000) && LIMIT.betwe
 
 def measure(kind, width)
   samples = []
+  cpu = []
+  allocations = []
+  warmup = []
   ports = []
   streams = []
   36.times do |index|
+    objects = GC.stat(:total_allocated_objects)
+    cpu_before = Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID)
     before = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     connections = yield
     duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - before
-    next if index < 4
+    if index < 4
+      warmup << duration
+      next
+    end
+    cpu << Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID) - cpu_before
+    allocations << GC.stat(:total_allocated_objects) - objects
 
     raise 'Missing response' unless connections.size == width
     if kind == :h2
@@ -27,7 +37,8 @@ def measure(kind, width)
     samples << duration
   end
   puts JSON.generate(protocol: kind, delay_ms: DELAY, h1_limit: LIMIT, width: width, connections: ports.uniq.size,
-                     alpn: kind == :h2 ? 'h2' : 'http/1.1', streams: streams.uniq.size, seconds: samples)
+                     alpn: kind == :h2 ? 'h2' : 'http/1.1', streams: streams.uniq.size, seconds: samples,
+                     cpu: cpu, allocations: allocations, warmup: warmup)
 end
 
 def compare(origin, cert, width)

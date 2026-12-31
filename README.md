@@ -7,10 +7,17 @@ a canister's DID to an Actor, sign requests and verify certified responses.
 [IC compatibility](#ic-compatibility) · [Migration](docs/migration.md) ·
 [Performance](#performance-report) · [Tests](#development-and-offline-tests) · [MIT license](LICENSE.txt)
 
+## 1.11.0 development
+
+Explore [Bitcoin reads, certified data and proxy plans](docs/sdk-guide.md#working-with-1110)
+in the [50 examples](examples/README.md). See [local validation](docs/v1.11-evidence.md)
+for experiment boundaries. This checkout targets 1.11.0. The installation commands
+below refer to the published release.
+
 ## 1.10.0 release
 
 [Verify recent ledger blocks and restore typed updates](docs/sdk-guide.md#working-with-1100)
-with ic_agent 1.10.0. Try the [35 examples](examples/README.md).
+with ic_agent 1.10.0. Try the [35 examples](https://github.com/tuminfei/ic_agent/blob/v1.10.0/examples/README.md).
 The [validation notes](docs/v1.10-evidence.md) distinguish synthetic fixtures,
 PocketIC and performance experiments. No cross-chain withdrawals are enabled.
 

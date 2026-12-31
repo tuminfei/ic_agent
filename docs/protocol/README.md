@@ -43,3 +43,14 @@ and [EVM RPC DID](https://github.com/dfinity/evm-rpc-canister/blob/main/candid/e
 These are source snapshots, independent of deployment certification.
 The Bitcoin witness vectors come from [BIP-350](https://bips.dev/350/).
 Dogecoin mainnet version bytes follow [chainparams.cpp](https://github.com/dogecoin/dogecoin/blob/master/src/chainparams.cpp).
+
+## 1.11 service snapshots
+
+On 2026-12-31 an anonymous Agent read the certified candid:service metadata
+of the existing Bitcoin, SNS-W, CMC, XRC, EVM RPC, Solana RPC and LLM IDs
+on icp-api.io using the pinned IC root. The final seven entries of the
+[manifest](public-canisters-1.9.json) record the new observations separately
+from the original asset snapshot. Preserve exact bytes when checking drift.
+The deployed EVM DID digest differs from the historical source digest above.
+Use the deployed DID for the new projections and review changes manually.
+The directory now has 14 DID files. The script checks bytes, not provenance.

@@ -77,3 +77,23 @@ waves.sort.each do |kind, batches|
   end
   puts "median-duration #{kind} 4 1000 #{reads}"
 end
+
+# ICP-065: dispatch ready queries closer together through a dedicated batch
+# dispatcher. Model smaller ready-time gaps without extending leader lifetime.
+# This is sensitivity analysis, not a measured speedup or permission to wait.
+waves.sort.each do |kind, batches|
+  [90, 75, 50, 25].each do |percent|
+    count = batches.sum do |wave|
+      first = wave.map(&:first).min
+      finish = -Float::INFINITY
+      wave.sort_by(&:first).count do |ready, started, ended|
+        arrival = (ready - first) * percent.fdiv(100)
+        next false if arrival < finish
+
+        finish = arrival + (ended - started)
+        true
+      end
+    end
+    puts "ready-gap-#{percent}% #{kind} 4 1000 #{count}"
+  end
+end

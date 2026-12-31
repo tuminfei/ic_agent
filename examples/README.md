@@ -1,12 +1,12 @@
 # Ruby SDK examples
 
 Start with the [SDK guide](../docs/sdk-guide.md) or return to the [project README](../README.md).
-Run commands from the v1.10.0 checkout with CRuby 3.4 or later and the frozen bundle.
+Run commands from the 1.11.0 development checkout with CRuby 3.4 or later and the frozen bundle.
 No wallets, private keys, model downloads or production credentials are needed.
 
 ## Offline
 
-Run all 22 offline examples with `bundle exec ruby test/examples.rb`. For one example use
+Run all 37 offline examples with `bundle exec ruby test/examples.rb`. For one example use
 `bundle exec ruby examples/offline/candid.rb`, replacing the path as needed.
 Each script checks its result before printing it. None sends requests.
 
@@ -79,7 +79,7 @@ Never put a signing key or signed envelope in job arguments.
 
 ## New in 1.10.0
 
-Run `bundle exec ruby test/examples.rb` for all 22 offline cases. The
+Run `bundle exec ruby test/examples.rb` for the offline cases. The
 [portfolio](offline/portfolio.rb), [Bitcoin deposits](offline/btc_deposits.rb),
 [gas](offline/eth_fees.rb), [Dogecoin minimum](offline/doge_minimum.rb) and
 [proposal](offline/proposal.rb) use synthetic replies. [XRC](offline/xrc_quote.rb)
@@ -97,3 +97,23 @@ Run `node test/pocketic/examples.cjs` for the 13 loopback examples after
 [PocketIC setup](../test/pocketic/README.md). The new [certified block
 example](pocketic/certified_transactions.rb) uses a local ledger and two
 archive canisters with synthetic block data.
+
+## New in 1.11.0
+
+The following examples use synthetic data or build requests locally. No funds or cycles are spent.
+
+- [Asset capabilities](offline/asset_capabilities.rb)
+- [Bitcoin balance](offline/bitcoin_balance.rb)
+- [Bitcoin fees](offline/bitcoin_fees.rb)
+- [Bitcoin headers](offline/bitcoin_headers.rb)
+- [Bitcoin utxos](offline/bitcoin_utxos.rb)
+- [Chat plan](offline/chat_plan.rb)
+- [Evm block](offline/evm_block.rb)
+- [Evm receipt](offline/evm_receipt.rb)
+- [Http proof](offline/http_proof.rb)
+- [Log budget](offline/log_budget.rb)
+- [Nns page](offline/nns_page.rb)
+- [Pool stats](offline/pool_stats.rb)
+- [Sns list](offline/sns_list.rb)
+- [Solana balance](offline/solana_balance.rb)
+- [Solana status](offline/solana_status.rb)

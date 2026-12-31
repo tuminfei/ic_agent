@@ -17,6 +17,23 @@ module IcAgent
         ChainReplay.new(reader, @id, verifier).replay(count: count, bytes: bytes, requests: requests)
       end
 
+      # The saved position must be included in this independently verified
+      # suffix. Never skip a gap or trust the checkpoint in place of a proof.
+      def certified_since(position, count:, bytes: 4_194_304, requests: 20)
+        rows = certified_blocks(count: count, bytes: bytes, requests: requests)
+        hash = ->(value) { ChainReplay.block_hash(value).unpack1('H*') }
+        if position
+          index = position.fetch('index')
+          offset = rows.index { |i, _| i == index }
+          unless offset && position.fetch('ledger') == @id && hash.call(rows[offset].last) == position.fetch('hash')
+            raise VerificationError, 'Checkpoint not present in certified suffix'
+          end
+        end
+        last, block = rows.last
+        checkpoint = { 'ledger' => @id.dup.freeze, 'index' => last, 'hash' => hash.call(block).freeze }.freeze
+        [position ? rows.drop(offset + 1).freeze : rows, checkpoint]
+      end
+
       # Count every Candid reply, including callback metadata, before decoding.
       class BudgetReader
         def initialize(agent, bytes)
@@ -39,6 +56,10 @@ module IcAgent
 
       class ChainReplay
         Error = VerificationError
+
+        def self.block_hash(value)
+          new(nil, nil, nil).digest(value)
+        end
 
         def initialize(agent, ledger, verifier)
           @verifier = verifier
@@ -177,6 +198,8 @@ module IcAgent
         def sized(length)
           LEB128.encode_unsigned(length).string.bytesize + length
         end
+
+        public
 
         def digest(node, depth = 0)
           raise Error, 'Invalid value' unless depth <= 48 && node.is_a?(Hash) && node.size == 1

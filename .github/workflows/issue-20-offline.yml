@@ -142,6 +142,13 @@ jobs:
           echo '131219d90dcf9bf6f3ed8ee02d8f55504ea24a6db382f5680675b7bd6b7ed3bf  pic.gz' | sha256sum -c -
           gzip -dc pic.gz > pocket-ic
           chmod 700 pocket-ic
+          curl -fsSL --retry 3 -o ic-icrc1-ledger.wasm.gz https://github.com/dfinity/ic/releases/download/ledger-suite-icrc-2026-12-29/ic-icrc1-ledger.wasm.gz
+      - name: Check official Ledger and Archive modules
+        run: |
+          sudo unshare --net bash -ec '
+            ip link set lo up
+            exec sudo -u "$1" env PATH="$2" HOME="$3" POCKET_IC_BIN="$4/pocket-ic" BUNDLE_FROZEN=true node test/pocketic/ledger.cjs "$4"
+          ' -- "$USER" "$PATH" "$HOME" "$RUNNER_TEMP"
       - name: Check signed calls on isolated loopback
         run: |
           for recovery in 0 1; do
@@ -180,3 +187,23 @@ jobs:
             bash -ec 'ruby test/offline_test.rb
               bundle exec ruby native/check.rb
               bundle exec rspec -r ./native/replay.rb spec/ic_agent/{certification,certified_state,management_reads,native_bls,async}_spec.rb'
+  rails-recovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '4.0'
+          bundler: '4.1.4'
+      - name: Install optional consumer dependencies outside the SDK bundle
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y autoconf automake libtool pkg-config libffi-dev libsqlite3-dev
+          BUNDLE_FROZEN=true bundle install --jobs 3
+          gem install --no-document rails:8.1.4.1 sqlite3:2.12.0
+      - name: Restart a Rails app and race status workers offline
+        run: |
+          sudo unshare --net sudo -u "$USER" env PATH="$PATH" HOME="$HOME" GEM_HOME="$(gem env home)" GEM_PATH="$(gem env gempath)" ruby -Ilib test/rails_restart.rb

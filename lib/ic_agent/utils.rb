@@ -60,8 +60,8 @@ module IcAgent
     # Returns: The computed hash value.
     def self.idl_hash(s)
       h = 0
-      s.bytes.each do |c|
-        h = (h * 223 + c) % 2**32
+      s.each_byte do |c|
+        h = (h * 223 + c) & 0xffff_ffff
       end
       h
     end

@@ -10,7 +10,8 @@ module IcAgent
 
     SCHEMAS = {}
     SCHEMA_LOCK = Mutex.new
-    private_constant :SCHEMAS, :SCHEMA_LOCK
+    SIGNATURES = {}.compare_by_identity
+    private_constant :SCHEMAS, :SCHEMA_LOCK, :SIGNATURES
 
     def initialize(name, options: nil)
       @options = TypedCall.validate(options)
@@ -28,13 +29,27 @@ module IcAgent
     end
 
     def signature(name)
-      _, args, returns, query = @methods.fetch(name.to_s)
-      refs = {}
-      [query ? :query_raw : :update_raw, args.map { |a| build(a, refs) }, returns.map { |r| build(r, refs) }]
+      op, args, results = cached_signature(name)
+      [op, args.dup, results.dup]
     end
 
+    def cached_signature(name)
+      # Only package-owned descriptor objects can become keys.
+      descriptor = @methods.fetch(name.to_s)
+      hit = SCHEMA_LOCK.synchronize { SIGNATURES[descriptor] }
+      return hit if hit
+
+      _, args, returns, query = descriptor
+      refs = {}
+      signature = [query ? :query_raw : :update_raw, args.map { |a| build(a, refs) }, returns.map { |r| build(r, refs) }]
+      Ractor.make_shareable(signature)
+      SCHEMA_LOCK.synchronize { SIGNATURES[descriptor] ||= signature }
+    end
+
+    private :cached_signature
+
     def invoke(agent, id, name, *values, route: id, read_only: false)
-      operation, types, returns = signature(name)
+      operation, types, returns = cached_signature(name)
       raise ArgumentError, 'Unexpected argument count' unless values.length == types.length
       raise ProtocolError, 'Expected query method' if read_only && operation != :query_raw
 

@@ -43,3 +43,5 @@ module IcAgent
 end
 require_relative 'ic_agent/public_canisters'
 require_relative 'ic_agent/certified_blocks'
+require_relative 'ic_agent/http_certification'
+require_relative 'ic_agent/ai'

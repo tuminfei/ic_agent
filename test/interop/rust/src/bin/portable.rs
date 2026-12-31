@@ -25,14 +25,27 @@ struct Reject {
     reject_code: u64,
     reject_message: String,
 }
+#[derive(CandidType, serde::Deserialize, PartialEq, Debug)]
+enum Reply {
+    Ok(Option<u32>),
+    Err(String),
+}
+
 fn main() {
     let alt = hex::decode("4449444c026d796e0001010102000000002a000000").unwrap();
     assert_eq!(
         candid::decode_one::<Option<Vec<u32>>>(&alt).unwrap(),
         Some(vec![0, 42])
     );
+    let variant = hex::decode("4449444c026e796b02bc8a0100c5fed20171010100012a000000").unwrap();
+    assert_eq!(
+        candid::decode_one::<Reply>(&variant).unwrap(),
+        Reply::Ok(Some(42))
+    );
     let mut out = json!({});
     for (name, arg) in [
+        ("variant", encode_one(Reply::Ok(Some(42)))),
+        ("large", encode_one(vec![0xadu8; 1 << 20])),
         ("empty", encode_args(())),
         ("unicode", encode_one("測試🚀")),
         ("int", encode_one(-129i64)),
@@ -47,6 +60,17 @@ fn main() {
         ("blob", encode_one(vec![0u8, 128, 255])),
     ] {
         let arg = arg.unwrap();
+        if name == "variant" {
+            assert_eq!(
+                candid::decode_one::<Reply>(&arg).unwrap(),
+                Reply::Ok(Some(42))
+            );
+        } else if name == "large" {
+            assert_eq!(
+                candid::decode_one::<Vec<u8>>(&arg).unwrap(),
+                vec![0xad; 1 << 20]
+            );
+        }
         let req = Request {
             request_type: "query",
             method_name: "echo",
@@ -56,7 +80,11 @@ fn main() {
             arg: &arg,
         };
         out[name] = json!([
-            hex::encode(&arg),
+            if name == "large" {
+                arg.len().to_string()
+            } else {
+                hex::encode(&arg)
+            },
             hex::encode(ic_agent::to_request_id(&req).unwrap().as_slice())
         ]);
     }
