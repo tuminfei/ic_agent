@@ -70,7 +70,7 @@ module IcAgent
       else
         raise ArgumentError, 'CallOptions require the built-in Agent' if options
 
-        agent.public_send(operation, id, name, Candid.encode(args), returns, route)
+        agent.public_send(operation, id, name, Candid.encode(args), returns.dup, route)
       end
     end
   end

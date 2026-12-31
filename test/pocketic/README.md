@@ -180,3 +180,19 @@ and `moc -c archives.mo` with Motoko 0.16.2 in this directory. Review hashes
 in SHA256SUMS before changing them. The Python script builds the witness and
 hashes independently. The ledger and each archive run in separate canisters.
 The launcher supplies the two archive addresses during ledger installation.
+
+## 1.11 official archive check
+
+Download ic-icrc1-ledger.wasm.gz from the
+[official release](https://github.com/dfinity/ic/releases/tag/ledger-suite-icrc-2026-12-29)
+to a temporary directory. Run `node test/pocketic/ledger.cjs /path/to/directory`
+in the isolated environment with POCKET_IC_BIN set. The script verifies the
+compressed Ledger hash before installation. The Ledger creates archives
+automatically. Their certified module hashes must equal the published
+ic-icrc1-archive.wasm.gz digest. Twelve disposable mint operations generate
+the history. No external assets are used.
+
+For ICP-072 run `bash test/pocketic/native_matrix NEW_DIRECTORY` on each
+native host with the release-built IC_NATIVE_LIB and matching native/Gemfile.
+Reserve the machine, close other workloads and retain the output even on
+failure. Diagnostic phase durations can overlap.

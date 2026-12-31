@@ -1,0 +1,230 @@
+// ---- v0_chat types ----
+
+type chat_request_v0 = record {
+  // Valid values: "llama3.1:8b"
+  model: text;
+  messages: vec chat_message_v0;
+};
+
+type chat_message_v0 = record {
+  role: variant {
+    assistant;
+    system;
+    user;
+  };
+  content: text;
+};
+
+// ---- v1_chat types ----
+
+type chat_request_v1 = record {
+  // Valid values: "llama3.1:8b"
+  model: text;
+  messages: vec chat_message_v1;
+  tools: opt vec tool;
+};
+
+type chat_message_v1 = variant {
+  user: record {
+    content: text;
+  };
+  system: record {
+    content: text;
+  };
+  assistant: assistant_message;
+  tool: record {
+    content: text;
+    tool_call_id: text;
+  }
+};
+
+type tool_call_argument = record {
+  name: text;
+  value: text;
+};
+
+type assistant_message = record {
+  content: opt text;
+  tool_calls: vec record {
+    id: text;
+    function: record {
+      name: text;
+      arguments: vec tool_call_argument;
+    }
+  }
+};
+
+type chat_response_v1 = record {
+  message: assistant_message;
+};
+
+type parameters = record {
+  "type": text;
+  properties: opt vec property;
+  required: opt vec text;
+};
+
+type property = record {
+  "type": text;
+  name: text;
+  description: opt text;
+  "enum": opt vec text;
+};
+
+type tool = variant {
+  function: record {
+    name: text;
+    description: opt text;
+    parameters: opt parameters;
+  };
+};
+
+type runtime = variant {
+  // The canister processes prompts via HTTPS outcalls to the IIG API,
+  // authenticated with the `IIG_API_KEY` environment variable.
+  // `base_url` overrides the default inference host.
+  https: record {
+    base_url: opt text;
+  };
+  // Off-chain workers poll for requests and post back responses. The whitelist
+  // gates which principals may call the worker-only endpoints.
+  worker: record {
+    whitelist: variant {
+      all;
+      some: vec principal;
+    };
+  };
+};
+
+type v1_profile = record { balance: nat };
+
+// ---- API key types ----
+
+type apikey_create_request = record {
+  name: opt text;
+  // Spending limit of the key in cycles. None means unlimited.
+  spending_limit: opt nat;
+  // Time (ns) at or past which the key is no longer honored. None falls
+  // back to the canister's default lifetime (30 days from creation).
+  // Explicit values `<= now` are rejected at create-time.
+  expires_at: opt nat64;
+};
+
+type apikey_info = record {
+  name: opt text;
+  created_at: nat64;
+  id: text;
+  spending_limit: opt nat;
+  expires_at: opt nat64;
+};
+
+type apikey_created = record {
+  // Raw API key. Only returned at creation.
+  key: text;
+  // Identifier that can later be used to revoke the key.
+  id: text;
+};
+
+type apikey_create_response = variant {
+  Ok: apikey_created;
+  Err: apikey_create_error;
+};
+
+type apikey_create_error = variant {
+  // Caller's request named the key but the name was rejected.
+  invalid_name: variant {
+    // Name shorter than `min` bytes.
+    too_short: record { min: nat };
+    // Name longer than `max` bytes.
+    too_long: record { max: nat };
+    // Name contains non-printable-ASCII characters.
+    invalid_chars;
+    // Caller already has a key with this name.
+    duplicate;
+  };
+  // Caller has reached the per-principal cap; `limit` is that cap.
+  limit_reached: record { limit: nat };
+  // Caller's `balance` is below `minimum`.
+  insufficient_balance: record {
+    minimum: nat;
+    balance: nat;
+  };
+  // Caller passed an `expires_at` at or before the canister's current time.
+  expires_in_past;
+  // Future errors could be reported here.
+  other: record { code: text; message: text };
+};
+
+// An allowance lets a spender spend against a payer's cycles balance, up to a
+// fixed limit, without holding its own balance. A payer uses this to back the
+// cycles usage of a fleet of spender canisters from one central account.
+type allowance = record {
+  // The principal whose balance backs this allowance.
+  payer: principal;
+  // The principal that may draw against the payer's balance.
+  spender: principal;
+  // Maximum cycles the spender may draw against the payer's balance.
+  limit: nat;
+  // Cycles the spender has drawn against this allowance so far.
+  spent: nat;
+  // Creation time, as nanoseconds since the Unix epoch.
+  created_at: nat;
+};
+
+service llm: (opt runtime) -> {
+  // Request a chat completion.
+  //
+  // Paid models are charged from the caller's balance or from attached cycles.
+  // If attaching cycles, attach 100B cycles to ensure the request is accepted.
+  // Enough of the attached cycles are credited to the caller's balance to reach
+  // the 100B minimum; any remainder is refunded to the caller.
+  v1_chat: (chat_request_v1) -> (chat_response_v1);
+
+  // Initial chat API (deprecated)
+  v0_chat: (chat_request_v0) -> (text);
+
+  // Deposit cycles into the caller's balance. Optionally top up a different principal.
+  // Returns the new balance of the beneficiary.
+  v1_deposit: (opt principal) -> (nat);
+
+  // Returns the caller's own profile.
+  v1_profile: () -> (v1_profile) query;
+
+  // Generate an API key for the caller.
+  // The returned `key` is the only opportunity to learn the raw API key;
+  // `id` is durable and used for subsequent revoke.
+  v1_apikey_create: (apikey_create_request) -> (apikey_create_response);
+
+  // List the caller's API keys.
+  v1_apikey_list: () -> (vec apikey_info) query;
+
+  // Revoke an API key owned by the caller by passing its id (from
+  // v1_apikey_list or v1_apikey_create). Idempotent: silently no-ops if no
+  // such key exists for the caller.
+  v1_apikey_revoke: (id: text) -> ();
+
+  // Create or update the allowance that lets `spender` draw against the
+  // caller's (the payer's) balance up to `limit` cycles. Re-approving the
+  // same spender by the same payer overwrites the limit in place (matches
+  // ICRC-2 `approve` semantics).
+  //
+  // Traps if:
+  // - the caller or `spender` is the anonymous principal, or the caller is
+  //   the `spender` (self-allowance);
+  // - `spender` already has an allowance from a different payer (first payer
+  //   to register a spender wins);
+  // - creating a new allowance and the caller's own balance is below the
+  //   minimum required (an anti-spam floor), or the caller already backs the
+  //   maximum number of allowances. Neither limit applies when updating an
+  //   allowance the caller already grants.
+  v1_allowance_create: (spender: principal, limit: nat) -> ();
+
+  // Revoke the allowance the caller currently grants to `spender`.
+  //
+  // Traps if the caller does not currently grant an allowance to `spender`.
+  v1_allowance_revoke: (spender: principal) -> ();
+
+  // List every allowance the caller currently grants.
+  v1_allowance_list_granted: () -> (vec allowance) query;
+}
+

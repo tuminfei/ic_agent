@@ -6,6 +6,27 @@ require_relative 'certificate'
 require_relative 'signing'
 
 module IcAgent
+  module Witness
+    module_function
+
+    def validate(tree, depth)
+      raise VerificationError, 'Tree too deep' if depth > 48
+
+      case tree
+      in [0] then nil
+      in [1, left, right]
+        validate(left, depth + 1)
+        validate(right, depth + 1)
+      in [2, String => label, child] if label.encoding == Encoding::BINARY
+        validate(child, depth + 1)
+      in [3, String => bytes] if bytes.encoding == Encoding::BINARY then nil
+      in [4, String => bytes] if bytes.encoding == Encoding::BINARY && bytes.bytesize == 32 then nil
+      else raise VerificationError, 'Malformed tree'
+      end
+    end
+  end
+  private_constant :Witness
+
   class Certification
     NS = 1_000_000_000
     MAX_AGE = 300 * NS

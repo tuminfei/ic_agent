@@ -156,3 +156,58 @@ module IcAgent
     end
   end
 end
+
+module IcAgent
+  module Standards
+    class Management
+      ProxyPlan = Data.define(:method_name, :arguments, :max_cycles) do
+        def inspect
+          '#<IcAgent::Standards::Management::ProxyPlan>'
+        end
+        alias to_s inspect
+      end
+      PROXY_METHODS = %w[subnet_metrics flexible_http_request http_request ecdsa_public_key sign_with_ecdsa].freeze
+
+      # Construct Candid for an application canister. No signing or dispatch.
+      def proxy_request(method, arguments, max_cycles:)
+        name = method.to_s
+        unless PROXY_METHODS.include?(name) && max_cycles.is_a?(Integer) && max_cycles.positive? && arguments.is_a?(Hash)
+          raise ArgumentError, 'Invalid management proxy plan'
+        end
+        if name == 'http_request' && arguments['pricing_version'] != [2]
+          raise ArgumentError, 'Explicit Pricing V2 required'
+        end
+        if name == 'sign_with_ecdsa' && arguments.fetch('message_hash').size != 32
+          raise ArgumentError, 'Expected a 32-byte message hash'
+        end
+        type = Interface.new('ic').signature(name)[1].first
+        raise ArgumentError, 'Unknown management field' unless (arguments.keys - type.fields.keys).empty?
+
+        ProxyPlan.new(name.dup.freeze, Candid.encode_bytes([{ type: type, value: arguments }]).freeze, max_cycles)
+      end
+
+      def decode_proxy(plan, bytes)
+        unless plan.is_a?(ProxyPlan) && PROXY_METHODS.include?(plan.method_name) &&
+               bytes.is_a?(String) && bytes.encoding == Encoding::BINARY && bytes.bytesize <= 4_194_304
+          raise ArgumentError, 'Invalid management response'
+        end
+        returns = Interface.new('ic').signature(plan.method_name).last
+        Candid.decode_bytes(bytes, returns, exact_arity: true).fetch(0).fetch('value')
+      end
+
+      def self.log_memory_limit(bytes)
+        unless bytes.is_a?(Integer) && (bytes.zero? || bytes.between?(4096, 2_097_152))
+          raise ArgumentError, 'Expected zero or 4096..2097152 log bytes'
+        end
+        bytes
+      end
+    end
+
+    class CyclesWallet < Service
+      def balance(legacy: false)
+        @wallet ||= Canister.new(@agent, @id, Common::CyclesWallet::DID_FILE)
+        @wallet.invoke(legacy ? :wallet_balance : :wallet_balance128).first.fetch('amount')
+      end
+    end
+  end
+end

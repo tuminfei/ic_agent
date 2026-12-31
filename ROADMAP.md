@@ -1,6 +1,6 @@
 # ic_agent 1.0 实施方案
 
-当前基线为 [v1.9.0](https://github.com/tuminfei/ic_agent/releases/tag/v1.9.0)。[Epic #118](https://github.com/tuminfei/ic_agent/issues/118) 已关闭。[v1.10.0 实施方案](docs/roadmap-1.10.md)对应 [Epic #133](https://github.com/tuminfei/ic_agent/issues/133)，承接 #97、#86、#109。历史方案见 [v1.9.0](docs/roadmap-1.9.md)。
+当前发布基线为 [v1.10.0](https://github.com/tuminfei/ic_agent/releases/tag/v1.10.0)，[Epic #133](https://github.com/tuminfei/ic_agent/issues/133) 已关闭。[v1.11.0 开发方案](docs/roadmap-1.11.md) 对应 [Epic #145](https://github.com/tuminfei/ic_agent/issues/145)，承接 #97、#86、#109。历史方案见 [1.10](docs/roadmap-1.10.md) 和 [1.9](docs/roadmap-1.9.md)。
 
 历史方案见 [1.x](docs/roadmap-1.x.md)、[DID 解析器](docs/did-epic.md)、[Agent 并发](docs/agent-epic.md) 和 [1.1.0 之后的 Rust / Go 对齐提案](docs/sdk-parity.md)。
 

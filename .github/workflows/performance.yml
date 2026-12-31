@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   matrix:
-    if: github.event_name == 'workflow_dispatch' || (github.head_ref == 'feat/v1.10-sdk' && github.event.pull_request.head.repo.full_name == github.repository)
+    if: github.event_name == 'workflow_dispatch' || (github.head_ref == 'feat/v1.11-sdk' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -35,17 +35,45 @@ jobs:
           chmod 700 pocket-ic
       - name: Record environment and compare on loopback
         run: |
-          mkdir results
-          BUNDLE_GEMFILE="$PWD/native/Gemfile" BUNDLE_FROZEN=true bundle exec ruby test/pocketic/prepare.rb >results/prepare.jsonl
-          { git rev-parse HEAD; uname -a; lscpu; ruby -v; bundle -v; node -v; sha256sum native/target/release/libic_agent_bls.so test/pocketic/counter.wasm "$RUNNER_TEMP/pocket-ic"; } > results/environment.txt
           sudo unshare --net bash -ec '
             ip link set lo up
-            exec sudo -u "$1" env PATH="$2" HOME="$3" POCKET_IC_BIN="$4/pocket-ic" BUNDLE_FROZEN=true IC_NATIVE_LIB="$PWD/native/target/release/libic_agent_bls.so" ruby test/pocketic/typed_matrix.rb results/matrix.jsonl.gz
+            exec sudo -u "$1" env PATH="$2" HOME="$3" POCKET_IC_BIN="$4/pocket-ic" BUNDLE_FROZEN=true IC_NATIVE_LIB="$PWD/native/target/release/libic_agent_bls.so" bash test/pocketic/native_matrix results
           ' -- "$USER" "$PATH" "$HOME" "$RUNNER_TEMP"
-          ruby test/pocketic/typed_summary.rb results/matrix.jsonl.gz > results/report.txt
-          ruby test/pocketic/typed_gate.rb results/matrix.jsonl.gz results/prepare.jsonl
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: typed-query-${{ github.sha }}-${{ github.run_attempt }}
+          path: results/
+  macos:
+    if: github.event_name == 'workflow_dispatch' || (github.head_ref == 'feat/v1.11-sdk' && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '4.0'
+          bundler: '4.1.4'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Native ARM64 comparison on loopback
+        run: |
+          test "$(uname -m)" = arm64
+          brew install automake libtool
+          BUNDLE_GEMFILE="$PWD/native/Gemfile" BUNDLE_FROZEN=true bundle install --jobs 3
+          cargo build --locked --release --manifest-path native/Cargo.toml
+          npm ci --ignore-scripts --prefix test/pocketic
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/pic.gz" https://github.com/dfinity/pocketic/releases/download/16.1.0/pocket-ic-arm64-darwin.gz
+          echo "9ae843fbb7ae6c6eb30137671c8629a80ef53b3a3652eb85b344847ac39f9fcd  $RUNNER_TEMP/pic.gz" | shasum -a 256 -c -
+          export POCKET_IC_BIN="$RUNNER_TEMP/pocket-ic" IC_NATIVE_LIB="$PWD/native/target/release/libic_agent_bls.dylib"
+          gzip -dc "$RUNNER_TEMP/pic.gz" > "$POCKET_IC_BIN"
+          chmod 700 "$POCKET_IC_BIN"
+          bash test/pocketic/native_matrix results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-typed-query-${{ github.sha }}-${{ github.run_attempt }}
           path: results/

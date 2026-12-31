@@ -121,10 +121,11 @@ end
 
 module IcAgent
   class Candid
+    def self.write_blob: (IO, String) -> Integer
     def self.encode: (Array[Hash[Symbol, untyped]]) -> String
     def self.decode: (String, ?untyped, ?blob_limit: Integer) -> Array[Hash[String, untyped]]
     def self.encode_bytes: (Array[Hash[Symbol, untyped]]) -> String
-    def self.decode_bytes: (String, ?untyped, ?blob_limit: Integer) -> Array[Hash[String, untyped]]
+    def self.decode_bytes: (String, ?untyped, ?exact_arity: bool, ?blob_limit: Integer) -> Array[Hash[String, untyped]]
   end
 end
 
@@ -748,5 +749,71 @@ module IcAgent
   class UnknownOutcomeError
     def with_request_id: (String id) -> instance
     def recovery_record: (key: String) -> String
+  end
+end
+
+module IcAgent
+  module HttpCertification
+    EXPRESSION: String
+    class Result
+      attr_reader status: Integer
+      attr_reader content_type: String
+      attr_reader body: String
+    end
+    def self.verify_get: (path: String, status: Integer, headers: Hash[String, String] | Array[[String, String]], body: String, canister_id: String, ?root_key: String) -> Result
+  end
+  class QueryPool
+    def self.each_completed: (Array[Handle], ?timeout: Numeric?) { (Integer, Handle) -> void } -> untyped
+                           | (Array[Handle], ?timeout: Numeric?) -> Enumerator[[Integer, Handle], untyped]
+    def self.wait_any: (Array[Handle], ?timeout: Numeric?) -> [Integer, Handle]?
+    def self.wait_all: (Array[Handle], ?timeout: Numeric?) -> Array[Handle]
+    def self.cancel_all: (Array[Handle]) -> Array[bool]
+    def stats: () -> Hash[Symbol, Integer | bool]
+  end
+  module Standards
+    class Ledger
+      def certified_since: (Hash[String, untyped]?, count: Integer, ?bytes: Integer, ?requests: Integer) -> [Array[[Integer, untyped]], Hash[String, untyped]]
+    end
+    class Management
+      PROXY_METHODS: Array[String]
+      class ProxyPlan
+        attr_reader method_name: String
+        attr_reader arguments: String
+        attr_reader max_cycles: Integer
+      end
+      def proxy_request: (String | Symbol, Hash[String, untyped], max_cycles: Integer) -> ProxyPlan
+      def decode_proxy: (ProxyPlan, String) -> untyped
+      def self.log_memory_limit: (Integer) -> Integer
+    end
+    class CyclesWallet < Service
+      def balance: (?legacy: bool) -> Integer
+    end
+  end
+  class PublicCanisters
+    class Asset
+      def capabilities: () -> Hash[Symbol, untyped]
+    end
+    class Bitcoin
+      def balance: (address: String, ?min_confirmations: Integer) -> Integer
+      def utxos: (address: String, ?min_confirmations: Integer, ?max_pages: Integer, ?max_items: Integer) -> Array[Hash[String, untyped]]
+    end
+    def bitcoin: (network: Symbol) -> Bitcoin
+    def deployed_snses: () -> Array[Hash[String, untyped]]
+    def proposals: (?before: Integer?, ?limit: Integer, ?statuses: Array[Integer]) -> Array[Hash[String, untyped]]
+    def certified_icp_rate: (?max_age: Integer) -> Hash[String, Integer]
+    def bitcoin_fees_request: (max_cycles: Integer) -> ProxyRequest
+    def bitcoin_headers_request: (from: Integer, to: Integer, max_cycles: Integer) -> ProxyRequest
+    def evm_receipt_request: (hash: String, max_cycles: Integer) -> ProxyRequest
+    def evm_block_request: (number: Integer, max_cycles: Integer) -> ProxyRequest
+    def solana_balance_request: (address: String, max_cycles: Integer) -> ProxyRequest
+    def solana_status_request: (signature: String, max_cycles: Integer) -> ProxyRequest
+    def decode_proxy: (ProxyRequest, String) -> untyped
+  end
+  module AI
+    class Client
+      def initialize: (PublicCanisters, ?tools: Hash[String, Array[String]]) -> void
+      def chat: (messages: Array[Hash[String, untyped]], model: String, max_cycles: Integer) -> PublicCanisters::ProxyRequest
+      def decode: (PublicCanisters::ProxyRequest, String, spent_cycles: Integer, deadline: Numeric) -> Hash[String, untyped]
+    end
   end
 end

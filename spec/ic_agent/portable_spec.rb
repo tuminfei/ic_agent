@@ -10,14 +10,18 @@ RSpec.describe 'Rust and Python portable vectors' do
     'empty' => [nil, nil], 'unicode' => [types.text, '測試🚀'], 'int' => [types.int64, -129],
     'nested' => [types.opt(types.vec(types.nat32)), [[0, 42]]],
     'record' => [types.record('n' => types.nat32, 'text' => types.text), { 'n' => 7, 'text' => 'ruby' }],
+    'variant' => [types.variant('Ok' => types.opt(types.nat32), 'Err' => types.text), { 'Ok' => [42] }],
+    'large' => [types.blob, "\xad".b * (1 << 20)],
     'blob' => [types.blob, [0, 128, 255].pack('C*')]
   }.each do |name, (type, value)|
     it "matches #{name} bytes, value and request ID" do
       encoded, expected = vectors.fetch(name)
-      bytes = [encoded].pack('H*')
+      bytes = name == 'large' ? ['4449444c016d7b0100808040'].pack('H*') + value : [encoded].pack('H*')
+      expect(bytes.bytesize.to_s).to eq(encoded) if name == 'large'
       ruby_bytes = IcAgent::Candid.encode_bytes(type ? [{ type: type, value: value }] : [])
       # Equivalent postorder type table, decoded independently by both generators.
       expected_wire = name == 'nested' ? ['4449444c026d796e0001010102000000002a000000'].pack('H*') : bytes
+      expected_wire = ['4449444c026e796b02bc8a0100c5fed20171010100012a000000'].pack('H*') if name == 'variant'
       expect(ruby_bytes).to eq(expected_wire)
       result = IcAgent::Candid.decode_bytes(bytes, [type].compact)
       expect(result.map { |v| v.fetch('value') }).to eq([value].compact)

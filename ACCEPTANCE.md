@@ -137,3 +137,14 @@ incorrect-root and stale-proof failures, an authenticated lost-response
 record and a status-only second process. Compare 22 offline and 13 loopback
 examples against the installed gem. Run the optional Active Job adapter
 separately. Keep #97, #86 and #109 open until their individual gates pass.
+
+## 1.11.0 development
+
+See [the per-issue gates](docs/roadmap-1.11.md). Run the offline guard before
+the SDK. Reproduce both portable vector generators and the HTTP V2 witness.
+Run both offline seeds, the two isolated PocketIC rounds, official ledger and
+archive validation, and 37 offline plus 13 loopback examples. Exercise Rails
+in a separate consumer install. Record candidate and baseline separately on
+native Linux and macOS with the same dependency pins. Retain all failed runs.
+Require independent signing, verification, asset and async-write review before
+release. No production writes, automatic replay, or implicit trust changes.

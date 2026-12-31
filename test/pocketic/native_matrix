@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Provision native/Gemfile, Node and the pinned PocketIC binary first.
+set -euo pipefail
+out=${1:?choose a new results directory}
+mkdir "$out"
+export BUNDLE_FROZEN=true
+: "${IC_NATIVE_LIB:?}" "${POCKET_IC_BIN:?}"
+{
+  git rev-parse HEAD
+  git status --short
+  uname -a
+  if [[ $(uname) == Darwin ]]; then sysctl -n machdep.cpu.brand_string; else lscpu; fi
+  ruby -v
+  bundle -v
+  node -v
+  shasum -a 256 "$IC_NATIVE_LIB" "$POCKET_IC_BIN" test/pocketic/counter.wasm
+} > "$out/environment.txt"
+export BUNDLE_GEMFILE="$PWD/native/Gemfile"
+bundle check
+bundle exec ruby test/pocketic/prepare.rb > "$out/prepare.jsonl"
+ruby test/pocketic/typed_matrix.rb "$out/matrix.jsonl.gz"
+ruby test/pocketic/typed_summary.rb "$out/matrix.jsonl.gz" > "$out/report.txt"
+for transport in default pool; do
+  IC_TYPED_PROFILE="$transport" IC_TYPED_HEX=0 IC_TYPED_PHASES=1 node test/pocketic/run.cjs >> "$out/diag.jsonl"
+done
+ruby test/pocketic/typed_tail.rb "$out/diag.jsonl" > "$out/tail.jsonl"
+test "$(wc -l < "$out/tail.jsonl")" -eq 4
+ruby test/pocketic/typed_gate.rb "$out/matrix.jsonl.gz" "$out/prepare.jsonl"

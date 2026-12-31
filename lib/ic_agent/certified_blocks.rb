@@ -17,6 +17,31 @@ module IcAgent
         ChainReplay.new(reader, @id, verifier).replay(count: count, bytes: bytes, requests: requests)
       end
 
+      # The saved position must be included in this independently verified
+      # suffix. Never skip a gap or trust the checkpoint in place of a proof.
+      def certified_since(position, count:, bytes: 4_194_304, requests: 20)
+        unless position.nil?
+          unless position.is_a?(Hash) && position.fetch('ledger', nil) == @id &&
+                 position.fetch('index', nil).is_a?(Integer) && position['index'] >= 0 &&
+                 position.fetch('hash', nil).is_a?(String) && position['hash'].b.match?(/\A[0-9a-f]{64}\z/)
+            raise VerificationError, 'Invalid ledger checkpoint'
+          end
+          index = position.fetch('index')
+          digest = position.fetch('hash').dup
+        end
+        rows = certified_blocks(count: count, bytes: bytes, requests: requests)
+        hash = ->(value) { ChainReplay.block_hash(value).unpack1('H*') }
+        if position
+          offset = rows.index { |i, _| i == index }
+          unless offset && hash.call(rows[offset].last) == digest
+            raise VerificationError, 'Checkpoint not present in certified suffix'
+          end
+        end
+        last, block = rows.last
+        checkpoint = { 'ledger' => @id.dup.freeze, 'index' => last, 'hash' => hash.call(block).freeze }.freeze
+        [position ? rows.drop(offset + 1).freeze : rows, checkpoint]
+      end
+
       # Count every Candid reply, including callback metadata, before decoding.
       class BudgetReader
         def initialize(agent, bytes)
@@ -39,6 +64,10 @@ module IcAgent
 
       class ChainReplay
         Error = VerificationError
+
+        def self.block_hash(value)
+          new(nil, nil, nil).digest(value)
+        end
 
         def initialize(agent, ledger, verifier)
           @verifier = verifier
@@ -102,7 +131,7 @@ module IcAgent
         def anchor(cert, witness)
           tree = IcAgent::CBOR.decode(witness, max_items: 4096)
           tree = tree.value if tree.is_a?(IcAgent::CBOR::Tagged) && tree.tag == 55_799
-          validate(tree, 0)
+          Witness.validate(tree, 0)
           labels = IcAgent::Certificate.flatten_forks(tree).filter_map do |node|
             next if node.first == 4
             raise Error, 'Invalid tip labels' unless node.first == 2
@@ -128,22 +157,6 @@ module IcAgent
           raise Error, 'Noncanonical tip' unless LEB128.encode_unsigned(index).string.b == raw
 
           [index, hash]
-        end
-
-        def validate(tree, depth)
-          raise Error, 'Tree too deep' if depth > 48
-
-          case tree
-          in [0] then nil
-          in [1, left, right]
-            validate(left, depth + 1)
-            validate(right, depth + 1)
-          in [2, String => label, child] if label.encoding == Encoding::BINARY
-            validate(child, depth + 1)
-          in [3, String => bytes] if bytes.encoding == Encoding::BINARY then nil
-          in [4, String => bytes] if bytes.encoding == Encoding::BINARY && bytes.bytesize == 32 then nil
-          else raise Error, 'Malformed tree'
-          end
         end
 
         def pairs(entries)
@@ -177,6 +190,8 @@ module IcAgent
         def sized(length)
           LEB128.encode_unsigned(length).string.bytesize + length
         end
+
+        public
 
         def digest(node, depth = 0)
           raise Error, 'Invalid value' unless depth <= 48 && node.is_a?(Hash) && node.size == 1

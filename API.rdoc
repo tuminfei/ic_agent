@@ -29,3 +29,11 @@ Use IcAgent::Candid for wire values and IcAgent::Principal for identifiers.
 {Source code}[https://github.com/tuminfei/ic_agent] ·
 {RubyGems}[https://rubygems.org/gems/ic_agent] ·
 {Report an issue}[https://github.com/tuminfei/ic_agent/issues]
+
+== 1.11 development
+
+Use IcAgent::PublicCanisters#bitcoin for mainnet Bitcoin queries.
+IcAgent::HttpCertification.verify_get accepts a restricted V2 profile.
+IcAgent::Standards::Ledger#certified_since checks a saved position against
+a fresh proof. IcAgent::AI::Client#chat only produces a proxy plan.
+See {the SDK guide}[https://github.com/tuminfei/ic_agent/blob/main/docs/sdk-guide.md].

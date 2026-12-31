@@ -26,9 +26,9 @@ RSpec.describe 'Public canister directory' do
     end
   end
 
-  it 'loads the seven certified DID snapshots without discovery' do
+  it 'loads the fourteen certified DID snapshots without discovery' do
     data = JSON.parse(File.read('docs/protocol/public-canisters-1.9.json'))
-    %w[ckbtc cketh ckdoge cksol lso index icp_index].zip(data.fetch('certified_candid_service')).each do |name, row|
+    %w[ckbtc cketh ckdoge cksol lso index icp_index bitcoin sns_wasm cmc xrc evm solana llm].zip(data.fetch('certified_candid_service')).each do |name, row|
       did = File.read("lib/ic_agent/public_canisters/registry/#{name}.did")
       expect(Digest::SHA256.hexdigest(did)).to eq(row.fetch('mainnet_sha256'))
       expect(IcAgent::Actor.new(agent, row.fetch('canister'), did).did_source).to be_truthy

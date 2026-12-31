@@ -19,3 +19,9 @@ The reset and timeout probes are separate from the timing samples.
 Each measured wave must return the requested number of responses. The server
 echoes its negotiated protocol, connection port and, for HTTP/2, stream ID.
 The streams field counts unique connection and stream pairs per 32 waves.
+
+Save stdout and run `ruby test/http2/report.rb PATH`. Each row preserves
+warmup times (including first connection), CPU and allocations. The report
+returns nonzero if the throughput or p95 gate fails at either width. The
+stats pairs give requests/second and p95 seconds in SDK, HTTPX/1.1, HTTPX/2
+order. Keep control and failure probe output separately.

@@ -1,0 +1,71 @@
+# frozen_string_literal: true
+
+module IcAgent
+  class PublicCanisters
+    def bitcoin(network:)
+      raise ArgumentError, 'Only Bitcoin mainnet is registered' unless network == :mainnet
+
+      Bitcoin.new(@agent, rpc.fetch(:bitcoin), bridges.for_asset(assets.fetch('ckBTC')))
+    end
+
+    class Bitcoin
+      include SafeInspection
+
+      def initialize(agent, entry, bridge)
+        @reader = Reader.new(agent, entry.fetch('canister'), File.read(File.join(__dir__, 'registry/bitcoin.did')))
+        @bridge = bridge
+      end
+
+      def balance(address:, min_confirmations: 6)
+        args = request(address, min_confirmations).merge('min_confirmations' => [min_confirmations])
+        @reader.invoke(:bitcoin_get_balance_query, args).first
+      end
+
+      # Do not expose partial results from an inconsistent snapshot.
+      def utxos(address:, min_confirmations: 6, max_pages: 8, max_items: 10_000)
+        args = request(address, min_confirmations)
+        unless max_pages.is_a?(Integer) && max_pages.between?(1, 64) && max_items.is_a?(Integer) && max_items.between?(1, 100_000)
+          raise ArgumentError, 'Invalid Bitcoin budget'
+        end
+        filter = { 'min_confirmations' => min_confirmations }
+        outputs = {}
+        seen = {}
+        tip = nil
+        max_pages.times do
+          page = @reader.invoke(:bitcoin_get_utxos_query, args.merge('filter' => [filter])).first
+          current = [page.fetch('tip_height'), page.fetch('tip_block_hash')]
+          tip ||= current
+          raise ProtocolError, 'Inconsistent Bitcoin tip' unless current == tip && tip.last.size == 32
+
+          page.fetch('utxos').each do |row|
+            point = row.fetch('outpoint')
+            raise ProtocolError, 'Invalid Bitcoin outpoint' if point.fetch('txid').size != 32 || outputs.key?(point)
+            raise ProtocolError, 'Bitcoin item limit' if outputs.size >= max_items
+            raise ProtocolError, 'Insufficient confirmations' if row.fetch('height') > tip.first + 1 - min_confirmations
+
+            outputs[point] = row
+          end
+          cursor = page.fetch('next_page')
+          return outputs.values if cursor.empty?
+          token = cursor.first
+          unless cursor.size == 1 && token.size.between?(1, 4096) && !seen[token] && !page.fetch('utxos').empty?
+            raise ProtocolError, 'Invalid Bitcoin pagination'
+          end
+
+          seen[token] = true
+          filter = { 'page' => token }
+        end
+        raise ProtocolError, 'Bitcoin page limit'
+      end
+
+      private
+
+      def request(address, confirmations)
+        unless @bridge.valid_recipient?(address) && confirmations.is_a?(Integer) && confirmations.between?(0, 2**32 - 1)
+          raise ArgumentError, 'Invalid Bitcoin mainnet request'
+        end
+        { 'network' => { 'mainnet' => nil }, 'address' => address }
+      end
+    end
+  end
+end

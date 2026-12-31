@@ -12,11 +12,11 @@ and a status check fit together.
 
 ## Install
 
-Use CRuby 3.4 or later. The latest examples target [ic_agent 1.10.0](#working-with-1100). For a Bundler application, add the gem to your
+Use CRuby 3.4 or later. The examples target [ic_agent 1.11.0](#working-with-1110). For a Bundler application, add the gem to your
 Gemfile and run `bundle install`.
 
 ```ruby
-gem 'ic_agent', '1.10.0'
+gem 'ic_agent', '1.11.0'
 ```
 
 To work from a local checkout, replace the Gemfile entry above, adjusting
@@ -927,3 +927,124 @@ blocks. The application proxy must validate the canister, method, arguments
 and authorization, enforce the cycle cap, and handle errors and inconsistent
 providers. The cap is metadata, separate from the Candid bytes. No paid
 request is sent. See [examples](../examples/README.md#new-in-1100).
+
+## Working with 1.11.0
+
+The [offline examples](../examples/README.md)
+use synthetic replies. Replace the adapter with a trusted Agent only when you
+intend to contact the configured network.
+
+### Read Bitcoin and governance data
+
+```ruby
+public_ic = IcAgent::PublicCanisters.new(agent, network: :ic)
+btc = public_ic.bitcoin(network: :mainnet)
+satoshis = btc.balance(address: address, min_confirmations: 6)
+outputs = btc.utxos(address: address, min_confirmations: 6, max_pages: 4, max_items: 1000)
+page = public_ic.proposals(limit: 10, statuses: [1])
+instances = public_ic.deployed_snses
+rate = public_ic.certified_icp_rate(max_age: 3600)
+```
+
+Use a Bitcoin mainnet address. Each UTXO contains an outpoint, integer value
+and height. Repeated outpoints, changed tips and exhausted budgets fail the
+entire read. Bitcoin queries are observations from the Bitcoin canister.
+They do not prove settlement or change a ckBTC balance. For the next NNS page
+use the last proposal's ID as the exclusive `before:` cursor. The CMC rate
+uses 10,000ths of an XDR per ICP. Its certificate and rate timestamp are
+checked separately.
+
+### Resume verified ledger history
+
+```ruby
+ledger = public_ic.assets.fetch('ckBTC').ledger
+rows, next_position = ledger.certified_since(saved_position, count: 100)
+```
+
+Pass nil on first use. The experimental method reads the most recent
+`count` blocks (1 to 1,000), verifies the entire suffix and returns rows
+strictly after the supplied position. Commit the rows and position together.
+If the position is absent or its hash differs, stop synchronization and
+reconcile. Never silently jump over missing history.
+
+### Verify an HTTP asset
+
+```ruby
+asset = IcAgent::HttpCertification.verify_get(
+  path: '/hello', status: status, headers: header_pairs, body: bytes,
+  canister_id: expected_canister
+)
+asset.body
+```
+
+Only use this experimental method for a bodyless GET with no query string.
+Supply the exact path and raw response body, with no decompression, redirect
+or path rewriting. Pass header pairs so duplicate fields can be detected.
+The accepted V2 expression is `IcAgent::HttpCertification::EXPRESSION`.
+It binds the GET, status, Content-Type and body to an exact path. Only the
+returned status, content_type and body are verified. Unsupported expressions,
+wildcards, unsupported header formats and invalid certificates raise
+`VerificationError`. Do not fall back to the unverified response.
+
+### Prepare a proxy request
+
+```ruby
+plan = public_ic.evm_receipt_request(hash: transaction_hash, max_cycles: budget)
+sol = public_ic.solana_balance_request(address: public_key, max_cycles: budget)
+fees = public_ic.bitcoin_fees_request(max_cycles: budget)
+```
+
+These plans contain the destination, method, raw Candid input and an integer
+cycle cap. They never dispatch. Your application canister must enforce the
+destination, method, authorization and charge limit. Use
+`public_ic.decode_proxy(plan, reply_bytes)` for raw remote Candid results.
+Inspect Err and Inconsistent variants before using any data. Decoding does
+not establish origin or prove a fee was charged.
+
+Management plans use `management.proxy_request(:subnet_metrics,
+{ 'subnet_id' => subnet_id }, max_cycles: budget)` and
+`management.decode_proxy(plan, reply_bytes)`. Use the full DID argument record
+for HTTP outcalls and ECDSA. Classic HTTP plans require pricing_version [2].
+These subnet metrics are distinct from the certified state tree metrics.
+
+### Validate an AI tool response
+
+```ruby
+ai = IcAgent::AI::Client.new(public_ic, tools: { 'weather' => ['city'] })
+plan = ai.chat(model: model, messages: [{ 'user' => { 'content' => question } }],
+               max_cycles: budget)
+deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 10
+# After your own proxy returns raw bytes and independently measured usage
+message = ai.decode(plan, reply_bytes, spent_cycles: charged, deadline: deadline)
+```
+
+Use the same client and original plan for decoding. Select a model supported
+by the proxy. Each listed string argument is required. Treat tool output as
+untrusted text. Do not automatically execute it. For another turn, append
+the assistant message and a tool message containing the matching tool_call_id
+and approved text content. Budget every turn separately.
+
+### Wait for asynchronous reads
+
+```ruby
+handles = targets.map { |id| agent.query_async(id, 'get', '4449444c0000', pool: pool) }
+IcAgent::QueryPool.each_completed(handles, timeout: 5) do |index, handle|
+  consume(targets[index], handle.value)
+end
+```
+
+Use distinct handles. Already finished handles are reported in input order.
+`wait_any` returns an index and handle or nil for empty input. `wait_all`
+returns handles in input order. Calling value raises that handle's error.
+A wait timeout leaves work running. Use `cancel_all` explicitly and inspect
+`pool.stats` before closing. Updates still require the original receipt.
+See [the restart integration](../test/rails_restart.rb) for a two-process
+Rails example with simulated replica replies.
+
+### Write a large binary argument to a file
+
+Use `File.open(path, 'wb') { |io| IcAgent::Candid.write_blob(io, payload.b) }`
+to write one DIDL vec nat8 argument without allocating a second complete
+message. The method returns the byte count. A short write raises IOError
+and can leave a partial file. Use a temporary file and rename it on success.
+Agent signing still takes the complete argument bytes.

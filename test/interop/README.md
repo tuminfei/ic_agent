@@ -96,3 +96,15 @@ Build the independent signed query producer with
 Run `bundle exec ruby test/interop/signed_query.rb test/interop/rust/target/debug/signed_query`
 in isolation, adjusting the path for CARGO_TARGET_DIR. The harness uses anonymous
 pipes for a disposable identity and the signed query, signed status and signed update. The status path uses 32 bytes of value 7. Rust emits its update ID before the call envelope for independent comparison. Do not invoke the producer directly.
+
+ICP-110 adds variant { Ok : opt nat32; Err : text } and 1 MiB of 0xad.
+For the latter only the decimal encoded length and request ID are stored.
+The public fixture commits to all bytes through the request ID. Both generators
+decode the alternate child-first variant. Python 3.13.8 and the same Rust lock
+independently produced the extended JSON using the commands above.
+
+The synthetic HTTP V2 witness covers GET /hello and the text/plain bytes
+hello. Reproduce with
+`cargo run --locked --offline --manifest-path test/interop/rust/Cargo.toml --bin http_v2 | cmp - test/interop/http_v2.json`.
+The Rust producer uses ic-http-certification 3.2.0. The offline Ruby spec
+signs the independent witness root with a disposable test identity.

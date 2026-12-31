@@ -8,6 +8,19 @@ module IcAgent
     BLOB_HEADER = "DIDL\x01\x6d\x7b\x01\x00".b.freeze
     private_constant :BLOB_HEADER
 
+    # For file/IO consumers only. Agent calls still require complete argument
+    # bytes for signing. Never retry a short write on behalf of the sink.
+    def self.write_blob(io, value)
+      raise TypeError, 'Expected binary blob' unless value.is_a?(String) && value.encoding == Encoding::BINARY
+
+      payload = value.dup.freeze
+      header = BLOB_HEADER + LEB128.encode_unsigned(payload.bytesize).string.b
+      raise IOError, 'Incomplete Candid header' unless io.write(header) == header.bytesize
+      raise IOError, 'Incomplete Candid blob' unless io.write(payload) == payload.bytesize
+
+      header.bytesize + payload.bytesize
+    end
+
     def self.encode_bytes(params)
       if params.instance_of?(Array) && params.size == 1 && params.first.instance_of?(Hash)
         type = params.first[:type]

@@ -35,7 +35,7 @@ end
 %w[network categories sources certified_candid_service].each do |key|
   compare(baseline.fetch(key), candidate[key], key, changes)
 end
-files = %w[ckbtc cketh ckdoge cksol lso index icp_index]
+files = %w[ckbtc cketh ckdoge cksol lso index icp_index bitcoin sns_wasm cmc xrc evm solana llm]
 records = baseline.fetch('certified_candid_service')
 abort 'Update DID manifest' unless files.size == records.size
 (Dir.glob('*.did', base: ARGV.last) - files.map { |name| "#{name}.did" }).each do |name|
