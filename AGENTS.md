@@ -172,3 +172,18 @@ Keep upstream retrieval outside SDK tests. Do not apply recommendations automati
 - Keep history, certified blocks and settlement distinct. Do not dispatch a
   Minter update through a preview. Require independent review and separately
   authorized isolated assets before enabling a new redemption flow.
+
+## 1.12 maintenance
+
+- Pin Rust and Python reference versions, exact source digests and independent
+  vectors. Distinguish synthetic roots from network interoperability.
+- Bind sender information to the signing delegation and operation root.
+  Reject unknown subnet types. Verify the complete GET body and certified
+  request fields. Limit callbacks to the original asset canister.
+- Use trusted local manifests for previews. Scope chunk journals to network,
+  canister, batch, key, digest and size. Never apply removals implicitly.
+- Commit the verified ledger cursor and business row atomically. Exercise
+  restart, competing writers and rollback. Keep consent and wallet execution
+  separate. Model tools never authorize wallet or management calls.
+- Preserve failed native samples. Report Linux and macOS independently.
+  Keep experimental transports out of runtime dependencies until accepted.

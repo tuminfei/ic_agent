@@ -42,6 +42,43 @@ module IcAgent
         [position ? rows.drop(offset + 1).freeze : rows, checkpoint]
       end
 
+      # Atomically persist the supplied position with your business changes.
+      # A failed callback stops iteration. Never fall back to a partial suffix.
+      def sync_verified(position, network:, max_blocks: 10_000, page_size: 100, bytes: 16_777_216, requests: 200)
+        raise ArgumentError unless block_given? && @agent.instance_of?(Agent)
+        raise ArgumentError unless network.is_a?(String) && network.match?(/\A[a-zA-Z0-9_.-]{1,64}\z/)
+        raise ArgumentError unless max_blocks.is_a?(Integer) && max_blocks.between?(1, 100_000)
+        raise ArgumentError unless page_size.is_a?(Integer) && page_size.between?(1, 1000)
+
+        copy = @agent.send(:operation_copy)
+        raise VerificationError unless copy.verify_query_signatures?
+        copy.identity = Identity.anonymous
+        scope = { 'ledger' => @id.dup.freeze, 'network' => network.dup.freeze,
+                  'root' => Digest::SHA256.hexdigest(copy.root_key).freeze }
+        unless position.nil?
+          raise VerificationError unless position.is_a?(Hash) && scope.all? { |k, v| position[k] == v }
+          raise VerificationError unless position['index'].is_a?(Integer) && position['index'] >= 0
+          raise VerificationError unless position['hash'].is_a?(String) && position['hash'].b.match?(/\A[0-9a-f]{64}\z/)
+          position = scope.merge('index' => position['index'], 'hash' => position['hash'].dup.freeze).freeze
+        end
+        start = position ? position['index'] : 0
+        reader = BudgetReader.new(copy, bytes)
+        replay = ChainReplay.new(reader, @id, copy.send(:certification))
+        rows = replay.replay(count: max_blocks, bytes: bytes, requests: requests, start: start, page_size: page_size)
+        rows.each do |index, block|
+          hash = ChainReplay.block_hash(block).unpack1('H*').freeze
+          if position && index == start
+            raise VerificationError, 'Ledger fork' unless hash == position['hash']
+            next
+          end
+
+          candidate = scope.merge('index' => index, 'hash' => hash).freeze
+          yield block, candidate
+          position = candidate
+        end
+        position
+      end
+
       # Count every Candid reply, including callback metadata, before decoding.
       class BudgetReader
         def initialize(agent, bytes)
@@ -75,17 +112,17 @@ module IcAgent
           @ledger = ledger
         end
 
-        def replay(count:, bytes: 4_194_304, requests: 20)
-          raise ArgumentError unless count.is_a?(Integer) && count.between?(1, 1000)
+        def replay(count:, bytes: 4_194_304, requests: 20, start: nil, page_size: 100)
+          raise ArgumentError unless count.is_a?(Integer) && count.between?(1, start ? 100_000 : 1000)
           raise ArgumentError unless requests.is_a?(Integer) && requests.between?(2, 1000)
           raise ArgumentError unless bytes.is_a?(Integer) && bytes.between?(1, 16_777_216)
 
-          verify_suffix(count, bytes, requests)
+          verify_suffix(count, bytes, requests, start, page_size)
         end
 
         private
 
-        def verify_suffix(count, bytes, requests)
+        def verify_suffix(count, bytes, requests, start, page_size)
           proof = IcAgent::Interface.new('ICRC-3').invoke(@agent, @ledger, 'icrc3_get_tip_certificate', read_only: true)
           raise Error, 'Missing tip' unless proof.size == 1
 
@@ -94,11 +131,16 @@ module IcAgent
           raise Error, 'Proof too large' if remaining.negative?
 
           tip, expected = anchor(cert, witness)
+          if start
+            length = tip - start + 1
+            raise Error, 'Sync window exceeded' unless length.between?(1, count)
+            count = length
+          end
           raise Error, 'Range before genesis' if count > tip + 1
 
           blocks = IcAgent::Standards::Blocks.new(@agent, @ledger)
           rows = []
-          blocks.each_block(start: tip - count + 1, length: count, max_requests: requests - 1) do |index, block|
+          blocks.each_block(start: tip - count + 1, length: count, page_size: page_size, max_requests: requests - 1) do |index, block|
             remaining -= value_bytes(block)
             raise Error, 'Block budget exceeded' if remaining.negative?
 

@@ -435,3 +435,20 @@ reconciliation. Never drop the checkpoint automatically. On rollback, stop
 new submissions, drain query pools, retain checkpoints and update records,
 then restore 1.10.0. Resolve uncertain updates using the original identity,
 trust root, effective route, DID and request ID. Never resubmit on timeout.
+
+## Upgrading from 1.11.0
+
+This development version keeps Ruby 3.4 as the minimum. Keep existing
+identity and transport setup unless you explicitly need the new profiles.
+New route limits reject excess work immediately. Budget reads separately
+and reconcile uncertain writes with the original request ID.
+
+Regenerate typed clients into a temporary directory and run Steep before
+replacing old declarations. Record keys remain strings. Preserve binary
+encoding on blobs. Repeated decodes can share an immutable wire description,
+so never use the identity of a type object as an application cache key.
+
+Store the entire JSON checkpoint from `sync_verified` in the same transaction
+as the imported block. Older height-only cursors lack proof and scope.
+Keep a copy of the old cursor during migration. See the
+[production guide](production-guide.md) and [usage guide](sdk-guide.md#working-with-1120).

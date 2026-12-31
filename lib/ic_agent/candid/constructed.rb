@@ -89,8 +89,15 @@ module IcAgent
 
         length = IcAgent::Candid.leb128u_decode(b)
         b.count!(length)
-        rets = []
         wire_type = vec.element_type
+        # Preserve the legacy integer array and collection budget. Avoid a
+        # temporary String and scalar decoder invocation for every byte.
+        if @interior_type.instance_of?(FixedNatClass) && @interior_type.id == TypeIds::Nat8 &&
+           wire_type.instance_of?(FixedNatClass) && wire_type.id == TypeIds::Nat8
+          return b.read_bytes(length).bytes
+        end
+
+        rets = []
         if length.zero? && !WireTypes.compatible?(wire_type, @interior_type)
           raise ValueError, 'Incompatible vector element type'
         end

@@ -26,7 +26,9 @@ lib/ic_agent/canister.rb
 lib/ic_agent/cbor.rb
 lib/ic_agent/certificate.rb
 lib/ic_agent/certification.rb
+lib/ic_agent/certified_assets.rb
 lib/ic_agent/certified_blocks.rb
+lib/ic_agent/certified_identity.rb
 lib/ic_agent/client.rb
 lib/ic_agent/codegen.rb
 lib/ic_agent/common/cycles_wallet.rb
@@ -37,6 +39,7 @@ lib/ic_agent/delegate_identity.rb
 lib/ic_agent/deployment.rb
 lib/ic_agent/errors.rb
 lib/ic_agent/http_certification.rb
+lib/ic_agent/http_gateway.rb
 lib/ic_agent/http_transport.rb
 lib/ic_agent/identity.rb
 lib/ic_agent/instrumentation.rb
@@ -54,6 +57,7 @@ lib/ic_agent/interfaces/ledger.json
 lib/ic_agent/management_writes.rb
 lib/ic_agent/native_bls.rb
 lib/ic_agent/persistent_transport.rb
+lib/ic_agent/portfolio.rb
 lib/ic_agent/principal.rb
 lib/ic_agent/protocol/requests.rb
 lib/ic_agent/protocol/responses.rb
@@ -85,6 +89,7 @@ lib/ic_agent/route_provider.rb
 lib/ic_agent/signed_query.rb
 lib/ic_agent/signed_status.rb
 lib/ic_agent/signed_update.rb
+lib/ic_agent/signer_call.rb
 lib/ic_agent/signing.rb
 lib/ic_agent/snapshot_import.rb
 lib/ic_agent/standards.rb

@@ -53,7 +53,9 @@ module IcAgent
   end
 
   class RouteProvider
-    def initialize: (Array[String], ?strategy: :round_robin | :latency, ?clock: ^() -> Numeric) ?{ (String) -> PersistentTransport } -> void
+    def start: (Agent, untyped, ?interval: Numeric) -> self
+    def stats: () -> Hash[Symbol, Integer | bool]
+    def initialize: (Array[String], ?strategy: :round_robin | :latency, ?per_origin: Integer?, ?max_concurrency: Integer?, ?clock: ^() -> Numeric) ?{ (String) -> PersistentTransport } -> void
     def request: (Symbol, String, **untyped) ?{ () -> void } -> HttpTransport::Response
     def discover!: (Agent, String | Principal | Subnet) -> nil
     def close: () -> nil
@@ -187,7 +189,7 @@ module IcAgent
   end
 
   class SignedStatus < SignedEnvelope
-    def initialize: (String, canister_id: String, sender: String, request_id: String) -> void
+    def initialize: (String, canister_id: String, sender: String, request_id: String, ?root_key: String) -> void
     attr_reader update_id: String
   end
 
@@ -200,13 +202,13 @@ module IcAgent
   class SignedQuery < SignedEnvelope
     attr_reader method_name: String
     attr_reader argument_hash: String
-    def initialize: (String, canister_id: String, method_name: String, sender: String, argument_hash: String, request_id: String) -> void
+    def initialize: (String, canister_id: String, method_name: String, sender: String, argument_hash: String, request_id: String, ?root_key: String) -> void
   end
 
   class SignedUpdate < SignedEnvelope
     attr_reader method_name: String
     attr_reader argument_hash: String
-    def initialize: (String, canister_id: String, method_name: String, sender: String, argument_hash: String, request_id: String) -> void
+    def initialize: (String, canister_id: String, method_name: String, sender: String, argument_hash: String, request_id: String, ?root_key: String) -> void
   end
 
   class Agent
@@ -257,6 +259,7 @@ module IcAgent
       def initialize: (Agent, String) -> void
     end
     class Ledger < Service
+      def sync_verified: (Hash[String, untyped]?, network: String, ?max_blocks: Integer, ?page_size: Integer, ?bytes: Integer, ?requests: Integer) { (untyped, Hash[String, untyped]) -> untyped } -> Hash[String, untyped]
       def certified_blocks: (count: Integer, ?bytes: Integer, ?requests: Integer) -> Array[[Integer, untyped]]
       def balance_of: (Account) -> Integer
       def metadata: () -> Array[untyped]
@@ -270,6 +273,7 @@ module IcAgent
       def withdraw: (to: String, amount: Integer, ?from_subaccount: String?, ?created_at_time: Integer?) -> Hash[String, untyped]
     end
     class Management < Service
+      def self.settings_diff: (Hash[String, untyped], Hash[String, untyped]) -> Hash[String, untyped]
       def initialize: (Agent) -> void
       def canister_metrics: (String) -> Hash[String, untyped]
       def fetch_canister_logs: (String, ?by_idx: Range[Integer]?, ?by_timestamp_nanos: Range[Integer]?) -> Array[Hash[String, untyped]]
@@ -365,7 +369,7 @@ module IcAgent
     def self.find_label: (String, Array[untyped]) -> untyped
   end
   class Request
-    def self.sign_request: (Hash[String, untyped], Identity | DelegateIdentity | ExternalIdentity, ?effective_id: untyped) -> [String, String]
+    def self.sign_request: (Hash[String, untyped], Identity | DelegateIdentity | ExternalIdentity, ?root_key: String, ?effective_id: untyped) -> [String, String]
   end
   class SyetemState
     def self.canister_creation_timestamp: (Agent, String) -> Integer?
@@ -604,6 +608,8 @@ end
 
 module IcAgent
   class Codegen
+    def self.describe: (String) -> Hash[String, untyped]
+    def self.diff: (String, String) -> Hash[Symbol, Array[String]]
     def self.generate: (String, name: String, ?output: String, ?check: bool) -> bool
   end
 end
@@ -760,7 +766,8 @@ module IcAgent
       attr_reader content_type: String
       attr_reader body: String
     end
-    def self.verify_get: (path: String, status: Integer, headers: Hash[String, String] | Array[[String, String]], body: String, canister_id: String, ?root_key: String) -> Result
+    def self.request_profile: (String, String?) -> [Array[String], Hash[String, String], String]
+    def self.verify_get: (?accept: String?, path: String, status: Integer, headers: Hash[String, String] | Array[[String, String]], body: String, canister_id: String, ?root_key: String) -> Result
   end
   class QueryPool
     def self.each_completed: (Array[Handle], ?timeout: Numeric?) { (Integer, Handle) -> void } -> untyped
@@ -786,6 +793,12 @@ module IcAgent
       def self.log_memory_limit: (Integer) -> Integer
     end
     class CyclesWallet < Service
+      def version: () -> String
+      def controllers: () -> Array[String]
+      def custodians: () -> Array[String]
+      def current_balance: () -> Integer
+      def events: (from: Integer, to: Integer) -> Array[untyped]
+      def managed_canisters: (from: Integer, to: Integer) -> [Array[untyped], Integer]
       def balance: (?legacy: bool) -> Integer
     end
   end
@@ -814,6 +827,74 @@ module IcAgent
       def initialize: (PublicCanisters, ?tools: Hash[String, Array[String]]) -> void
       def chat: (messages: Array[Hash[String, untyped]], model: String, max_cycles: Integer) -> PublicCanisters::ProxyRequest
       def decode: (PublicCanisters::ProxyRequest, String, spent_cycles: Integer, deadline: Numeric) -> Hash[String, untyped]
+    end
+  end
+end
+
+module IcAgent
+  class CertifiedIdentity < DelegateIdentity
+    def initialize: (Identity | ExternalIdentity, Hash[String, untyped], sender_info: Hash[String, String], ?root_key: String) -> void
+    def sender_info: (String) -> Hash[String, String]
+  end
+
+  class HttpGateway
+    def initialize: (Agent, canister_id: String) -> void
+    def get: (String, ?accept: String?, ?max_bytes: Integer, ?max_calls: Integer, ?timeout: Numeric) -> HttpCertification::Result
+  end
+
+  class CertifiedAssets
+    class Plan
+      attr_reader added: Array[String]
+      attr_reader updated: Array[String]
+      attr_reader removed: Array[String]
+      attr_reader chunks: Hash[String, Hash[Symbol, String | Integer]]
+      def to_h: () -> Hash[Symbol, untyped]
+    end
+    def self.missing_chunks: (Plan, String, sha256: String, size: Integer, confirmed: Array[Integer]) -> Enumerator::Lazy[Integer, untyped]
+    def initialize: (HttpGateway) -> void
+    def download: (String, **untyped) -> String
+    def plan_sync: (String, manifest: Hash[String, String], ?chunk_size: Integer) -> Plan
+    def self.diff: (String, manifest: Hash[String, String], ?chunk_size: Integer) -> Plan
+  end
+
+  class SignerCall
+    def initialize: (canister_id: String, sender: String, method: String, arg: String) -> void
+    def permissions: () -> Hash[String, String]
+    def request: (Hash[String, untyped]) -> Hash[String, untyped]
+    def consent_arguments: (?language: String) -> Hash[String, untyped]
+    def verified_reply: (Hash[String, untyped], ?root_key: String) -> String
+    def inspect: () -> String
+    def to_s: () -> String
+  end
+
+  class Portfolio
+    class Capability
+      attr_reader index: Integer
+      attr_reader asset: PublicCanisters::Asset
+      attr_reader details: Hash[Symbol, untyped]?
+      attr_reader error: String?
+    end
+    def capabilities: (assets: Array[PublicCanisters::Asset], ?concurrency: Integer) -> Array[Capability]
+    class Entry
+      attr_reader index: Integer
+      attr_reader asset: PublicCanisters::Asset
+      attr_reader amount: Integer?
+      attr_reader error: String?
+    end
+    def initialize: (PublicCanisters) -> void
+    def balances: (account: Standards::Account, assets: Array[PublicCanisters::Asset], ?concurrency: Integer) -> Array[Entry]
+  end
+
+  module AI
+    class Session
+      def initialize: (Client, model: String, max_turns: Integer, max_cycles: Integer, ?timeout: Numeric) -> void
+      attr_reader remaining: Integer
+      attr_reader turns: Integer
+      def prompt: (String, ?max_cycles: Integer) -> PublicCanisters::ProxyRequest
+      def accept: (PublicCanisters::ProxyRequest, String, spent_cycles: Integer) -> Hash[String, untyped]
+      def cancel: () -> nil
+      def inspect: () -> String
+      def to_s: () -> String
     end
   end
 end

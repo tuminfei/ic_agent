@@ -34,6 +34,10 @@ module IcAgent
         @depth -= 1
       end
 
+      def item_count
+        @items
+      end
+
       def count!(size)
         @items += size
         raise ValueError, 'Candid collection limit' if @items > 1_000_000

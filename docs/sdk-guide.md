@@ -1048,3 +1048,94 @@ to write one DIDL vec nat8 argument without allocating a second complete
 message. The method returns the byte count. A short write raises IOError
 and can leave a partial file. Use a temporary file and rename it on success.
 Agent signing still takes the complete argument bytes.
+
+## Working with 1.12.0
+
+Use the development checkout and `require 'ic_agent'`. The examples below assume
+a verified Agent named `agent`, an application-selected Internet Computer
+network and IDs from trusted configuration. [Run 57 examples offline](../examples/README.md#offline)
+before trying network calls. See the [production guide](production-guide.md)
+for trust boundaries and recovery.
+
+### Verify an asset and plan local changes
+
+```ruby
+gateway = IcAgent::HttpGateway.new(agent, canister_id: asset_canister_id)
+page = gateway.get('/help?lang=en', accept: 'text/plain', timeout: 5,
+                   max_calls: 8, max_bytes: 512 * 1024)
+raise 'unexpected response' unless page.status == 200 && page.content_type == 'text/plain'
+bytes = page.body
+```
+
+The server must certify this exact profile. For an ordinary path like
+`/index.html`, omit both the query and Accept. Use a trusted manifest mapping
+absolute asset paths to lowercase SHA-256 strings. The following preview
+does no network I/O. Only pass confirmations from your own journal for
+the same destination, batch, path, digest and chunk size.
+
+```ruby
+assets = IcAgent::CertifiedAssets
+plan = assets.diff('public', manifest: manifest)
+plan.chunks.each do |path, file|
+  pending = assets.missing_chunks(plan, path, sha256: file.fetch(:sha256),
+                                  size: file.fetch(:size), confirmed: [])
+  puts [path, pending.first].inspect
+end
+```
+
+### Read a portfolio and consume verified history
+
+```ruby
+directory = IcAgent::PublicCanisters.new(agent, network: :ic)
+portfolio = IcAgent::Portfolio.new(directory)
+selected = [directory.assets.fetch('ICP'), directory.assets.fetch('ckBTC')]
+portfolio.capabilities(assets: selected).each { |row| p [row.index, row.details, row.error] }
+owner = IcAgent::Standards::Account.new(owner_id)
+portfolio.balances(account: owner, assets: selected, concurrency: 2).each do |row|
+  p [row.index, row.amount, row.error]
+end
+```
+
+Each amount uses that ledger's integer units. Check each error before
+calculating totals. A missing amount cannot be counted as zero.
+
+```ruby
+ledger = IcAgent::Standards::Ledger.new(agent, ledger_id)
+ledger.sync_verified(saved_checkpoint, network: 'ic', page_size: 100) do |block, point|
+  store.transaction do
+    store.import_once(block, point)
+    store.save_checkpoint(point)
+  end
+end
+```
+
+Supply your own transactional store. Start with nil only when genesis to tip
+fits the budget. The default limit is 10,000 blocks including the saved block,
+16 MiB and 200 requests. Verification buffers the suffix. A larger gap needs
+a separately trusted checkpoint or explicit budget review. See the
+[Rails job](../examples/rails/import_block_job.rb) for concurrent workers.
+
+### Control model calls and inspect a service
+
+```ruby
+client = IcAgent::AI::Client.new(directory)
+session = IcAgent::AI::Session.new(client, model: 'llama3.1:8b',
+                                   max_cycles: 100, max_turns: 2, timeout: 30)
+plan = session.prompt('Summarize the proposal', max_cycles: 30)
+raise unless session.remaining == 70
+session.cancel
+```
+
+These are illustrative budgets. A plan reserves cycles locally. Your proxy
+must enforce its own limits. Cancellation prevents new turns and cannot
+undo a submitted call. Keep one owner per session and review tool requests
+outside the model. For local inspection use the following commands.
+
+```sh
+bundle exec ic-agent did check service.did
+bundle exec ic-agent did diff old.did new.did
+bundle exec ic-agent assets diff public manifest.json
+```
+
+DID checks report wire type encodings and call modes. Review changed methods
+for compatibility in both directions before regenerating clients.

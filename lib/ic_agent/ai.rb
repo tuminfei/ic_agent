@@ -63,3 +63,71 @@ module IcAgent
     end
   end
 end
+
+module IcAgent
+  module AI
+    # Single-owner conversation. No automatic dispatch, retries or tool calls.
+    class Session
+      attr_reader :remaining, :turns
+
+      def initialize(client, model:, max_turns:, max_cycles:, timeout: 30)
+        raise ArgumentError unless max_turns.is_a?(Integer) && max_turns.between?(1, 32)
+        raise ArgumentError unless max_cycles.is_a?(Integer) && max_cycles.positive?
+        raise ArgumentError unless timeout.is_a?(Numeric) && timeout.real? && timeout.finite? && timeout.positive?
+        raise ArgumentError unless model.is_a?(String) && model.bytesize.between?(1, 128)
+
+        @client = client
+        @model = model.dup.freeze
+        @limit = max_turns
+        @remaining = max_cycles
+        @deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + timeout
+        @messages = []
+        @turns = 0
+      end
+
+      def prompt(text, max_cycles: @remaining)
+        check!
+        raise ProtocolError, 'Pending or exhausted session' if @pending || @turns >= @limit
+        raise ArgumentError unless text.is_a?(String) && text.bytesize.between?(1, 65_536)
+        raise ArgumentError unless max_cycles.is_a?(Integer) && max_cycles.between?(1, @remaining)
+
+        message = { 'user' => { 'content' => text.dup.freeze } }
+        plan = @client.chat(messages: @messages + [message], model: @model, max_cycles: max_cycles)
+        @messages << message
+        @remaining -= max_cycles
+        @pending = plan
+      end
+
+      def accept(plan, bytes, spent_cycles:)
+        check!
+        raise ProtocolError, 'Unexpected plan' unless @pending && @pending.equal?(plan)
+        # A malformed reply consumes the reservation and closes this session.
+        @pending = nil
+        @closed = true
+        message = @client.decode(plan, bytes, spent_cycles: spent_cycles, deadline: @deadline)
+        @remaining += plan.max_cycles - spent_cycles
+        @messages << { 'assistant' => message }
+        @turns += 1
+        @closed = !message.fetch('tool_calls').empty?
+        message
+      end
+
+      def cancel
+        @closed = true
+        @pending = nil
+        nil
+      end
+
+      def inspect
+        '#<IcAgent::AI::Session>'
+      end
+      alias to_s inspect
+
+      private
+
+      def check!
+        raise TimeoutError if @closed || Process.clock_gettime(Process::CLOCK_MONOTONIC) >= @deadline
+      end
+    end
+  end
+end

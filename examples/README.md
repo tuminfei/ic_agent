@@ -1,12 +1,12 @@
 # Ruby SDK examples
 
 Start with the [SDK guide](../docs/sdk-guide.md) or return to the [project README](../README.md).
-Run commands from the v1.11.0 checkout with CRuby 3.4 or later and the frozen bundle.
+Run commands from the 1.12.0 development checkout with CRuby 3.4 or later and the frozen bundle.
 No wallets, private keys, model downloads or production credentials are needed.
 
 ## Offline
 
-Run all 37 offline examples with `bundle exec ruby test/examples.rb`. For one example use
+Run all 57 offline examples with `bundle exec ruby test/examples.rb`. For one example use
 `bundle exec ruby examples/offline/candid.rb`, replacing the path as needed.
 Each script checks its result before printing it. None sends requests.
 
@@ -117,3 +117,33 @@ The following examples use synthetic data or build requests locally. No funds or
 - [Sns list](offline/sns_list.rb)
 - [Solana balance](offline/solana_balance.rb)
 - [Solana status](offline/solana_status.rb)
+
+
+## New in 1.12.0
+
+These 20 offline checks use local files, synthetic replies or invalid inputs.
+They do not establish a live identity, authorize a transfer or contact a model.
+The [Rails import job](rails/import_block_job.rb) is a separate integration example.
+
+| Script | Expected behavior |
+| --- | --- |
+| [ai_cancel](offline/ai_cancel.rb) | Stop new chat turns |
+| [ai_session](offline/ai_session.rb) | Reserve cycles before chat |
+| [asset_chunks](offline/asset_chunks.rb) | Count chunks for a local file |
+| [asset_manifest](offline/asset_manifest.rb) | Compare a directory with supplied digests |
+| [blob_budget](offline/blob_budget.rb) | Enforce the blob byte budget |
+| [consent_arguments](offline/consent_arguments.rb) | Build consent arguments without a payment |
+| [did_changes](offline/did_changes.rb) | Compare service methods |
+| [did_inventory](offline/did_inventory.rb) | Read local method names |
+| [gateway_budget](offline/gateway_budget.rb) | Reject zero calls |
+| [gateway_unsigned](offline/gateway_unsigned.rb) | Require query verification |
+| [identity_attributes](offline/identity_attributes.rb) | Reject untrusted sender data |
+| [portfolio_balances](offline/portfolio_balances.rb) | Keep integer balances in order |
+| [portfolio_errors](offline/portfolio_errors.rb) | Keep failed row indices |
+| [route_limits](offline/route_limits.rb) | Inspect route capacity |
+| [route_shutdown](offline/route_shutdown.rb) | Close routes explicitly |
+| [settings_preview](offline/settings_preview.rb) | Preview changes to settings |
+| [sync_checkpoint](offline/sync_checkpoint.rb) | Reject an invalid cursor |
+| [sync_network](offline/sync_network.rb) | Reject a mismatched stream |
+| [visibility_preview](offline/visibility_preview.rb) | Inspect visibility settings |
+| [wallet_permission](offline/wallet_permission.rb) | Check signer permissions |

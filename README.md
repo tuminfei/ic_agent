@@ -7,10 +7,19 @@ a canister's DID to an Actor, sign requests and verify certified responses.
 [IC compatibility](#ic-compatibility) · [Migration](docs/migration.md) ·
 [Performance](#performance-report) · [Tests](#development-and-offline-tests) · [MIT license](LICENSE.txt)
 
+## 1.12.0 in development
+
+Try the [new APIs](docs/sdk-guide.md#working-with-1120) from this checkout.
+The [70 examples](examples/README.md) cover offline use and local PocketIC.
+Read the [production guide](docs/production-guide.md) before testing certified
+identities, streaming responses or ledger recovery. Track
+[scope](docs/roadmap-1.12.md) and [validation](docs/v1.12-evidence.md).
+Installation instructions below refer to the published release.
+
 ## 1.11.0 release
 
 Explore [Bitcoin reads, certified data and proxy plans](docs/sdk-guide.md#working-with-1110)
-in the [50 examples](examples/README.md). See [local validation](docs/v1.11-evidence.md)
+in the [50 examples](https://github.com/tuminfei/ic_agent/blob/v1.11.0/examples/README.md). See [local validation](docs/v1.11-evidence.md)
 for experiment boundaries. Native query latency remains under [review](https://github.com/tuminfei/ic_agent/issues/97).
 
 ## 1.10.0 release

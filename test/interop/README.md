@@ -108,3 +108,30 @@ hello. Reproduce with
 `cargo run --locked --offline --manifest-path test/interop/rust/Cargo.toml --bin http_v2 | cmp - test/interop/http_v2.json`.
 The Rust producer uses ic-http-certification 3.2.0. The offline Ruby spec
 signs the independent witness root with a disposable test identity.
+
+### 1.12 comparison
+
+The baseline is 57f0af7. Use the locked ic-agent 0.51.0 generator and
+icp-py-core 2.3.1 source digest in docs/protocol/upstream.json. The
+sender_info binary checks request IDs with synthetic bytes only. It cannot
+establish trust in a sender. Keep the historical HTTP 3.2.0 generator and
+its output separate from the 4.0.2 response verifier.
+
+With the locked dependencies cached, use a shared target directory outside
+the checkout. Both programs read synthetic fixtures on stdin.
+
+```sh
+export CARGO_TARGET_DIR="$(mktemp -d)"
+cargo build --offline --locked --manifest-path test/interop/rust/Cargo.toml --bin certified_sender
+cargo build --offline --locked --manifest-path test/interop/http-verifier/Cargo.toml --bin ic-agent-http-check
+bundle exec ruby test/interop/certified.rb "$CARGO_TARGET_DIR/debug/certified_sender" "$CARGO_TARGET_DIR/debug/ic-agent-http-check"
+```
+
+Reproduce the two localized fixtures with the same target directory.
+
+```sh
+for mode in exact fallback; do
+  cargo run --offline --locked --manifest-path test/interop/http-verifier/Cargo.toml --bin profile -- "$mode" | cmp - "test/interop/http_$mode.json"
+done
+(cd test/interop && shasum -a 256 -c SHA256SUMS)
+```

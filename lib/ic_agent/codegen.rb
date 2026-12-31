@@ -11,6 +11,32 @@ module IcAgent
                   invoke initialize query_async submit_update resume_update restore_update query_many].freeze
     private_constant :RESERVED
 
+    # A structural change report, not a proof of Candid subtyping.
+    def self.describe(path)
+      raise ArgumentError unless File.file?(path)
+      source = File.binread(path, Ast::Lexer::LIMIT + 1).to_s.force_encoding(Encoding::UTF_8)
+      raise ArgumentError unless source.valid_encoding? && source.bytesize <= Ast::Lexer::LIMIT
+
+      Ast::Compiler.compile(source).sort.to_h.transform_values do |args, returns, mode|
+        [args.map { |type| schema(type) }, returns.map { |type| schema(type) }, mode]
+      end
+    end
+
+    # Recursive type names contain object IDs. Compare their wire definitions.
+    def self.schema(type)
+      table = Candid::TypeTable.new
+      type.build_type_table(table)
+      (table.encode.b + type.encode_type(table).b).unpack1('H*')
+    end
+    private_class_method :schema
+
+    def self.diff(before, after)
+      left = describe(before)
+      right = describe(after)
+      { added: right.keys - left.keys, removed: left.keys - right.keys,
+        changed: (left.keys & right.keys).reject { |key| left[key] == right[key] } }
+    end
+
     def self.generate(path, name:, output: '.', check: false)
       raise ArgumentError, 'Expected a local DID file' unless File.file?(path)
       raise ArgumentError, 'Expected a Ruby class name' unless /\A[A-Z][a-zA-Z0-9_]*\z/.match?(name)
@@ -57,6 +83,8 @@ module IcAgent
     private
 
     def render
+      @aliases = {}.compare_by_identity
+      @definitions = []
       ruby = ["# frozen_string_literal: true",
               "require 'ic_agent'", "", "class #{@name}", "  def initialize(agent, id, options: nil)",
               "    @actor = ::IcAgent::Actor.new(agent, id, #{@source.dump}, options: options)", "  end",
@@ -83,7 +111,19 @@ module IcAgent
         result = returns.empty? ? 'Array[untyped]' : "[#{returns.map { |type| annotation(type) }.join(', ')}]"
         sig << "  def #{method}: (#{args.map { |type| annotation(type) }.join(', ')}) -> #{result}"
       end
+      sig.insert(1, *@definitions)
       { rb: (ruby + ['end', '']).join("\n"), rbs: (sig + ['end', '']).join("\n") }
+    end
+
+    def shape(type)
+      return annotation(type.get_type) if type.is_a?(Candid::RecClass)
+      fields = type.fields
+      return 'Hash[String, untyped]' if fields.empty? || fields.keys.any? { |k| !k.match?(/\A[a-zA-Z0-9_]+\z/) }
+
+      items = fields.map { |k, v| "#{k.dump} => #{annotation(v)}" }
+      return items.map { |item| "{ #{item} }" }.join(' | ') if type.is_a?(Candid::VariantClass)
+
+      "{ #{items.join(', ')} }"
     end
 
     def annotation(type)
@@ -93,9 +133,16 @@ module IcAgent
       when Candid::BoolClass then 'bool'
       when Candid::FloatClass then 'Float'
       when Candid::NullClass then 'nil'
+      when Candid::BlobClass then "String"
       when Candid::VecClass, Candid::OptClass then "Array[#{annotation(type.element_type)}]"
-      when Candid::TupleClass then 'Array[untyped]'
-      when Candid::RecordClass, Candid::VariantClass then 'Hash[String, untyped]'
+      when Candid::TupleClass
+        type.fields.empty? ? 'Array[untyped]' : "[#{type.fields.values.map { |t| annotation(t) }.join(', ')}]"
+      when Candid::RecClass, Candid::RecordClass, Candid::VariantClass
+        return @aliases[type] if @aliases.key?(type)
+        name = "idl_type_#{@aliases.size}"
+        @aliases[type] = name
+        @definitions << "  type #{name} = #{shape(type)}"
+        name
       else 'untyped'
       end
     end

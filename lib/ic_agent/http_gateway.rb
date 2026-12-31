@@ -1,0 +1,85 @@
+# frozen_string_literal: true
+
+module IcAgent
+  # Asset streaming profile. Never let a response select an arbitrary method.
+  class HttpGateway
+    def initialize(agent, canister_id:)
+      raise ArgumentError unless agent.instance_of?(Agent) && agent.verify_query_signatures?
+
+      @reader = agent.send(:operation_copy)
+      @reader.identity = Identity.anonymous
+      @id = Principal.from_str(canister_id).to_str.freeze
+      raise ArgumentError if @id == 'aaaaa-aa'
+
+      t = Candid::BaseTypes
+      headers = t.vec(t.tuple(t.text, t.text))
+      @request = t.record('method' => t.text, 'url' => t.text, 'headers' => headers,
+                          'body' => t.blob, 'certificate_version' => t.opt(t.nat16))
+      @token = t.record('key' => t.text, 'content_encoding' => t.text, 'index' => t.nat, 'sha256' => t.opt(t.blob))
+      @chunk = t.record('body' => t.blob, 'token' => t.opt(@token))
+      callback = t.func([@token], [@chunk], ['query'])
+      strategy = t.variant('Callback' => t.record('callback' => callback, 'token' => @token))
+      @response = t.record('status_code' => t.nat16, 'headers' => headers, 'body' => t.blob,
+                           'upgrade' => t.opt(t.bool), 'streaming_strategy' => t.opt(strategy))
+    end
+
+    def get(path, accept: nil, max_bytes: 2 << 20, max_calls: 32, timeout: 30)
+      raise ArgumentError unless max_bytes.is_a?(Integer) && max_bytes.between?(1, 8 << 20)
+      raise ArgumentError unless max_calls.is_a?(Integer) && max_calls.between?(1, 128)
+      raise ArgumentError unless path.is_a?(String) && path.bytesize <= 1024
+      raise ArgumentError unless timeout.is_a?(Numeric) && timeout.real? && timeout.finite? && timeout.positive?
+      raise ArgumentError if accept && !(accept.is_a?(String) && accept.match?(%r{\A[a-z0-9.+-]+/[a-z0-9.+-]+\z}))
+
+      url = path.dup.freeze
+      media = accept&.dup&.freeze
+      HttpCertification.request_profile(url, media)
+      deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + timeout
+      request = { 'url' => url, 'method' => 'GET', 'body' => ''.b, 'certificate_version' => [2],
+                  'headers' => media ? [['Accept', media]] : [] }
+      response = read('http_request', @request, request, @response, deadline)
+      raise ProtocolError, 'Explicit HTTP upgrade required' if response.fetch('upgrade').first
+
+      body = response.fetch('body').b
+      raise ProtocolError, 'Body too large' if body.bytesize > max_bytes
+
+      strategy = response.fetch('streaming_strategy').first
+      collect(body, strategy.fetch('Callback'), max_calls, max_bytes, deadline) if strategy
+      result = HttpCertification.verify_get(path: url, accept: media, status: response.fetch('status_code'),
+                                   headers: response.fetch('headers'), body: body, canister_id: @id,
+                                   root_key: @reader.root_key)
+      raise TimeoutError if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
+
+      result
+    end
+
+    private
+
+    def collect(body, stream, calls, limit, deadline)
+      name = 'http_request_streaming_callback'
+      raise ProtocolError, 'Invalid callback' unless stream.fetch('callback') == [@id, name]
+
+      token = stream.fetch('token')
+      seen = {}
+      while token
+        raise ProtocolError, 'Streaming limit' if seen.size >= calls - 1 || seen.key?(token)
+        seen[token] = true
+        reply = read(name, @token, token, @chunk, deadline)
+        chunk = reply.fetch('body')
+        raise ProtocolError, 'Body too large' if chunk.bytesize > limit - body.bytesize
+
+        body << chunk
+        token = reply.fetch('token').first
+      end
+    end
+
+    def read(name, type, input, output, deadline)
+      bytes = Candid.encode_bytes([{ type: type, value: input }])
+      raise ProtocolError, 'Request too large' if bytes.bytesize > 65_536
+      remaining = deadline - Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      raise TimeoutError unless remaining.positive?
+
+      reply = @reader.query_bytes(@id, name, bytes, timeout: remaining)
+      Candid.decode_bytes(reply, [output], exact_arity: true).first.fetch('value')
+    end
+  end
+end

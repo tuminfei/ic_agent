@@ -26,7 +26,7 @@ module IcAgent
           'ingress_expiry' => get_expiry_date
         }
         request['nonce'] = update_nonce if kind == :call && !@nonce_factory.nil?
-        Request.sign_request(request, @identity)
+        Request.sign_request(request, @identity, root_key: @root_key)
       end
 
       def update_nonce
@@ -49,7 +49,7 @@ module IcAgent
           'paths' => paths.map { |path| path.map(&:b) },
           'ingress_expiry' => get_expiry_date
         }
-        Request.sign_request(req, @identity, effective_id: canister_id)
+        Request.sign_request(req, @identity, effective_id: canister_id, root_key: @root_key)
       end
     end
   end
