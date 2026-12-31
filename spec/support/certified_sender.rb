@@ -25,13 +25,13 @@ module CertifiedSender
     tagged('certificate' => certificate("\x01".b, IcAgent::Certificate.reconstruct(tree), now), 'tree' => tree)
   end
 
-  def vector(now = Time.now.to_i * 10**9)
+  def vector(now = Time.now.to_i * 10**9, lifetime: 900)
     key = OpenSSL::ASN1::Sequence.new([
       OpenSSL::ASN1::Sequence.new([OpenSSL::ASN1::ObjectId.new('1.3.6.1.4.1.56387.1.2')]),
       OpenSSL::ASN1::BitString.new("\x01\x01seed".b)
     ]).to_der.b
     session = IcAgent::Identity.new('07' * 32)
-    link = { 'pubkey' => session.der_pubkey, 'expiration' => now + 900 * 10**9 }
+    link = { 'pubkey' => session.der_pubkey, 'expiration' => now + lifetime * 10**9 }
     sig = proof("\x1Aic-request-auth-delegation".b + IcAgent::Utils.to_request_id(link), now)
     chain = { 'publicKey' => key, 'delegations' => [{ 'delegation' => link, 'signature' => sig }] }
     info = { 'signer' => "\x01".b, 'info' => 'test'.b, 'sig' => proof("\x0eic-sender-infotest".b, now) }

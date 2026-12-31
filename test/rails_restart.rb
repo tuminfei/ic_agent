@@ -49,14 +49,19 @@ end
 Rails.application.config.x.verified_ledger = ->(*) { reader }
 Rails.application.config.x.import_block = lambda do |_, point|
   ImportCursor.where(id: 1).update_all('imports = imports + 1')
-  raise IOError if phase == 'submit' && point['index'] == 1
+  if phase == 'submit' && point['index'] == 1
+    raise IOError if outcome == 'confirmed'
+    false
+  end
 end
 if phase == 'submit'
   begin
     ImportBlockJob.perform_now(1)
     abort 'Expected rollback'
-  rescue IOError
-    abort unless ImportCursor.find(1).imports == 1
+  rescue IOError, RuntimeError => error
+    raise unless outcome == 'confirmed' ? error.is_a?(IOError) : error.message == 'Block import failed'
+    row = ImportCursor.find(1)
+    abort unless row.imports == 1 && JSON.parse(row.checkpoint)['index'] == 0
   end
 else
   2.times.map { Thread.new { ActiveRecord::Base.connection_pool.with_connection { ImportBlockJob.perform_now(1) } } }.each(&:value)

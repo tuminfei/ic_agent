@@ -13,7 +13,7 @@ def check(binary, input, expected)
 end
 
 now = Time.now.to_i * 10**9
-_, chain, info = CertifiedSender.vector(now)
+session, chain, info = CertifiedSender.vector(now)
 root = CertifiedSender.root.unpack1('H*')
 [true, false].each do |valid|
   attrs = valid ? info['info'] : 'forged'.b
@@ -21,6 +21,12 @@ root = CertifiedSender.root.unpack1('H*')
   check(ARGV.fetch(0), fields.map { |s| s.unpack1('H*') } + [root], valid)
 end
 puts 'PASS Rust DelegatedIdentity and InfoAwareIdentity'
+identity = IcAgent::CertifiedIdentity.new(session, chain, sender_info: info, root_key: CertifiedSender.root)
+agent = IcAgent::Agent.new(identity, nil, nil, 240, CertifiedSender.root)
+status = agent.sign_request_status('rrkah-fqaaa-aaaaa-aaaaq-cai', 'a'.b * 32)
+out, result = Open3.capture2(ARGV.fetch(0), 'status', stdin_data: JSON.generate(status.to_bytes.unpack1('H*')))
+abort 'ReadState ID mismatch' unless result.success? && out.strip == status.request_id.unpack1('H*')
+puts 'PASS Rust certified ReadState ID'
 v = JSON.parse(File.read(File.join(__dir__, 'http_v2.json')))
 cert = CertifiedSender.certificate("\x04".b, [v.fetch('root')].pack('H*'), now)
 proof = "certificate=:#{Base64.strict_encode64(cert)}:, tree=:#{v.fetch('tree')}:, expr_path=:#{v.fetch('path')}:, version=2"

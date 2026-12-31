@@ -20,7 +20,7 @@ module IcAgent
 
       validate_content(content, target, method_name, argument_hash, request_id)
       root = envelope.fetch('sender_pubkey')
-      raise ArgumentError unless binary?(root) && ([44, 88, 91].include?(root.bytesize) || content.key?('sender_info'))
+      raise ArgumentError unless binary?(root) && root.bytesize.between?(1, 4096)
       if content.key?('sender_info')
         keys!(content['sender_info'], %w[info signer sig])
         raise ArgumentError unless envelope.key?('sender_delegation')
@@ -105,6 +105,8 @@ module IcAgent
       delegation = { 'publicKey' => root, 'delegations' => chain }
       if attributes
         CertifiedIdentity.new(leaf, delegation, sender_info: attributes, root_key: root_key)
+      elsif kind == 'read_state' && chain.first.fetch('signature').bytesize != 64
+        CanisterDelegation.new(leaf, delegation, root_key: root_key)
       else
         DelegateIdentity.new(leaf, delegation)
       end

@@ -834,6 +834,8 @@ end
 module IcAgent
   class CertifiedIdentity < DelegateIdentity
     def initialize: (Identity | ExternalIdentity, Hash[String, untyped], sender_info: Hash[String, String], ?root_key: String) -> void
+    def sign: (String, ?target: String?, ?request_type: String?) -> [String?, String?]
+    def check_root!: (String) -> nil
     def sender_info: (String) -> Hash[String, String]
   end
 

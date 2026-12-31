@@ -17,7 +17,8 @@ class ImportBlockJob < ActiveJob::Base
         matched = row.class.where(id: cursor_id, checkpoint: previous, network: row.network, ledger: row.ledger)
         return unless matched.update_all(checkpoint: encoded) == 1
 
-        Rails.application.config.x.import_block.call(block, point)
+        imported = Rails.application.config.x.import_block.call(block, point)
+        raise 'Block import failed' if imported == false
       end
       previous = encoded
     end

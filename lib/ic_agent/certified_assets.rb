@@ -30,7 +30,10 @@ module IcAgent
 
     def download(path, **limits)
       self.class.send(:validate, path)
-      @gateway.get(path, **limits).body
+      response = @gateway.get(path, **limits)
+      raise ProtocolError, "Unexpected asset HTTP status #{response.status}" unless response.status == 200
+
+      response.body
     end
 
     def plan_sync(directory, manifest:, chunk_size: 1 << 20)

@@ -12,9 +12,44 @@ RSpec.describe IcAgent::CertifiedIdentity do
   %i[sign_query sign_update].each do |operation|
     it "authenticates the attributes in #{operation}" do
       signed = agent.public_send(operation, 'rrkah-fqaaa-aaaaa-aaaaq-cai', 'read', 'arg'.b)
+      expect(IcAgent::CBOR.decode(signed.to_bytes).fetch('content')['sender_info']).to eq(vector.last)
       expect(signed.request_id.bytesize).to eq(32)
       expect(identity.inspect).not_to include('test')
     end
+  end
+
+  it 'omits attributes from read_state and checks the original trust root' do
+    signed = agent.sign_request_status('rrkah-fqaaa-aaaaa-aaaaq-cai', 'a'.b * 32)
+    content = IcAgent::CBOR.decode(signed.to_bytes).fetch('content')
+    expect(content.keys.sort).to eq(%w[ingress_expiry paths request_type sender])
+    expect(signed.request_id).to eq(IcAgent::Utils.to_request_id(content))
+    expect do
+      IcAgent::Request.sign_request(content.merge('sender_info' => vector.last), identity, root_key: root)
+    end.to raise_error(ArgumentError, /sender_info/)
+    expect do
+      IcAgent::Request.sign_request(content, identity, effective_id: signed.canister_id)
+    end.to raise_error(IcAgent::VerificationError)
+    expect do
+      IcAgent::SignedStatus.new(signed.to_bytes, canister_id: signed.canister_id,
+                                sender: signed.sender, request_id: signed.update_id)
+    end.to raise_error(IcAgent::VerificationError)
+  end
+
+  it 'rejects an expired session even with fresh certificates' do
+    args = CertifiedSender.vector(lifetime: -1)
+    expect { described_class.new(*args.take(2), sender_info: args.last, root_key: root) }
+      .to raise_error(IcAgent::VerificationError)
+  end
+
+  it 'checks the older delegation proof when reading attributes and signing' do
+    now = Time.now.to_i * 10**9
+    session, chain, = CertifiedSender.vector(now - 240 * 10**9)
+    attrs = CertifiedSender.vector(now).last
+    id = described_class.new(session, chain, sender_info: attrs, root_key: root)
+    allow(Process).to receive(:clock_gettime).and_call_original
+    allow(Process).to receive(:clock_gettime).with(Process::CLOCK_REALTIME, :nanosecond).and_return(now + 80 * 10**9)
+    expect { id.sender_info(root) }.to raise_error(IcAgent::VerificationError)
+    expect { id.sign('msg'.b, request_type: 'read_state') }.to raise_error(IcAgent::VerificationError)
   end
 
   it 'checks the status delegation' do

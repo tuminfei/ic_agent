@@ -12,7 +12,7 @@ module IcAgent
     end
 
     def validate_content(content, _target, method_name, argument_hash, id)
-      keys!(content, %w[request_type sender paths ingress_expiry], %w[sender_info])
+      keys!(content, %w[request_type sender paths ingress_expiry])
       raise ArgumentError unless method_name.nil? && argument_hash.nil?
       raise ArgumentError unless text?(content['request_type']) && content['request_type'] == kind
       raise ArgumentError unless binary?(id) && id.bytesize == 32

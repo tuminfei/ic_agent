@@ -17,6 +17,11 @@ identity = IcAgent::CertifiedIdentity.new(session_key, chain,
 verified = identity.sender_info(pinned_root)
 ```
 
+Only query and call envelopes include sender attributes. A read_state
+request authenticates with the delegation alone. An expired delegation
+or stale delegation proof requires renewed credentials even when the
+attribute proof is fresh.
+
 The first link uses a canister signature. An issuer must match the key and
 prove its certified data. Delegated subnets require a recognized type.
 Attributes are opaque application data. Apply your own issuer allowlist,
@@ -38,13 +43,16 @@ Populate the manifest from an independently verified inventory. A diff
 only reports paths and chunk metadata. Review the destination and batch
 before reusing confirmations. Discard the journal if any binding changes.
 An empty file still needs a file entry even when its chunk count is zero.
-Remote inventory discovery, uploads and deletes are outside this preview.
+The download helper requires HTTP 200. A certified error page or partial
+response raises ProtocolError. Remote inventory discovery, uploads and
+deletes are outside this preview.
 
 ## Ledger sync and Rails
 
 Use a unique key on network, ledger and block index. Reject a duplicate
 with a different hash. Persist the entire point with the imported row and
-roll back both on failure. A worker losing the cursor compare-and-swap
+roll back both on failure. In the Rails job the import callback must raise
+or return false on failure. Prefer save! to surface validation errors. A worker losing the cursor compare-and-swap
 must reread the row. Put external effects in a transactional outbox.
 If the root, checkpoint or chain changes, quarantine the cursor and
 reconcile against a trusted tip. Keep index history separate from settlement.
@@ -77,7 +85,8 @@ fresh call as an automatic retry. No model output can grant permissions.
 Start with default transport and measure p95, p99, allocations and RSS
 per operation. If using RouteProvider, set global and per-origin limits.
 Inspect `stats` for active requests, cooling origins and refresh failures.
-Use `start(agent, target, interval: 300)` for discovery and `close` on
+Per-origin quotas include in-flight requests on retired connections even
+if the same URL returns during refresh. Use `start(agent, target, interval: 300)` for discovery and `close` on
 shutdown. A close timeout requires checking the worker before teardown.
 Keep independent query verification enabled and HTTP/2 confined to tests.
 

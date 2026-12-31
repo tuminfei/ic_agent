@@ -188,8 +188,12 @@ RSpec.describe '1.12 public API' do
       plan = site.plan_sync(dir, manifest: remote, chunk_size: 2)
       expect([plan.added, plan.updated, plan.removed]).to eq([['/b'], ['/a'], ['/c']])
       expect(plan.chunks['/a'][:count]).to eq(2)
-      allow(gateway).to receive(:get).with('/a').and_return(double(body: 'abc'))
+      allow(gateway).to receive(:get).with('/a').and_return(double(status: 200, body: 'abc'))
       expect(site.download('/a')).to eq('abc')
+      [206, 302, 404].each do |status|
+        allow(gateway).to receive(:get).with('/a').and_return(double(status: status, body: 'other'))
+        expect { site.download('/a') }.to raise_error(IcAgent::ProtocolError, /#{status}/)
+      end
       File.symlink('/tmp', File.join(dir, 'link'))
       expect { site.plan_sync(dir, manifest: {}) }.to raise_error(ArgumentError)
     end
@@ -217,6 +221,33 @@ RSpec.describe '1.12 limits' do
     routes.request(:get, '/')
     expect(routes.stats[:active]).to eq(0)
     routes.close
+  end
+
+  it 'counts requests in retired pools when a discovered URL returns' do
+    target = '2vxsx-fae'
+    nodes = [{ 'domain' => 'b.example' }]
+    allow(IcAgent::SystemState).to receive(:api_boundary_nodes).and_return(nodes, [], nodes)
+    other = double('other', close: nil)
+    response = IcAgent::HttpTransport::Response.new(200, {}, 'ok'.b)
+    router = IcAgent::RouteProvider.new(['https://a.example'], per_origin: 1) do |url|
+      url == 'https://a.example' ? pool : other
+    end
+    router.discover!(agent, target)
+    allow(pool).to receive(:request) do
+      router.request(:get, '/b')
+      expect(router.request(:get, '/again')).to eq(response)
+      response
+    end
+    allow(other).to receive(:request).with(:get, '/b') do
+      2.times { router.discover!(agent, target) }
+      expect { router.request(:get, '/extra') }.to raise_error(IcAgent::TransportError, /capacity/)
+      response
+    end
+    allow(other).to receive(:request).with(:get, '/again').and_return(response)
+    router.request(:get, '/a')
+    expect(router.stats[:active]).to eq(0)
+  ensure
+    router&.close
   end
 
   it 'refreshes only on explicit start and joins on close' do

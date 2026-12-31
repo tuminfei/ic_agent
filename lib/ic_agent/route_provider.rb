@@ -6,7 +6,7 @@ require_relative 'system_state'
 module IcAgent
   # Transport multiplexer. Only Client decides if an operation may be retried.
   class RouteProvider
-    Entry = Struct.new(:pool, :until_time, :active, :retired, :latency)
+    Entry = Struct.new(:pool, :until_time, :active, :retired, :latency, :origin)
     private_constant :Entry
 
     def initialize(origins, strategy: :round_robin, max_concurrency: nil, per_origin: nil, clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) }, &factory)
@@ -17,6 +17,8 @@ module IcAgent
       end
       @maximum = max_concurrency
       @per_origin = per_origin
+      # A retired pool can still hold requests when the URL returns.
+      @origin_counts = Hash.new(0)
       @active = 0
       @wake = ConditionVariable.new
       @strategy = strategy
@@ -127,7 +129,7 @@ module IcAgent
 
         now = @clock.call
         order = @origins.rotate(@cursor)
-        order.reject! { |url| @entries[url] && @entries[url].active >= @per_origin } if @per_origin
+        order.reject! { |url| @origin_counts[url] >= @per_origin } if @per_origin
         raise TransportError, 'Route capacity reached' if order.empty? || (@maximum && @active >= @maximum)
 
         available = order.select { |key| !@entries.key?(key) || @entries[key].until_time <= now }
@@ -143,7 +145,8 @@ module IcAgent
           end
         end
         @cursor = (@origins.index(url) + 1) % @origins.size
-        entry = @entries[url] ||= Entry.new(@factory.call(url), 0, 0, false)
+        entry = @entries[url] ||= Entry.new(@factory.call(url), 0, 0, false, nil, url)
+        @origin_counts[url] += 1 if @per_origin
         @active += 1
         entry.active += 1
         entry
@@ -156,6 +159,10 @@ module IcAgent
         entry.latency = Float::INFINITY if @strategy == :latency && !elapsed && !entry.latency
         if elapsed
           entry.latency = entry.latency&.finite? ? entry.latency * 0.8 + elapsed * 0.2 : elapsed
+        end
+        if @per_origin
+          @origin_counts[entry.origin] -= 1
+          @origin_counts.delete(entry.origin) if @origin_counts[entry.origin].zero?
         end
         @active -= 1
         entry.active -= 1
