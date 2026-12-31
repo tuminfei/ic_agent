@@ -125,6 +125,9 @@ module IcAgent
           result = @call.request(permissions)
           @call = nil
           Ractor.make_shareable(result)
+          raise TimeoutError if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= @deadline
+
+          result
         end
       end
 

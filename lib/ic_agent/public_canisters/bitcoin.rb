@@ -23,10 +23,17 @@ module IcAgent
 
       # Do not expose partial results from an inconsistent snapshot.
       def utxos(**options)
-        snapshot(**options).fetch(:outputs).dup
+        collect_snapshot(**options).fetch(:outputs)
       end
 
-      def snapshot(address:, min_confirmations: 6, max_pages: 8, max_items: 10_000)
+      def snapshot(**options)
+        Ractor.make_shareable(collect_snapshot(**options))
+      end
+
+      def collect_snapshot(address:, min_confirmations: 6, max_pages: 8, max_items: 10_000)
+        raise ArgumentError unless address.is_a?(String)
+
+        address = address.dup.freeze
         args = request(address, min_confirmations)
         unless max_pages.is_a?(Integer) && max_pages.between?(1, 64) && max_items.is_a?(Integer) && max_items.between?(1, 100_000)
           raise ArgumentError, 'Invalid Bitcoin budget'
@@ -51,8 +58,8 @@ module IcAgent
           end
           cursor = page.fetch('next_page')
           if cursor.empty?
-            return Ractor.make_shareable({ address: address.dup, network: :mainnet, confirmations: min_confirmations,
-                                           height: tip.first, hash: tip.last, outputs: outputs.values })
+            return { address: address, network: :mainnet, confirmations: min_confirmations,
+                     height: tip.first, hash: tip.last, outputs: outputs.values }
           end
           token = cursor.first
           unless cursor.size == 1 && token.size.between?(1, 4096) && !seen[token] && !page.fetch('utxos').empty?
@@ -64,6 +71,8 @@ module IcAgent
         end
         raise ProtocolError, 'Bitcoin page limit'
       end
+
+      private :collect_snapshot
 
       # A higher tip alone does not prove ancestry. These are observed
       # differences, never settlement or a guarantee against deeper reorgs.

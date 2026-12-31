@@ -24,7 +24,25 @@ RSpec.describe 'Public clients for 1.11' do
     expect(btc.balance(address: address)).to eq(42)
     next_page = page.merge('next_page' => [[1]])
     expect(agent).to receive(:query_raw).twice.and_return(answer(next_page), answer(page.merge('utxos' => [])))
-    expect(btc.utxos(address: address)).to eq(page['utxos'])
+    rows = btc.utxos(address: address)
+    expect(rows).to eq(page['utxos'])
+    rows.first['label'] = 'local'
+    expect(rows.first.fetch('outpoint').fetch('txid')).not_to be_frozen
+  end
+
+  it 'binds a frozen snapshot to the original address across pages' do
+    mutable = address.dup
+    expect(agent).to receive(:query_raw).twice do
+      if mutable == address
+        mutable.replace('changed')
+        answer(page.merge('next_page' => [[1]]))
+      else
+        answer(page.merge('utxos' => []))
+      end
+    end
+    snapshot = btc.snapshot(address: mutable)
+    expect(snapshot.fetch(:address)).to eq(address)
+    expect(snapshot.fetch(:outputs).first).to be_frozen
   end
 
   it 'rejects repeated outpoints, changing tips and exhausted page budgets' do

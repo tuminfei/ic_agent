@@ -18,17 +18,7 @@ module IcAgent
 
       def value(timeout: nil)
         limit = now + CallOptions.new(timeout: timeout).timeout unless timeout.nil?
-        @lock.synchronize do
-          until @done
-            left = (limit ? [limit, @deadline].min : @deadline) - now
-            raise TimeoutError, 'Query wait timed out' unless left.positive?
-
-            @signal.wait(@lock, left)
-          end
-          raise @error if @error
-
-          @value
-        end
+        value_until(limit)
       end
 
       def inspect
@@ -72,6 +62,20 @@ module IcAgent
       end
 
       private
+
+      def value_until(limit)
+        @lock.synchronize do
+          until @done
+            left = (limit ? [limit, @deadline].min : @deadline) - now
+            raise TimeoutError, 'Query wait timed out' unless left.positive?
+
+            @signal.wait(@lock, left)
+          end
+          raise @error if @error
+
+          @value
+        end
+      end
 
       def stopped?
         @lock.synchronize { @done } || @cancelled&.call
@@ -277,25 +281,11 @@ module IcAgent
       pending = checked_handles(handles)
       deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + CallOptions.new(timeout: timeout).timeout
       pending.each_with_index.map do |handle, index|
-        remaining = deadline - Process.clock_gettime(Process::CLOCK_MONOTONIC)
-        value = remaining.positive? ? handle.value(timeout: remaining) : handle.send(:completed_value)
+        value = handle.send(:value_until, deadline)
         { index: index, value: value }.freeze
       rescue Error, ArgumentError => e
         { index: index, error: e }.freeze
       end.freeze
-    end
-
-    class Handle
-      private
-
-      def completed_value
-        @lock.synchronize do
-          raise TimeoutError, 'Batch wait timed out' unless @done
-          raise @error if @error
-
-          @value
-        end
-      end
     end
   end
 end

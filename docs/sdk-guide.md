@@ -1211,6 +1211,11 @@ The SDK verifies the chain before calling the block, rechecks each record
 on read and keeps the checkpoint format unchanged. Stop and reconcile a fork.
 Never change the network name or trusted root to make a checkpoint fit.
 
+Treat inventory keys as opaque remote text (1–4096 bytes). Never join a
+remote key onto a local directory without validating the local path.
+Bitcoin snapshots freeze their address and nested records. The existing
+`utxos` method continues to return mutable records.
+
 ### Monitor and gather queries
 
 ```ruby
@@ -1268,7 +1273,9 @@ For a tool-free message, `IcAgent::AI.structured_output(message, schema:
 { 'total' => :integer })` checks exact keys and scalar types. Supported
 types are integer, string and boolean. A session awaiting tool results accepts
 `session.tool_results('call-id' => 'application-supplied result')` once for
-the complete set of outstanding IDs. Check every input before acting. No tool
+the complete set of outstanding IDs. Prompt text and tool results count
+against the context budget after UTF-8 conversion. Invalid tool text raises
+`ArgumentError` and can be corrected before the next prompt. Check every input before acting. No tool
 is dispatched by the SDK. Require separate approval for all side effects.
 
 ### Detect interface drift in CI

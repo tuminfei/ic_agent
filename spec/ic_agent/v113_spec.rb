@@ -65,6 +65,28 @@ RSpec.describe '1.13 SDK operations' do
     end
   end
 
+  it 'counts decision time and expires at the exact monotonic deadline' do
+    now = 100.0
+    allow(Process).to receive(:clock_gettime).and_call_original
+    allow(Process).to receive(:clock_gettime).with(Process::CLOCK_MONOTONIC) { now }
+    early = signer.approve(timeout: 2) { true }
+    late = signer.approve(timeout: 2) do
+      now += 1.99
+      true
+    end
+    expect(early.request(permissions).fetch('method')).to eq('icrc49_call_canister')
+    now = 102.0
+    expect { late.request(permissions) }.to raise_error(IcAgent::TimeoutError)
+  end
+
+  it 'checks expiry again after preparing the wallet payload' do
+    grant = signer.approve(timeout: 1) { true }
+    payload = permissions
+    allow(Process).to receive(:clock_gettime).and_call_original
+    allow(Process).to receive(:clock_gettime).with(Process::CLOCK_MONOTONIC).and_return(0.0, Float::INFINITY)
+    expect { grant.request(payload) }.to raise_error(IcAgent::TimeoutError)
+  end
+
   it 'closes an approval' do
     grant = signer.approve { true }
     grant.close
@@ -137,6 +159,17 @@ RSpec.describe '1.13 SDK operations' do
     end
   end
 
+  it 'does not restart the batch timeout when a worker wait starts late' do
+    handle = IcAgent::QueryPool::Handle.new(IcAgent::CallOptions.new) { 1 }
+    start = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    allow(Process).to receive(:clock_gettime).and_call_original
+    allow(Process).to receive(:clock_gettime).with(Process::CLOCK_MONOTONIC).and_return(start)
+    allow(handle).to receive(:now).and_return(start + 2)
+    expect(handle.instance_variable_get(:@signal)).not_to receive(:wait)
+    result = IcAgent::QueryPool.gather([handle], timeout: 1)
+    expect(result.first.fetch(:error)).to be_a(IcAgent::TimeoutError)
+  end
+
   it 'gathers values and errors in input order even when time expires' do
     handles = [1, 2, 3].map { |n| IcAgent::QueryPool::Handle.new(IcAgent::CallOptions.new) { n } }
     handles.last.send(:run)
@@ -165,6 +198,7 @@ RSpec.describe '1.13 SDK operations' do
   end
   it 'refuses excess user context before reserving cycles' do
     session = IcAgent::AI::Session.new(nil, model: 'm', max_cycles: 10, max_turns: 2, context_bytes: 1)
+    expect { session.prompt('é'.encode('ISO-8859-1')) }.to raise_error(IcAgent::ProtocolError)
     expect { session.prompt('ab') }.to raise_error(IcAgent::ProtocolError)
     expect(session.remaining).to eq(10)
   end
@@ -202,6 +236,12 @@ RSpec.describe IcAgent::CertifiedAssets::Inventory do
     respond_to_query('get_asset_details', [[[]], [row]], [[['/app']], []])
     expect(inventory.entries).to eq([row])
   end
+  it 'round-trips remote keys independently of local path checks' do
+    row['key'] = '/图标@2x.png'
+    respond_to_query('get_asset_details', [[[]], [row]], [[[row['key']]], []])
+    expect(inventory.entries).to eq([row])
+  end
+
   it 'reads redirects in match order' do
     rule = { 'from' => { 'Exact' => '/old' }, 'to' => '/new', 'status' => 301, 'headers' => [] }
     respond_to_query('get_redirect_rules', [[0], [rule]], [[1], []])
@@ -237,6 +277,14 @@ RSpec.describe IcAgent::CertifiedAssets::Inventory do
     it 'does not attempt a static site method' do
       expect { inventory.redirects }.to raise_error(IcAgent::ProtocolError)
     end
+    it 'keeps legacy remote keys unchanged across offsets' do
+      asset = { 'key' => '/图标@2x.png', 'content_type' => 'image/png', 'encodings' => [],
+                'max_age' => [], 'headers' => [], 'allow_raw_access' => [], 'is_aliased' => [] }
+      respond_to_query('list', [[{ 'start' => [0], 'length' => [500] }], [asset]],
+                       [[{ 'start' => [1], 'length' => [500] }], []])
+      expect(inventory.entries).to eq([asset])
+    end
+
     it 'reads a legacy list' do
       respond_to_query('list', [[{ 'start' => [0], 'length' => [500] }], []])
       expect(inventory.entries).to be_empty
@@ -277,6 +325,7 @@ RSpec.describe 'Bounded service adapters' do
     session.accept(plan, ''.b, spent_cycles: 1)
     expect { session.prompt('next') }.to raise_error(IcAgent::ProtocolError)
     expect { session.tool_results('2' => 'no') }.to raise_error(IcAgent::ProtocolError)
+    expect { session.tool_results('1' => "\xFF".b) }.to raise_error(ArgumentError)
     session.tool_results('1' => 'here')
     expect { session.tool_results('1' => 'again') }.to raise_error(IcAgent::ProtocolError)
     plan = session.prompt('next')

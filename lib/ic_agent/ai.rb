@@ -91,11 +91,12 @@ module IcAgent
       def prompt(text, max_cycles: @remaining)
         check!
         raise ProtocolError, 'Pending or exhausted session' if @pending || @awaiting || @turns >= @limit
-        raise ArgumentError unless text.is_a?(String) && text.bytesize.between?(1, 65_536)
+        text = context_text(text)
+        raise ArgumentError if text.empty?
         raise ArgumentError unless max_cycles.is_a?(Integer) && max_cycles.between?(1, @remaining)
 
         raise ProtocolError, 'Context budget exceeded' if text.bytesize > @context_left
-        message = { 'user' => { 'content' => text.dup.freeze } }
+        message = { 'user' => { 'content' => text } }
         plan = @client.chat(messages: @messages + [message], model: @model, max_cycles: max_cycles)
         @context_left -= text.bytesize
         @messages << message
@@ -134,10 +135,10 @@ module IcAgent
         cost = 0
         messages = @awaiting.map do |id|
           text = results.fetch(id) { raise ProtocolError, 'Unmatched tool result' }
-          raise ArgumentError unless text.is_a?(String) && text.bytesize <= 65_536
+          text = context_text(text)
 
           cost += id.bytesize + text.bytesize
-          { 'tool' => { 'tool_call_id' => id, 'content' => text.dup.freeze } }
+          { 'tool' => { 'tool_call_id' => id, 'content' => text } }
         end
         raise ProtocolError if cost > @context_left
 
@@ -159,6 +160,17 @@ module IcAgent
       alias to_s inspect
 
       private
+
+      def context_text(value)
+        raise ArgumentError unless value.is_a?(String) && value.bytesize <= 65_536
+
+        text = value.encode(Encoding::UTF_8)
+        raise ArgumentError unless text.valid_encoding? && text.bytesize <= 65_536
+
+        text.freeze
+      rescue EncodingError
+        raise ArgumentError, 'Invalid context text', cause: nil
+      end
 
       def check!
         raise TimeoutError if @closed || Process.clock_gettime(Process::CLOCK_MONOTONIC) >= @deadline

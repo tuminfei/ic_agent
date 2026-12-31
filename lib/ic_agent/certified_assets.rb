@@ -163,7 +163,9 @@ module IcAgent
           unless rules
             page.each do |row|
               key = row.fetch('key')
-              CertifiedAssets.send(:validate, key)
+              # Remote keys are opaque Candid text, never local file paths.
+              raise ProtocolError, 'Invalid remote key' unless key.bytesize.between?(1, 4096)
+              raise ProtocolError, 'Invalid site key' if @profile == :static_site && !key.start_with?('/')
               raise ProtocolError, 'Invalid inventory cursor' if seen[key] || (@profile == :static_site && cursor.first && key <= cursor.first)
 
               seen[key] = true
