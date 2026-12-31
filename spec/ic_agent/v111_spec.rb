@@ -47,6 +47,9 @@ RSpec.describe 'Public clients for 1.11' do
     types = IcAgent::Candid::BaseTypes
     wire = IcAgent::Candid.encode_bytes([{ type: types.vec(types.nat64), value: [10, 20] }])
     expect(directory.decode_proxy(fees, wire)).to eq([10, 20])
+    extra = IcAgent::Candid.encode_bytes([{ type: types.vec(types.nat64), value: [10] }, { type: types.bool, value: false }])
+    expect { directory.decode_proxy(fees, extra) }.to raise_error(IcAgent::DecodeError)
+    expect(IcAgent::Candid.decode_bytes(extra, [types.vec(types.nat64)]).size).to eq(1)
     expect { directory.decode_proxy(fees.with(canister: 'aaaaa-aa'), wire) }.to raise_error(ArgumentError)
     expect { directory.solana_status_request(signature: 'bad', max_cycles: 1) }.to raise_error(ArgumentError)
   end
@@ -57,6 +60,8 @@ RSpec.describe 'Public clients for 1.11' do
                                                   answer('proposal_info' => rows.reverse))
     expect(directory.proposals(before: 8, limit: 2)).to eq(rows)
     expect(directory.deployed_snses).to eq([])
+    expect { directory.proposals }.to raise_error(IcAgent::ProtocolError)
+    allow(agent).to receive(:query_raw).and_return(answer('proposal_info' => [{ 'id' => [] }]))
     expect { directory.proposals }.to raise_error(IcAgent::ProtocolError)
   end
 
@@ -76,6 +81,8 @@ RSpec.describe 'Public clients for 1.11' do
     client = IcAgent::AI::Client.new(directory, tools: { 'weather' => ['city'] })
     plan = client.chat(messages: [{ 'user' => { 'content' => 'secret' } }], model: 'test', max_cycles: 10)
     expect(plan.inspect).not_to include('secret')
+    expect(plan.to_s).to eq(plan.inspect)
+    expect("#{plan}").not_to include('secret')
     deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 30
     type = directory.send(:service_signature, :llm, 'v1_chat')[1].first
     fn = { 'name' => 'weather', 'arguments' => [{ 'name' => 'city', 'value' => 'Tokyo' }] }
@@ -133,6 +140,12 @@ RSpec.describe 'Certified CMC rate' do
     allow(agent).to receive(:query_raw).with(id, 'get_icp_xdr_conversion_rate', anything, anything, id).and_return([{ 'value' => result }])
     expect(directory.certified_icp_rate).to eq(data)
     expect { directory.certified_icp_rate(max_age: 10) }.to raise_error(IcAgent::VerificationError)
+    original_tree = result['hash_tree']
+    [[99], [4, 'short'.b], [2, 'text', [0]]].each do |bad|
+      result['hash_tree'] = IcAgent::CBOR.encode(bad).bytes
+      expect { directory.certified_icp_rate }.to raise_error(IcAgent::VerificationError)
+    end
+    result['hash_tree'] = original_tree
     result['data'] = data.merge('xdr_permyriad_per_icp' => 1)
     expect { directory.certified_icp_rate }.to raise_error(IcAgent::VerificationError)
   end
@@ -154,6 +167,7 @@ RSpec.describe 'Management canister plans' do
       types = IcAgent::Interface.new('ic').signature(name)[1]
       expect(IcAgent::Candid.decode_bytes(plan.arguments, types).first.fetch('value')).to eq(values)
       expect(plan.inspect).not_to include('example.invalid')
+      expect("#{plan}").to eq(plan.inspect)
       expect { management.call(name, values) }.to raise_error(IcAgent::ProtocolError)
     end
   end
@@ -174,5 +188,39 @@ RSpec.describe 'Proxy response semantics' do
       bytes = IcAgent::Candid.encode_bytes([{ type: outputs.first, value: result }])
       expect(directory.decode_proxy(request, bytes)).to eq(result)
     end
+  end
+end
+
+RSpec.describe 'Review regressions' do
+  it 'validates every handle before cancelling any work or invoking an actor method' do
+    client = double('no dispatch')
+    actor = IcAgent::Actor.new(client, 'aaaaa-aa', 'service : { cancel: () -> (nat) }')
+    expect(client).not_to receive(:update_raw)
+    handle = IcAgent::QueryPool::Handle.new(IcAgent::CallOptions.new) { 1 }
+    [[handle, actor], [handle, nil], [handle, handle]].each do |items|
+      expect { IcAgent::QueryPool.cancel_all(items) }.to raise_error(ArgumentError)
+    end
+    expect(handle.cancel).to be(true)
+  end
+
+  it 'never treats invalid persisted positions as initial sync' do
+    ledger = IcAgent::Standards::Ledger.new(nil, 'aaaaa-aa')
+    expect(ledger).not_to receive(:certified_blocks)
+    position = { 'ledger' => 'aaaaa-aa', 'index' => 1, 'hash' => 'a' * 64 }
+    [false, {}, position.merge('ledger' => '2vxsx-fae'), position.merge('index' => 1.0),
+     position.merge('hash' => 'bad')].each do |bad|
+      expect { ledger.certified_since(bad, count: 1) }.to raise_error(IcAgent::VerificationError)
+    end
+  end
+
+  it 'gives legacy adapters an independent return type array on each call' do
+    client = double('legacy')
+    allow(client).to receive(:query_raw) do |_id, _method, _hex, types, _route|
+      expect(types.size).to eq(1)
+      types.clear
+      [{ 'value' => 42 }]
+    end
+    ledger = IcAgent::Standards::Ledger.new(client, 'aaaaa-aa')
+    2.times { expect(ledger.fee).to eq(42) }
   end
 end

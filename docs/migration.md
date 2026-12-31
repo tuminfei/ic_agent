@@ -416,6 +416,11 @@ root and route. Never replace proof verification with Index history.
 
 ## 1.11.0 development
 
+Proxy plans redact request details in both `inspect` and `to_s`. Proxy replies
+and certified rate leaves require an exact result count. General Candid
+decoding retains projection unless you pass `exact_arity: true` to `decode_bytes`.
+Batch cancellation validates the entire array of distinct query handles first.
+
 Ruby 3.4 remains the minimum. The default HTTP transport is unchanged.
 Actor type descriptions and nested types returned by Interface#signature are
 read-only. The top-level argument and return arrays remain independent copies.

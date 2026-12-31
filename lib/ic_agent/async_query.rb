@@ -114,14 +114,22 @@ module IcAgent
       raise
     end
 
+    def self.checked_handles(handles)
+      raise ArgumentError, 'Expected query handles' unless handles.is_a?(Array)
+
+      snapshot = Array.new(handles)
+      unless snapshot.all? { |h| h.instance_of?(Handle) } && snapshot.uniq.size == snapshot.size
+        raise ArgumentError, 'Expected distinct query handles'
+      end
+      snapshot
+    end
+    private_class_method :checked_handles
+
     # Returns the original index and handle, allowing callers to observe
     # individual errors without dropping the other completed queries.
     def self.each_completed(handles, timeout: nil)
       return enum_for(__method__, handles, timeout: timeout) unless block_given?
-      unless handles.is_a?(Array) && handles.all? { |h| h.instance_of?(Handle) } && handles.uniq.size == handles.size
-        raise ArgumentError, 'Expected distinct query handles'
-      end
-      pending = handles.dup
+      pending = checked_handles(handles)
       queue = Queue.new
       clock = -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) }
       limit = clock.call + CallOptions.new(timeout: timeout).timeout unless timeout.nil?
@@ -154,7 +162,7 @@ module IcAgent
     end
 
     def self.cancel_all(handles)
-      handles.map(&:cancel)
+      checked_handles(handles).map(&:cancel)
     end
 
     def stats

@@ -7,7 +7,7 @@ module IcAgent
       decode_bytes([data].pack('H*'), ret_types, blob_limit: blob_limit)
     end
 
-    def self.decode_bytes(bytes, ret_types = nil, blob_limit: 16 * 1024 * 1024)
+    def self.decode_bytes(bytes, ret_types = nil, exact_arity: false, blob_limit: 16 * 1024 * 1024)
       raise ValueError, 'Candid input limit' if bytes.bytesize > 16 * 1024 * 1024
       raise ValueError, 'Message length smaller than prefix number' if bytes.bytesize < 2
 
@@ -19,6 +19,9 @@ module IcAgent
       if ret_types
         if ret_types.class != Array
           ret_types = [ret_types]
+        end
+        if exact_arity && raw_types.length != ret_types.length
+          raise DecodeError, 'Unexpected Candid result count'
         end
         if raw_types.length < ret_types.length
           raise ValueError, 'Wrong number of return value'

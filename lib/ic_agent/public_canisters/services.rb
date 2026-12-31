@@ -17,6 +17,7 @@ module IcAgent
       def inspect
         "#<IcAgent::PublicCanisters::ProxyRequest #{method_name}>"
       end
+      alias to_s inspect
     end
 
     def proposal_info(id)
@@ -92,7 +93,12 @@ module IcAgent
                'return_self_describing_action' => [] }
       id = governance.fetch(:nns_governance).fetch('canister')
       rows = Standards::Governance.new(@agent, id).query(:list_proposals, args).fetch('proposal_info')
-      ids = rows.map { |row| row.fetch('id').fetch(0).fetch('id') }
+      ids = rows.map do |row|
+        option = row.fetch('id')
+        raise ProtocolError, 'Missing NNS proposal ID' unless option.size == 1
+
+        option.first.fetch('id')
+      end
       unless rows.size <= limit && ids.each_cons(2).all? { |a, b| a > b } && (!before || ids.all? { |i| i < before })
         raise ProtocolError, 'Invalid NNS page'
       end
@@ -148,7 +154,7 @@ module IcAgent
         raise ArgumentError, 'Invalid public service response'
       end
       returns = service_signature(service, request.method_name)[1]
-      rows = Candid.decode_bytes(bytes, returns)
+      rows = Candid.decode_bytes(bytes, returns, exact_arity: true)
       raise DecodeError, 'Invalid proxy response' unless rows.size == 1
 
       rows.first.fetch('value')
@@ -200,6 +206,7 @@ module IcAgent
       result = service_reader(:cmc, system).invoke(:get_icp_xdr_conversion_rate).first
       tree = CBOR.decode(result.fetch('hash_tree').pack('C*'), max_items: 4096)
       tree = tree.value if tree.is_a?(CBOR::Tagged) && tree.tag == 55_799
+      Witness.validate(tree, 0)
       cert = Certification.decode(result.fetch('certificate').pack('C*'), max_items: 16_384)
       verifier.certified_data!(cert, id, Certificate.reconstruct(tree))
       wrapper = CBOR::Tagged.new(55_799, { 'tree' => tree })
@@ -208,7 +215,7 @@ module IcAgent
 
       types = Candid::BaseTypes
       rate_type = types.record('timestamp_seconds' => types.nat64, 'xdr_permyriad_per_icp' => types.nat64)
-      data = Candid.decode_bytes(bytes, [rate_type]).first.fetch('value')
+      data = Candid.decode_bytes(bytes, [rate_type], exact_arity: true).first.fetch('value')
       unless data == result.fetch('data') && (Time.now.to_i - data.fetch('timestamp_seconds')).between?(0, max_age)
         raise VerificationError, 'Expired or inconsistent ICP rate'
       end

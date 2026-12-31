@@ -125,7 +125,7 @@ module IcAgent
     def self.encode: (Array[Hash[Symbol, untyped]]) -> String
     def self.decode: (String, ?untyped, ?blob_limit: Integer) -> Array[Hash[String, untyped]]
     def self.encode_bytes: (Array[Hash[Symbol, untyped]]) -> String
-    def self.decode_bytes: (String, ?untyped, ?blob_limit: Integer) -> Array[Hash[String, untyped]]
+    def self.decode_bytes: (String, ?untyped, ?exact_arity: bool, ?blob_limit: Integer) -> Array[Hash[String, untyped]]
   end
 end
 

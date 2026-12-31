@@ -164,6 +164,7 @@ module IcAgent
         def inspect
           '#<IcAgent::Standards::Management::ProxyPlan>'
         end
+        alias to_s inspect
       end
       PROXY_METHODS = %w[subnet_metrics flexible_http_request http_request ecdsa_public_key sign_with_ecdsa].freeze
 
@@ -191,7 +192,7 @@ module IcAgent
           raise ArgumentError, 'Invalid management response'
         end
         returns = Interface.new('ic').signature(plan.method_name).last
-        Candid.decode_bytes(bytes, returns).fetch(0).fetch('value')
+        Candid.decode_bytes(bytes, returns, exact_arity: true).fetch(0).fetch('value')
       end
 
       def self.log_memory_limit(bytes)
