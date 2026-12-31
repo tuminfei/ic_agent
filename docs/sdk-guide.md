@@ -12,11 +12,11 @@ and a status check fit together.
 
 ## Install
 
-Use CRuby 3.4 or later. The published examples target [ic_agent 1.10.0](#working-with-1100). See [1.11 development](#working-with-1110) for the current checkout. For a Bundler application, add the gem to your
+Use CRuby 3.4 or later. The examples target [ic_agent 1.11.0](#working-with-1110). For a Bundler application, add the gem to your
 Gemfile and run `bundle install`.
 
 ```ruby
-gem 'ic_agent', '1.10.0'
+gem 'ic_agent', '1.11.0'
 ```
 
 To work from a local checkout, replace the Gemfile entry above, adjusting
@@ -930,7 +930,7 @@ request is sent. See [examples](../examples/README.md#new-in-1100).
 
 ## Working with 1.11.0
 
-These examples target the development checkout. The [offline examples](../examples/README.md)
+The [offline examples](../examples/README.md)
 use synthetic replies. Replace the adapter with a trusted Agent only when you
 intend to contact the configured network.
 

@@ -1,12 +1,12 @@
 # Changes
 
-## 1.11.0 (unreleased)
+## 1.11.0
 
 - Add read-only Bitcoin queries, bounded UTXO pagination, SNS and NNS reads, and a certified CMC rate.
 - Check an experimental HTTP V2 GET profile and resume verified ICRC-3 suffixes from a saved checkpoint.
 - Prepare management, Bitcoin, Solana, Ethereum and AI proxy arguments without spending cycles.
 - Observe, wait for and cancel groups of asynchronous queries. Reuse frozen type descriptions and decode integers directly.
-- Add 15 offline examples and independent Rust/Python vectors. See [migration notes](docs/migration.md#1110-development).
+- Add 15 offline examples and independent Rust/Python vectors. See [migration notes](docs/migration.md#1110-release).
 
 ## 1.10.0
 

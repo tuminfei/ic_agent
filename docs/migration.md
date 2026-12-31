@@ -414,7 +414,7 @@ original request IDs and terminal results. Recover pending operations with
 the original version or use trusted raw IDs on 1.9.0 with the same sender,
 root and route. Never replace proof verification with Index history.
 
-## 1.11.0 development
+## 1.11.0 release
 
 Proxy plans redact request details in both `inspect` and `to_s`. Proxy replies
 and certified rate leaves require an exact result count. General Candid

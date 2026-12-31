@@ -1,7 +1,7 @@
 # Ruby SDK examples
 
 Start with the [SDK guide](../docs/sdk-guide.md) or return to the [project README](../README.md).
-Run commands from the 1.11.0 development checkout with CRuby 3.4 or later and the frozen bundle.
+Run commands from the v1.11.0 checkout with CRuby 3.4 or later and the frozen bundle.
 No wallets, private keys, model downloads or production credentials are needed.
 
 ## Offline
