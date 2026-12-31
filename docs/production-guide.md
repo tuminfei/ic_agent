@@ -1,4 +1,4 @@
-# Operating the 1.12 development SDK
+# Operating the 1.12.0 SDK
 
 Run the [offline examples](../examples/README.md) with disposable inputs.
 The [evidence record](v1.12-evidence.md) distinguishes fixture coverage from

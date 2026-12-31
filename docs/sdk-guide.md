@@ -12,11 +12,11 @@ and a status check fit together.
 
 ## Install
 
-Use CRuby 3.4 or later. The examples target [ic_agent 1.11.0](#working-with-1110). For a Bundler application, add the gem to your
+Use CRuby 3.4 or later. The examples target [ic_agent 1.12.0](#working-with-1120). For a Bundler application, add the gem to your
 Gemfile and run `bundle install`.
 
 ```ruby
-gem 'ic_agent', '1.11.0'
+gem 'ic_agent', '1.12.0'
 ```
 
 To work from a local checkout, replace the Gemfile entry above, adjusting
@@ -1051,7 +1051,7 @@ Agent signing still takes the complete argument bytes.
 
 ## Working with 1.12.0
 
-Use the development checkout and `require 'ic_agent'`. The examples below assume
+Install version 1.12.0 and `require 'ic_agent'`. The examples below assume
 a verified Agent named `agent`, an application-selected Internet Computer
 network and IDs from trusted configuration. [Run 57 examples offline](../examples/README.md#offline)
 before trying network calls. See the [production guide](production-guide.md)

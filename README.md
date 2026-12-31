@@ -7,14 +7,14 @@ a canister's DID to an Actor, sign requests and verify certified responses.
 [IC compatibility](#ic-compatibility) · [Migration](docs/migration.md) ·
 [Performance](#performance-report) · [Tests](#development-and-offline-tests) · [MIT license](LICENSE.txt)
 
-## 1.12.0 in development
+## 1.12.0 release
 
-Try the [new APIs](docs/sdk-guide.md#working-with-1120) from this checkout.
+Try the [new APIs](docs/sdk-guide.md#working-with-1120) in version 1.12.0.
 The [70 examples](examples/README.md) cover offline use and local PocketIC.
 Read the [production guide](docs/production-guide.md) before testing certified
 identities, streaming responses or ledger recovery. Track
 [scope](docs/roadmap-1.12.md) and [validation](docs/v1.12-evidence.md).
-Installation instructions below refer to the published release.
+See [installation](#installation) for the gem and Docker image.
 
 ## 1.11.0 release
 
@@ -96,7 +96,7 @@ decoded = IcAgent::Candid.decode_bytes(reply)
 
 ## IC compatibility
 
-For **ic_agent 1.0.0, 1.0.1, 1.1.0, 1.2.0, 1.3.0, 1.4.0, 1.4.1, 1.5.0, 1.6.0, 1.7.0, 1.8.0, 1.9.0, 1.10.0 and 1.11.0**, check the endpoints your gateway exposes.
+For **ic_agent 1.0.0, 1.0.1, 1.1.0, 1.2.0, 1.3.0, 1.4.0, 1.4.1, 1.5.0, 1.6.0, 1.7.0, 1.8.0, 1.9.0, 1.10.0, 1.11.0 and 1.12.0**, check the endpoints your gateway exposes.
 The SDK uses several versions of the [IC HTTPS interface](https://docs.internetcomputer.org/references/ic-interface-spec/https-interface/).
 A successful status request alone does not establish query or update support.
 No minimum replica build or dfx version has been established.
@@ -164,6 +164,7 @@ simulated state. No mainnet writes are part of this test suite.
 | 1.9.0 | Public canister catalog, asset history, bridge previews, typed update recovery and query batches. |
 | 1.10.0 | Experimental certified blocks, recovery records and bounded proxy requests. |
 | 1.11.0 | Bitcoin reads, certified rate and ledger checkpoints, proxy plans and query groups. |
+| 1.12.0 | Experimental certified identities and HTTP streaming, ledger sync, portfolio queries, AI sessions and DID diagnostics. |
 
 Use Ruby 3.4.0 or later. For native build prerequisites, see
 [building from source](#building-a-candidate-from-source) below. Check the
@@ -171,15 +172,15 @@ Use Ruby 3.4.0 or later. For native build prerequisites, see
 [RubyGems listing](https://rubygems.org/gems/ic_agent) separately before
 selecting a version. A branch version may be unreleased.
 
-Install the 1.11.0 release from RubyGems or download the gem
+Install the 1.12.0 release from RubyGems or download the gem
 and its SHA-256 file from [GitHub Releases](https://github.com/tuminfei/ic_agent/releases).
 The [Docker image](https://hub.docker.com/r/tuminfei1981/ruby_ic_agent) contains
 the development environment and runs offline checks by default.
 
 ```sh
-gem install ic_agent -v 1.11.0
-ruby -e 'gem "ic_agent", "= 1.11.0"; require "ic_agent"; puts IcAgent::VERSION'
-docker pull tuminfei1981/ruby_ic_agent:1.11.0
+gem install ic_agent -v 1.12.0
+ruby -e 'gem "ic_agent", "= 1.12.0"; require "ic_agent"; puts IcAgent::VERSION'
+docker pull tuminfei1981/ruby_ic_agent:1.12.0
 ```
 
 ### Building a candidate from source

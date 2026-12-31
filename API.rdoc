@@ -38,7 +38,7 @@ IcAgent::Standards::Ledger#certified_since checks a saved position against
 a fresh proof. IcAgent::AI::Client#chat only produces a proxy plan.
 See {the SDK guide}[https://github.com/tuminfei/ic_agent/blob/main/docs/sdk-guide.md].
 
-== 1.12 development
+== 1.12
 
 * IcAgent::CertifiedIdentity verifies sender attributes against a trusted root.
 * IcAgent::HttpGateway#get buffers and verifies a bounded response.

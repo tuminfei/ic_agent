@@ -1,6 +1,6 @@
 # Changes
 
-## 1.12.0 (unreleased)
+## 1.12.0
 
 - Add experimental certified identities, a bounded GET gateway and wallet request verification.
 - Add certified ledger sync, local asset plans, portfolio queries, route limits,

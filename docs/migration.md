@@ -438,7 +438,7 @@ trust root, effective route, DID and request ID. Never resubmit on timeout.
 
 ## Upgrading from 1.11.0
 
-This development version keeps Ruby 3.4 as the minimum. Keep existing
+Version 1.12.0 keeps Ruby 3.4 as the minimum. Keep existing
 identity and transport setup unless you explicitly need the new profiles.
 New route limits reject excess work immediately. Budget reads separately
 and reconcile uncertain writes with the original request ID.
