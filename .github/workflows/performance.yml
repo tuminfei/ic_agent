@@ -3,17 +3,22 @@ on:
   workflow_dispatch:
   pull_request:
     branches: [main]
+env:
+  CANDIDATE: ${{ github.event.pull_request.head.sha || github.sha }}
 permissions:
   contents: read
 jobs:
   matrix:
-    if: github.event_name == 'workflow_dispatch' || (github.head_ref == 'feat/v1.12-sdk' && github.event.pull_request.head.repo.full_name == github.repository)
+    if: github.event_name == 'workflow_dispatch' || ((startsWith(github.head_ref, 'feature/v') || startsWith(github.head_ref, 'feat/v')) && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v6
         with:
+          ref: ${{ env.CANDIDATE }}
           persist-credentials: false
+      - name: Verify candidate revision
+        run: test "$(git rev-parse HEAD)" = "$CANDIDATE"
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: '4.0'
@@ -42,16 +47,20 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: typed-query-${{ github.sha }}-${{ github.run_attempt }}
+          name: typed-query-${{ env.CANDIDATE }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: results/
+          if-no-files-found: error
   macos:
-    if: github.event_name == 'workflow_dispatch' || (github.head_ref == 'feat/v1.12-sdk' && github.event.pull_request.head.repo.full_name == github.repository)
+    if: github.event_name == 'workflow_dispatch' || ((startsWith(github.head_ref, 'feature/v') || startsWith(github.head_ref, 'feat/v')) && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: macos-26
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v6
         with:
+          ref: ${{ env.CANDIDATE }}
           persist-credentials: false
+      - name: Verify candidate revision
+        run: test "$(git rev-parse HEAD)" = "$CANDIDATE"
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: '4.0'
@@ -75,5 +84,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: macos-typed-query-${{ github.sha }}-${{ github.run_attempt }}
+          name: macos-typed-query-${{ env.CANDIDATE }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: results/
+          if-no-files-found: error

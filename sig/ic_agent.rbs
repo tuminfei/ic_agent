@@ -3,8 +3,10 @@ module IcAgent
 
   class Error < StandardError
     attr_reader request_id: String?
+    attr_reader http_status: Integer?
+    attr_reader phase: Symbol?
     attr_reader cause_class: Class?
-    def initialize: (?String? message, ?request_id: String?, ?cause_class: Class?) -> void
+    def initialize: (?String? message, ?request_id: String?, ?cause_class: Class?, ?http_status: Integer?, ?phase: Symbol?) -> void
     def with_request_id: (String id) -> instance
   end
 
@@ -29,10 +31,11 @@ module IcAgent
   class UnknownOutcomeError < AgentError
   end
   class RejectError < AgentError
+    attr_reader error_code: String?
     attr_reader reject_code: Integer?
     attr_reader reject_message: String?
     attr_reader source: Symbol
-    def initialize: (request_id: String, ?reject_code: Integer?, ?reject_message: String?, ?source: Symbol) -> void
+    def initialize: (request_id: String, ?reject_code: Integer?, ?reject_message: String?, ?source: Symbol, ?error_code: String?) -> void
   end
 
   class HttpTransport
@@ -162,7 +165,7 @@ module IcAgent
   end
 
   class Certification
-    def initialize: (String, ?native_bls: NativeBLS?, ?clock: ^() -> Integer) -> void
+    def initialize: (String, ?delegation_age: Integer, ?native_bls: NativeBLS?, ?clock: ^() -> Integer) -> void
     def verify!: (CBOR::Tagged, String | Principal | Subnet) -> bool
     def certified_data!: (CBOR::Tagged, String | Principal, String) -> bool
     def verify_query!: (Hash[String, untyped], String, CBOR::Tagged, String | Principal | Subnet) -> bool
@@ -224,7 +227,7 @@ module IcAgent
     def inspect_signed_query: (String, canister_id: String, method_name: String, sender: String, argument_hash: String, request_id: String) -> SignedQuery
     def query_signed: (String, canister_id: String, method_name: String, sender: String, argument_hash: String, request_id: String) -> String
     def query_async: (String | Principal, String, String, ?untyped, ?untyped, pool: QueryPool, ?options: CallOptions) -> QueryPool::Handle
-    def initialize: (untyped, Client, ?untyped, ?Integer, ?String, ?verify_query_signatures: bool, ?observer: observer?, ?native_bls: NativeBLS?) -> void
+    def initialize: (untyped, Client, ?untyped, ?Integer, ?String, ?verify_query_signatures: bool, ?observer: observer?, ?config: AgentConfig?, ?native_bls: NativeBLS?) -> void
     def query_many: (Array[Array[untyped]], ?concurrency: Integer, ?timeout: Numeric, ?cancelled: (^() -> bool)?) -> Array[QueryBatch::Result]
     def submit_update: (String | Principal, String, String, ?untyped, ?untyped, ?timeout: Numeric, ?binary: bool, ?cancelled: (^() -> bool)?) -> UpdateReceipt
     def resume_update: (String | Principal | Subnet, String, ?untyped, ?bytes: bool) -> UpdateReceipt
@@ -724,6 +727,7 @@ module IcAgent
       def for_asset: (Asset) -> Bridge
     end
     class Bridge
+      def transfer_status: (operation: Symbol, block_index: Integer) -> Hash[Symbol, untyped]
       attr_reader asset: Asset
       attr_reader minter_id: String
       def info: () -> Hash[String, untyped]
@@ -768,7 +772,7 @@ module IcAgent
       attr_reader body: String
     end
     def self.request_profile: (String, String?) -> [Array[String], Hash[String, String], String]
-    def self.verify_get: (?accept: String?, path: String, status: Integer, headers: Hash[String, String] | Array[[String, String]], body: String, canister_id: String, ?root_key: String) -> Result
+    def self.verify_get: (?delegation_age: Integer, ?accept: String?, path: String, status: Integer, headers: Hash[String, String] | Array[[String, String]], body: String, canister_id: String, ?root_key: String) -> Result
   end
   class QueryPool
     def self.each_completed: (Array[Handle], ?timeout: Numeric?) { (Integer, Handle) -> void } -> untyped
@@ -789,6 +793,8 @@ module IcAgent
         attr_reader arguments: String
         attr_reader max_cycles: Integer
       end
+      def schnorr_key_request: (name: String, algorithm: :ed25519 | :bip340secp256k1, path: Array[String], max_cycles: Integer, ?canister_id: String?) -> ProxyPlan
+      def vetkd_key_request: (name: String, context: String, max_cycles: Integer, ?canister_id: String?) -> ProxyPlan
       def proxy_request: (String | Symbol, Hash[String, untyped], max_cycles: Integer) -> ProxyPlan
       def decode_proxy: (ProxyPlan, String) -> untyped
       def self.log_memory_limit: (Integer) -> Integer
@@ -862,6 +868,7 @@ module IcAgent
 
   class SignerCall
     def initialize: (canister_id: String, sender: String, method: String, arg: String) -> void
+    def call_permitted?: (Hash[String, untyped]) -> bool
     def permissions: () -> Hash[String, String]
     def request: (Hash[String, untyped]) -> Hash[String, untyped]
     def consent_arguments: (?language: String) -> Hash[String, untyped]
@@ -913,10 +920,13 @@ end
 
 module IcAgent
   class HttpGateway
+    def download_to: (String, io: untyped, ?max_bytes: Integer, ?max_calls: Integer, ?timeout: Numeric) -> Integer
     def download_site: (String, ?max_bytes: Integer, ?max_calls: Integer, ?timeout: Numeric) -> String
   end
   class CertifiedAssets
     class Inventory
+      def plan_sync: (String, manifest: Hash[String, String], ?chunk_size: Integer, ?max_pages: Integer) -> CertifiedAssets::Plan
+      def self.discover: (Agent, canister_id: String, module_sha256: String) -> instance
       def initialize: (Agent, canister_id: String, profile: :legacy | :static_site) -> void
       def version: () -> (Integer | Hash[String, Integer])
       def entries: (?max_pages: Integer, ?max_items: Integer) -> Array[Hash[String, untyped]]
@@ -937,6 +947,9 @@ module IcAgent
     def evm_fee_history_request: (number: Integer, count: Integer, ?percentiles: Array[Integer], max_cycles: Integer) -> ProxyRequest
     def solana_slot_request: (max_cycles: Integer) -> ProxyRequest
     def solana_account_request: (address: String, max_cycles: Integer) -> ProxyRequest
+    def self.test_deployment: (:bitcoin_testnet4 | :ethereum_sepolia) -> Hash[String, untyped]
+    def rpc_providers: (:evm | :solana) -> Array[untyped]
+    def rpc_cost: (ProxyRequest) -> Hash[Symbol, untyped]
     def rpc_result: (ProxyRequest, String) -> Hash[Symbol, untyped]
     class Bitcoin
       def snapshot: (address: String, ?min_confirmations: Integer, ?max_pages: Integer, ?max_items: Integer) -> Hash[Symbol, untyped]
@@ -977,5 +990,32 @@ module IcAgent
     def solana_token_balance_request: (address: String, max_cycles: Integer) -> ProxyRequest
     def solana_signatures_request: (address: String, before: String, max_cycles: Integer, ?limit: Integer) -> ProxyRequest
     def solana_transaction_request: (signature: String, max_cycles: Integer) -> ProxyRequest
+  end
+end
+
+module IcAgent
+  class AgentConfig
+    attr_reader max_concurrency: Integer
+    attr_reader per_origin: Integer
+    attr_reader query_timeout: Numeric
+    attr_reader update_timeout: Numeric
+    attr_reader delegation_age: Integer
+    attr_reader read_retries: Integer
+    attr_reader strategy: Symbol
+    attr_reader observer: observer?
+    def initialize: (?max_concurrency: Integer, ?per_origin: Integer, ?query_timeout: Numeric, ?update_timeout: Numeric, ?delegation_age: Integer, ?read_retries: Integer, ?strategy: Symbol, ?observer: observer?) -> void
+    def open: [T] (untyped, ?origins: Array[String], ?root_key: String, ?native_bls: NativeBLS?) { (Agent) -> T } -> T
+    def inspect: () -> String
+  end
+
+  module AI
+    class Account
+      def initialize: (Agent) -> void
+      def profile: () -> Hash[String, Integer]
+      def api_keys: (?now_ns: Integer) -> Array[Hash[String, untyped]]
+      def granted_allowances: () -> Array[Hash[String, untyped]]
+      def inspect: () -> String
+      alias to_s inspect
+    end
   end
 end

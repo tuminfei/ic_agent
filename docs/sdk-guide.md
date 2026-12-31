@@ -1288,3 +1288,98 @@ ic-agent generate current.did --class LedgerClient --output generated --check
 
 The diff flag exits with status 1 on structural changes. Review the JSON
 before regenerating. Both generation commands check the same Ruby/RBS pair.
+
+## Working with 1.14.0
+
+Use the [development examples](../examples/README.md#new-in-1140) with
+Ruby 3.4 or later. Existing Agent constructors still work.
+
+### Bound transport and call lifetimes
+
+```ruby
+require "ic_agent"
+metrics = IcAgent::Metrics.new
+policy = IcAgent::AgentConfig.new(max_concurrency: 8, per_origin: 2,
+  query_timeout: 10, update_timeout: 60, read_retries: 1,
+  delegation_age: 86_400, observer: metrics)
+
+policy.open(IcAgent::Identity.anonymous, origins: ["https://ic0.app"]) do |agent|
+  raise unless agent.verify_query_signatures?
+  # Finish work using this agent before leaving the block.
+end
+metrics.snapshot
+```
+
+Limits apply to HTTP exchanges. The block closes the route provider on
+return or exception. Timeouts and delegation age are in seconds. The
+maximum delegation age is 14 days. The policy covers Agent certificate
+checks and HTTP gateway reads. An explicit call timeout takes precedence.
+Receipt waits have their own deadline. Keep the pinned root for mainnet.
+Metrics report aggregate phase times only. Nested phases overlap.
+
+### Verify assets before writing
+
+```ruby
+inventory = IcAgent::CertifiedAssets::Inventory.discover(agent,
+  canister_id: site_id, module_sha256: trusted_module_hex)
+plan = inventory.plan_sync(directory, manifest: trusted_identity_hashes)
+gateway = IcAgent::HttpGateway.new(agent, canister_id: site_id)
+bytes_written = gateway.download_to("/docs/", io: destination,
+  max_calls: 8, max_bytes: 4 << 20, timeout: 15)
+```
+
+Supply an independently trusted map from exact paths to lowercase SHA-256
+hex strings. A listing can veto the plan. No upload or deletion occurs.
+Use the static-site profile for this download. The SDK buffers the
+bounded file, verifies each range and the full digest, then calls
+`write`. A short write raises IOError and may leave partial output.
+Use a temporary destination and rename it on success for atomic replacement.
+
+### Read accounts and estimate costs
+
+```ruby
+account = IcAgent::AI::Account.new(authenticated_agent)
+balance = account.profile.fetch("balance")
+keys = account.api_keys
+grants = account.granted_allowances
+
+directory = IcAgent::PublicCanisters.new(authenticated_agent, network: :ic)
+providers = directory.rpc_providers(:solana)
+plan = directory.solana_slot_request(max_cycles: 1_000_000)
+estimate = directory.rpc_cost(plan)
+bridge = directory.bridges.for_asset(directory.assets.fetch("ckBTC"))
+state = bridge.transfer_status(operation: :withdrawal, block_index: ledger_index)
+```
+
+The account requires verified queries and a stable, non-anonymous
+principal. Keep returned metadata private. An absent expiry yields nil
+for `expired`. No key creation, grant or spending is performed.
+Cost queries return `:cycles` and `:within_budget` or `:error`. Provider
+lists and Minter states provide no proof of settlement. Use
+`PublicCanisters.test_deployment(:bitcoin_testnet4)` or
+`PublicCanisters.test_deployment(:ethereum_sepolia)` for explicit test
+references. Never resolve a payment address by ticker.
+
+### Generated clients and approvals
+
+For a DID with a query named read and update named save, the generated
+client offers `async_read(pool: pool)` and `submit_save(value)` when those
+names are free. A real DID method wins a collision. Use the generic
+`query_async` or `submit_update` in that case. A queued query can be
+cancelled. Persist the update receipt securely, use `wait_async` for
+completion, and resume or restore it on the same actor after interruption.
+A local timeout after submission leaves the outcome unknown. Never send
+the update again just because the wait expired.
+
+Use `SignerCall#call_permitted?` to inspect a matching permissions reply.
+The application must still approve the exact preview. Close an unused
+approval on session end or revocation. Even a denied request consumes it.
+Read optional `http_status` and `phase` from SDK errors and `error_code`
+from RejectError. Do not log full exceptions, payloads or envelopes.
+
+See [Schnorr](../examples/offline/schnorr_public_plan.rb) and
+[VetKD](../examples/offline/vetkd_public_plan.rb) for Management proxy
+plans. Provide binary derivation components or context and a positive
+cycle ceiling. Check subnet key availability independently. Decode an
+authorized proxy reply with `decode_proxy(plan, bytes)`. No signature,
+key derivation or paid call is submitted by a plan.

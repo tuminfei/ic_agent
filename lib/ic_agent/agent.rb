@@ -69,11 +69,15 @@ module IcAgent
     # @param nonce_factory [NonceFactory] The factory for generating nonces.
     # @param ingress_expiry [Integer] The expiration time for ingress requests.
     # @param root_key [String] The IC root key used for verification.
-    def initialize(identity, client, nonce_factory = nil, ingress_expiry = 300, root_key = IcAgent::IC_ROOT_KEY, verify_query_signatures: true, observer: nil, native_bls: nil)
+    def initialize(identity, client, nonce_factory = nil, ingress_expiry = 300, root_key = IcAgent::IC_ROOT_KEY, verify_query_signatures: true, observer: nil, native_bls: nil, config: nil)
       raise ArgumentError, 'Invalid native verifier' unless native_bls.nil? || native_bls.instance_of?(NativeBLS)
 
       @native_bls = native_bls
-      @observer = observer
+      raise ArgumentError unless config.nil? || config.instance_of?(AgentConfig)
+      raise ArgumentError if config && verify_query_signatures != true
+
+      @config = config
+      @observer = observer || config&.observer
       @identity = identity
       @client = client
       @ingress_expiry = ingress_expiry
@@ -206,6 +210,7 @@ module IcAgent
         raise ArgumentError, 'Invalid query timeout'
       end
 
+      timeout = @config.query_timeout if timeout.nil? && @config
       deadline = monotonic + timeout if timeout
       if deadline || cancelled
         @query_budget = lambda do
@@ -276,7 +281,7 @@ module IcAgent
 
     # Blocks until the first response. Never retries a write or starts a polling thread.
     def submit_update(canister_id, method_name, arg, return_type = nil, effective_canister_id = nil,
-                      timeout: DEFAULT_POLL_TIMEOUT_SECS, binary: false, cancelled: nil)
+                      timeout: @config&.update_timeout || DEFAULT_POLL_TIMEOUT_SECS, binary: false, cancelled: nil)
       raise ArgumentError, 'Expected boolean binary mode' unless [true, false].include?(binary)
       raise ArgumentError, 'Expected cancellation callback' unless cancelled.nil? || cancelled.respond_to?(:call)
 
@@ -299,7 +304,7 @@ module IcAgent
       operation_copy.build_receipt(effective_id, request_id, return_type, nil, bytes: bytes)
     end
 
-    def query_many(requests, concurrency: 4, timeout: DEFAULT_POLL_TIMEOUT_SECS, cancelled: nil)
+    def query_many(requests, concurrency: 4, timeout: @config&.query_timeout || DEFAULT_POLL_TIMEOUT_SECS, cancelled: nil)
       QueryBatch.new(operation_copy, requests, concurrency, timeout, cancelled, @observer).run
     end
 
@@ -396,9 +401,19 @@ module IcAgent
     private
 
     def certification
-      return Certification.new(@root_key) unless @native_bls
+      return Certification.new(@root_key) unless @native_bls || @config
 
-      Certification.new(@root_key, native_bls: @native_bls)
+      Certification.new(@root_key, native_bls: @native_bls, delegation_age: delegation_age)
+    end
+
+    def default_call_options(operation)
+      return CallOptions.new unless @config
+
+      CallOptions.new(timeout: operation == :query ? @config.query_timeout : @config.update_timeout)
+    end
+
+    def delegation_age
+      @config ? @config.delegation_age : 14 * 86_400
     end
 
     # Per-call state must stay writable even when the shared Agent is frozen.

@@ -3,8 +3,10 @@
 module IcAgent
   class PublicCanisters
     snapshot = File.expand_path('../../../../docs/protocol/public-canisters-1.9.json', __dir__)
-    CATEGORIES = JSON.parse(File.binread(snapshot), freeze: true).fetch('categories')
-    private_constant :CATEGORIES
+    directory = JSON.parse(File.binread(snapshot), freeze: true)
+    CATEGORIES = directory.fetch('categories')
+    TEST_DEPLOYMENTS = directory.fetch('test_deployments')
+    private_constant :CATEGORIES, :TEST_DEPLOYMENTS
 
     # Never traverse the caller's agent, client configuration or headers in logs.
     module SafeInspection

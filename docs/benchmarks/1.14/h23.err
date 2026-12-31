@@ -1,0 +1,4 @@
+reset: HTTPX::Connection::HTTP2::RstStreamError
+slow: HTTPX::RequestTimeoutError
+reset: HTTPX::Connection::HTTP2::RstStreamError
+slow: HTTPX::RequestTimeoutError

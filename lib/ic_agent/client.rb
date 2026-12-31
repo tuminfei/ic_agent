@@ -34,7 +34,8 @@ module IcAgent
         @transport.request(:post, Route.endpoint(canister_id, :call), body: data, &before_send)
       end
       unless response.status.between?(200, 299)
-        raise UnknownOutcomeError.new("Update HTTP status #{response.status}", request_id: req_id)
+        raise UnknownOutcomeError.new("Update HTTP status #{response.status}", request_id: req_id,
+                                        http_status: response.status, phase: :submit)
       end
 
       response
@@ -81,7 +82,7 @@ module IcAgent
         return response.body if response.status.between?(200, 299)
 
         unless remaining.positive? && [429, 503].include?(response.status)
-          raise ProtocolError, "Read HTTP status #{response.status}"
+          raise ProtocolError.new("Read HTTP status #{response.status}", http_status: response.status, phase: :read)
         end
 
         backoff(remaining, budget)

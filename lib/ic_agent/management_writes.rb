@@ -166,7 +166,7 @@ module IcAgent
         end
         alias to_s inspect
       end
-      PROXY_METHODS = %w[subnet_metrics flexible_http_request http_request ecdsa_public_key sign_with_ecdsa].freeze
+      PROXY_METHODS = %w[subnet_metrics flexible_http_request http_request ecdsa_public_key sign_with_ecdsa schnorr_public_key vetkd_public_key].freeze
 
       # Construct Candid for an application canister. No signing or dispatch.
       def proxy_request(method, arguments, max_cycles:)
@@ -192,7 +192,19 @@ module IcAgent
           raise ArgumentError, 'Invalid management response'
         end
         returns = Interface.new('ic').signature(plan.method_name).last
-        Candid.decode_bytes(bytes, returns, exact_arity: true).fetch(0).fetch('value')
+        result = Candid.decode_bytes(bytes, returns, exact_arity: true).fetch(0).fetch('value')
+        case plan.method_name
+        when 'schnorr_public_key'
+          input = Interface.new('ic').signature(plan.method_name)[1]
+          request = Candid.decode_bytes(plan.arguments, input, exact_arity: true).first.fetch('value')
+          algorithm = request.fetch('key_id').fetch('algorithm')
+          key = result.fetch('public_key')
+          valid = algorithm.key?('ed25519') ? key.size == 32 : key.size == 33 && [2, 3].include?(key.first)
+          raise ProtocolError, 'Malformed Schnorr response' unless valid && result.fetch('chain_code').size == 32
+        when 'vetkd_public_key'
+          raise ProtocolError, 'Malformed VetKD response' unless result.fetch('public_key').size == 96
+        end
+        result
       end
 
       def self.log_memory_limit(bytes)
@@ -296,6 +308,40 @@ module IcAgent
         proxy_request(:ecdsa_public_key, { 'key_id' => key, 'canister_id' => [], 'derivation_path' => components },
                       max_cycles: max_cycles)
       end
+
+      def schnorr_key_request(name:, algorithm:, path:, max_cycles:, canister_id: nil)
+        raise ArgumentError unless %i[ed25519 bip340secp256k1].include?(algorithm)
+        raise ArgumentError unless path.is_a?(Array) && path.length <= 255
+
+        args = key_target(name, canister_id)
+        args['key_id']['algorithm'] = { algorithm.to_s => nil }
+        args['derivation_path'] = path.map do |part|
+          raise ArgumentError unless part.is_a?(String) && part.encoding == Encoding::BINARY && part.bytesize <= 255
+
+          part.bytes
+        end
+        proxy_request(:schnorr_public_key, args, max_cycles: max_cycles)
+      end
+
+      def vetkd_key_request(name:, context:, max_cycles:, canister_id: nil)
+        raise ArgumentError unless context.is_a?(String) && context.encoding == Encoding::BINARY && context.bytesize <= 65_536
+
+        args = key_target(name, canister_id)
+        args['key_id']['curve'] = { 'bls12_381_g2' => nil }
+        args['context'] = context.bytes
+        proxy_request(:vetkd_public_key, args, max_cycles: max_cycles)
+      end
+
+      def key_target(name, canister_id)
+        raise ArgumentError unless name.is_a?(String) && name.bytesize.between?(1, 255)
+        unless canister_id.nil?
+          raise ArgumentError unless canister_id.is_a?(String)
+          id = Principal.from_str(canister_id).to_str
+          raise ArgumentError if ['aaaaa-aa', '2vxsx-fae'].include?(id)
+        end
+        { 'key_id' => { 'name' => name }, 'canister_id' => id ? [id] : [] }
+      end
+      private :key_target
 
       def subnet_counters(plan, bytes)
         raise ArgumentError unless plan.is_a?(ProxyPlan) && plan.method_name == 'subnet_metrics'

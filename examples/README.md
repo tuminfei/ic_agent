@@ -1,12 +1,12 @@
 # Ruby SDK examples
 
 Start with the [SDK guide](../docs/sdk-guide.md) or return to the [project README](../README.md).
-Run commands from the v1.13.0 development checkout with CRuby 3.4 or later and the frozen bundle.
+Run commands from the v1.14.0 development checkout with CRuby 3.4 or later and the frozen bundle.
 No wallets, private keys, model downloads or production credentials are needed.
 
 ## Offline
 
-Run all 77 offline examples with `bundle exec ruby test/examples.rb`. For one example use
+Run all 87 offline examples with `bundle exec ruby test/examples.rb`. For one example use
 `bundle exec ruby examples/offline/candid.rb`, replacing the path as needed.
 Each script checks its result before printing it. None sends requests.
 
@@ -172,3 +172,18 @@ The [Rails import job](rails/import_block_job.rb) is a separate integration exam
 | [sync_network](offline/sync_network.rb) | Reject a mismatched stream |
 | [visibility_preview](offline/visibility_preview.rb) | Inspect visibility settings |
 | [wallet_permission](offline/wallet_permission.rb) | Check signer permissions |
+
+## New in 1.14.0
+
+All ten examples run offline. Provider and bridge responses are synthetic.
+
+- [Agent policy](offline/agent_policy.rb)
+- [Account identity](offline/account_identity.rb)
+- [Wallet denial](offline/wallet_denial.rb)
+- [Diagnostic fields](offline/diagnostic_fields.rb)
+- [Test chains](offline/test_chains.rb)
+- [Bridge observation](offline/bridge_observation.rb)
+- [Schnorr public plan](offline/schnorr_public_plan.rb)
+- [Vetkd public plan](offline/vetkd_public_plan.rb)
+- [Generated async](offline/generated_async.rb)
+- [Rpc providers](offline/rpc_providers.rb)

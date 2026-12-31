@@ -168,3 +168,32 @@ module IcAgent
     end
   end
 end
+
+module IcAgent
+  class PublicCanisters
+    class Bridge
+      # Minter observations only. A transaction state is not a settlement proof.
+      def transfer_status(operation:, block_index:)
+        raise ArgumentError unless block_index.is_a?(Integer) && block_index.between?(0, 2**64 - 1)
+
+        chain = asset.details.fetch('bridge')
+        case operation
+        when :withdrawal
+          raise ProtocolError, 'No read-only withdrawal status' if chain == 'solana'
+          verify_token(info) if asset.details.key?('erc20_contract')
+          raw = withdrawal_status(block_index)
+          state = chain == 'ethereum' ? raw.first&.fetch('status') : raw
+        when :deposit
+          raise ProtocolError, 'Expected a Solana deposit ID' unless chain == 'solana'
+          raw = state = deposit_status(block_index)
+        else
+          raise ArgumentError, 'Unsupported bridge operation'
+        end
+        raise ProtocolError unless state.nil? || (state.is_a?(Hash) && state.size == 1)
+
+        Ractor.make_shareable({ operation: operation, id: block_index, ledger: asset.details.fetch('ledger'),
+                                minter: minter_id, state: state ? state.keys.first : 'Unknown', raw: raw })
+      end
+    end
+  end
+end

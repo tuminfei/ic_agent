@@ -101,7 +101,7 @@ module IcAgent
         ruby.concat(['', "  def #{method}(...)", "    @actor.#{method}(...)", '  end'])
         sig << "  def #{method}: #{type}"
       end
-      @methods.sort.each do |method, (args, returns, _)|
+      @methods.sort.each do |method, (args, returns, mode)|
         next unless method.match?(/\A[a-z][a-zA-Z0-9_]*\z/) && !RESERVED.include?(method)
         next if Object.method_defined?(method) || Object.private_method_defined?(method)
 
@@ -110,6 +110,25 @@ module IcAgent
                      "    @actor.invoke(#{([method.dump] + params).join(', ')})", '  end'])
         result = returns.empty? ? 'Array[untyped]' : "[#{returns.map { |type| annotation(type) }.join(', ')}]"
         sig << "  def #{method}: (#{args.map { |type| annotation(type) }.join(', ')}) -> #{result}"
+
+        # Never hide a remote method with a generated convenience method.
+        query = %w[query composite_query].include?(mode)
+        next unless query || mode.nil?
+
+        helper = query ? "async_#{method}" : "submit_#{method}"
+        next if @methods.key?(helper) || RESERVED.include?(helper)
+        next if Object.method_defined?(helper) || Object.private_method_defined?(helper)
+
+        target = query ? 'query_async' : 'submit_update'
+        keywords = query ? ['pool: pool', '**options'] : ['**options']
+        fields = params + (query ? ['pool:', '**options'] : ['**options'])
+        call = ([method.dump] + params + keywords).join(', ')
+        ruby.concat(['', "  def #{helper}(#{fields.join(', ')})", "    @actor.#{target}(#{call})", '  end'])
+        arguments = args.map { |type| annotation(type) }
+        arguments << 'pool: ::IcAgent::QueryPool' if query
+        arguments << '?options: ::IcAgent::CallOptions?'
+        output = query ? '::IcAgent::QueryPool::Handle' : '::IcAgent::TypedReceipt'
+        sig << "  def #{helper}: (#{arguments.join(', ')}) -> #{output}"
       end
       sig.insert(1, *@definitions)
       { rb: (ruby + ['end', '']).join("\n"), rbs: (sig + ['end', '']).join("\n") }

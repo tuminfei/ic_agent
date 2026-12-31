@@ -25,4 +25,4 @@ for transport in default pool; do
 done
 ruby test/pocketic/typed_tail.rb "$out/diag.jsonl" > "$out/tail.jsonl"
 test "$(wc -l < "$out/tail.jsonl")" -eq 4
-ruby test/pocketic/typed_gate.rb "$out/matrix.jsonl.gz" "$out/prepare.jsonl"
+ruby test/pocketic/typed_gate.rb "$out/matrix.jsonl.gz" "$out/prepare.jsonl" 2>&1 | tee "$out/gate.txt"

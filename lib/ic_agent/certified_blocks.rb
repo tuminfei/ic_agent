@@ -131,6 +131,40 @@ module IcAgent
 
         private
 
+        # Keep offsets, lengths and checksums outside the untrusted file.
+        # 40 bytes per block regardless of the Ruby object count.
+        class SpoolIndex
+          def initialize(start, count)
+            @start = start
+            @entries = String.new(capacity: count * 40, encoding: Encoding::BINARY)
+          end
+
+          def append(index, offset, payload)
+            raise Error, 'Unexpected block index' unless index == @start + size
+
+            @entries << [offset, payload.bytesize].pack('N2') << Digest::SHA256.digest(payload)
+          end
+
+          def size
+            @entries.bytesize / 40
+          end
+
+          def each(&block)
+            size.times { |i| block.call(entry(i)) }
+          end
+
+          def reverse_each(&block)
+            (size - 1).downto(0) { |i| block.call(entry(i)) }
+          end
+
+          private
+
+          def entry(i)
+            [@start + i, *@entries.unpack('N2a32', offset: i * 40)]
+          end
+        end
+        private_constant :SpoolIndex
+
         def verify_suffix(count, bytes, requests, start, page_size, spool, &deliver)
           proof = IcAgent::Interface.new('ICRC-3').invoke(@agent, @ledger, 'icrc3_get_tip_certificate', read_only: true)
           raise Error, 'Missing tip' unless proof.size == 1
@@ -148,7 +182,8 @@ module IcAgent
           raise Error, 'Range before genesis' if count > tip + 1
 
           blocks = IcAgent::Standards::Blocks.new(@agent, @ledger)
-          rows = []
+          raise ArgumentError if spool && !deliver
+          rows = spool ? SpoolIndex.new(tip - count + 1, count) : []
           blocks.each_block(start: tip - count + 1, length: count, page_size: page_size, max_requests: requests - 1) do |index, block|
             remaining -= value_bytes(block)
             raise Error, 'Block budget exceeded' if remaining.negative?
@@ -156,7 +191,7 @@ module IcAgent
             if spool
               payload = JSON.generate(block, max_nesting: 200)
               raise Error, 'Spool budget exceeded' if spool.pos + payload.bytesize > bytes * 8
-              rows << [index, spool.pos, payload.bytesize, Digest::SHA256.digest(payload)]
+              rows.append(index, spool.pos, payload)
               raise Error unless spool.write(payload) == payload.bytesize
             else
               rows << [index, block]
@@ -164,7 +199,7 @@ module IcAgent
           end
           raise Error, 'Truncated range' unless rows.size == count
 
-          hashes = [] if deliver
+          hashes = String.new(capacity: 32 * count, encoding: Encoding::BINARY) if deliver
           rows.reverse_each do |row|
             index = row.first
             block = spool ? read_block(spool, row) : row.last
@@ -182,9 +217,11 @@ module IcAgent
         else
           return immutable(rows) unless deliver
 
+          offset = hashes.bytesize
           rows.each do |row|
+            offset -= 32
             block = spool ? read_block(spool, row) : row.last
-            deliver.call(row.first, immutable(block), hashes.pop)
+            deliver.call(row.first, immutable(block), hashes.byteslice(offset, 32))
           end
           nil
         end

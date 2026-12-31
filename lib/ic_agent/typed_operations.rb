@@ -140,10 +140,10 @@ module IcAgent
       if @service.key?('submit_update')
         raise ArgumentError, 'DID defines submit_update; use invoke for that remote method'
       end
-      opts = TypedCall.validate(options) || CallOptions.new
+      raise ArgumentError, 'Expected built-in Agent' unless @agent.instance_of?(Agent)
+      opts = TypedCall.validate(options) || @agent.send(:default_call_options, :update)
       deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + opts.timeout
       target = @canister_id.dup.freeze
-      raise ArgumentError, 'Expected built-in Agent' unless @agent.instance_of?(Agent)
 
       sender = @agent.send(:operation_copy)
       raise ArgumentError, 'Expected built-in submission' unless sender.method(:submit_update).owner == Agent

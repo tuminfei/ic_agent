@@ -7,6 +7,8 @@ RSpec.describe 'Rust and Python portable vectors' do
   vectors = JSON.parse(File.read(File.expand_path('../../test/interop/portable.json', __dir__)))
   types = IcAgent::Candid::BaseTypes
   {
+    'signed_edges' => [types.vec(types.int64), [-(2**63), -1, 0, 2**63 - 1]],
+    'shorts' => [types.vec(types.nat16), [0, 255, 65_535]],
     'empty' => [nil, nil], 'unicode' => [types.text, '測試🚀'], 'int' => [types.int64, -129],
     'nested' => [types.opt(types.vec(types.nat32)), [[0, 42]]],
     'record' => [types.record('n' => types.nat32, 'text' => types.text), { 'n' => 7, 'text' => 'ruby' }],

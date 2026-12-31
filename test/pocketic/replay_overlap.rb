@@ -139,3 +139,20 @@ waves.sort.each do |kind, batches|
   end
   puts "fixed-handoff #{kind} 4 1000 #{reads} saving_seconds=#{saving}"
 end
+
+# Diagnostic lower bound for each measured wave. Even if every reader
+# could join any naturally overlapping interval, disjoint intervals must
+# still use distinct reads. Never change the SDK based on this model alone.
+waves.sort.each do |kind, batches|
+  disjoint = batches.sum do |wave|
+    finish = -Float::INFINITY
+    wave.sort_by(&:last).count do |ready, started, ended|
+      raise 'Invalid interval' unless ready <= started && started < ended
+      next false if ready < finish
+
+      finish = ended
+      true
+    end
+  end
+  puts "disjoint-bound #{kind} 4 1000 #{disjoint}"
+end

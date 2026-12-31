@@ -64,7 +64,7 @@ module IcAgent
       args, returns, mode, route = TypedCall.arguments(@service, @canister_id, method, values)
       raise ArgumentError, 'Expected a read-only method' unless %w[query composite_query].include?(mode)
 
-      @agent.send(:schedule_candid, pool, TypedCall.validate(options) || CallOptions.new,
+      @agent.send(:schedule_candid, pool, TypedCall.validate(options) || @agent.send(:default_call_options, :query),
                   @canister_id, method, route, args, returns)
     end
 

@@ -4,6 +4,7 @@ docs/protocol/public-canisters-1.9.json
 exe/ic-agent
 lib/ic_agent.rb
 lib/ic_agent/agent.rb
+lib/ic_agent/agent_config.rb
 lib/ic_agent/ai.rb
 lib/ic_agent/ast/compiler.rb
 lib/ic_agent/ast/lexer.rb

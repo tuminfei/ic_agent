@@ -1,0 +1,10 @@
+e8fea4e41a14e3fc5de051b61adbc56f6c7b9ad9
+dirty development tree, macOS 27.2.1 arm64
+Apple M4
+ruby 4.0.10 (2026-11-19 revision a704b7cd95) +PRISM [arm64-darwin20]
+4.1.4
+v24.13.0
+5b2dc009f3e92c1ce0aba8e48d28f4a383b185c687b4e767716fb73790cb92cd  libic_agent_bls.dylib
+2ffd9d5ae103cbb85289424056e68920459e702bf27317e38003b019a0a959d1  pocket-ic
+f4f80eac669c9158d5649a1762ad4628616dc0efdd1d68f4e838d9e3ab7104ad  test/pocketic/counter.wasm
+typed_gate exit 1

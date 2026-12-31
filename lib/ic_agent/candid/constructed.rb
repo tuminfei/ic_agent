@@ -281,17 +281,20 @@ module IcAgent
         record = check_type(t)
         raise ArgumentError, 'Not a record type' unless record.is_a?(RecordClass)
 
-        expected = @fields.keys.to_h { |name| [field_id(name), name] }
+        expected = b.field_table(self)
         result = {}
         record.fields.each do |wire_key, wire_type|
-          key = expected.delete(record.field_id(wire_key))
+          key = expected[record.field_id(wire_key)]
           if key
             result[key] = @fields.fetch(key).decode_value(b, wire_type)
           else
             wire_type.decode_value(b, wire_type)
           end
         end
+        return result if result.size == expected.size
+
         expected.each_value do |key|
+          next if result.key?(key)
           raise ValueError, 'Missing required record field' unless @fields[key].is_a?(OptClass)
 
           result[key] = []
@@ -425,20 +428,12 @@ module IcAgent
         idx = IcAgent::Candid.leb128u_decode(b)
         raise "Invalid variant index: #{idx}" if idx >= variant.fields.length
 
-        keys = variant.fields.keys
-        wireHash = keys[idx]
-        wireType = variant.fields[wireHash]
+        wire_key = b.variant_keys(variant).fetch(idx)
+        key = b.field_table(self)[variant.field_id(wire_key)]
+        raise ValueError, "Unknown variant field #{wire_key}" unless key
 
-        @fields.each do |key, expectType|
-          next unless variant.field_id(wireHash) == field_id(key)
-
-          ret = {}
-          value = expectType ? expectType.decode_value(b, wireType) : nil
-          ret[key] = value
-          return ret
-        end
-
-        raise ValueError, "Unknown variant field #{wireHash}"
+        type = @fields.fetch(key)
+        { key => type&.decode_value(b, variant.fields.fetch(wire_key)) }
       end
 
       def name

@@ -153,3 +153,29 @@ Run the 1.12 certified.rb commands above to replay the valid 200 and 206
 responses and changed bodies against [ic-response-verification 4.0.2](https://crates.io/crates/ic-response-verification/4.0.2)
 (source SHA-256 `5f0ae4ad8496f66f812e02934d31027487dafb1efd1c34291da69990e398053a`).
 The test certificate uses a synthetic root. It cannot prove a live deployment.
+
+### 1.14 signed boundaries and short vectors
+
+Repeat the portable commands above with the same 0.51.0 Rust agent and
+2.3.1 Python source digests recorded under 1.13. Both produce identical
+`signed_edges` (vec int64) and `shorts` (vec nat16) bytes and request IDs.
+These are synthetic offline inputs. Preserve all prior vectors. Use
+[Candid 0.10.42](https://crates.io/crates/candid/0.10.42) source SHA-256
+`557d23fa2dc27a0ca3eb92d5f9220c9d1622b2c6b75f5cb5c93049088b7bdd4a`
+and [candid_parser 0.4.4](https://crates.io/crates/candid_parser/0.4.4)
+`24f227d3d1fbaef2f0d36b16e40177134971d2ddc5667eaa515c807b2a2f55df`.
+Run the signed_query command above separately for signed state, query
+and update envelopes. Do not save those transient envelopes.
+
+To cross-check signing, pass the Python interpreter from that same pinned
+environment as the second argument. Run with networking disabled.
+
+```sh
+bundle exec ruby test/interop/signed_query.rb test/interop/rust/target/debug/signed_query /path/to/venv/bin/python
+```
+
+With CARGO_TARGET_DIR set, use its debug directory instead. Rust signs a
+query with nonce, request-status read and update. Ruby parses and checks
+each envelope. Python independently re-derives the request ID and signs
+the exact content through icp-py-core. The harness compares public keys
+and signatures in memory. Never persist the transient inputs or stderr.

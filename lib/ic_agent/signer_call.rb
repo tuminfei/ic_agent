@@ -23,12 +23,18 @@ module IcAgent
       { 'jsonrpc' => '2.0', 'id' => @id_token, 'method' => 'icrc25_permissions' }
     end
 
-    def request(permissions)
+    def call_permitted?(permissions)
       data = result(permissions, @id_token)
       scopes = data['scopes'] if data.is_a?(Hash)
       raise VerificationError unless scopes.is_a?(Array) && scopes.all? { |s| s.is_a?(Hash) }
       matches = scopes.select { |s| s['scope'] == { 'method' => 'icrc49_call_canister' } }
-      raise VerificationError unless matches.size == 1 && matches.first['state'] == 'granted'
+      raise VerificationError if matches.size > 1
+
+      matches.size == 1 && matches.first['state'] == 'granted'
+    end
+
+    def request(permissions)
+      raise VerificationError unless call_permitted?(permissions)
 
       { 'jsonrpc' => '2.0', 'id' => @id_token + '-call', 'method' => 'icrc49_call_canister',
         'params' => { 'sender' => @sender, 'canisterId' => @id, 'method' => @method,
@@ -122,8 +128,10 @@ module IcAgent
           raise VerificationError unless @call
           raise TimeoutError if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= @deadline
 
-          result = @call.request(permissions)
+          # A denial or malformed reply also invalidates this approval.
+          call = @call
           @call = nil
+          result = call.request(permissions)
           Ractor.make_shareable(result)
           raise TimeoutError if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= @deadline
 
