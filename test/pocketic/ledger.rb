@@ -35,3 +35,10 @@ ledger.sync_verified(JSON.parse(JSON.generate(saved[3])), network: 'pocketic', p
 end
 abort unless restored == saved.drop(4)
 puts 'PASS paginated certified sync and restart'
+spooled = []
+ledger.sync_verified(nil, network: 'pocketic', storage: :temporary_file, page_size: 2) do |block, point|
+  abort unless block == rows.fetch(point.fetch('index')).last && block.frozen?
+  spooled << point
+end
+abort unless spooled == saved
+puts 'PASS temporary file replay across archives'

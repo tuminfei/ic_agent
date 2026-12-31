@@ -10,19 +10,25 @@ parser = OptionParser.new do |cli|
   cli.separator '       ic-agent did check FILE.did'
   cli.separator '       ic-agent did diff OLD.did NEW.did'
   cli.separator '       ic-agent assets diff DIRECTORY MANIFEST.json'
-  cli.on('--name CLASS') { |value| options[:name] = value }
+  cli.on('--name CLASS', '--class CLASS') { |value| options[:name] = value }
+  cli.on('--rbs', 'Generate both Ruby and RBS (default)') {}
+  cli.on('--fail-on-change', 'Exit 1 on a structural DID change') { options[:fail_change] = true }
   cli.on('--output DIR') { |value| options[:output] = value }
   cli.on('--check') { options[:check] = true }
 end
 
 begin
   parser.parse!(ARGV)
+  fail_change = options.delete(:fail_change)
+  raise ArgumentError, '--fail-on-change requires did diff' if fail_change && ARGV.first(2) != %w[did diff]
   case ARGV
   in ['did', 'check', String => file]
     puts JSON.pretty_generate(IcAgent::Codegen.describe(file))
     exit
   in ['did', 'diff', String => before, String => after]
-    puts JSON.pretty_generate(IcAgent::Codegen.diff(before, after))
+    changes = IcAgent::Codegen.diff(before, after)
+    puts JSON.pretty_generate(changes)
+    exit 1 if fail_change && changes.values.any?(&:any?)
     exit
   in ['assets', 'diff', String => directory, String => manifest]
     raise ArgumentError, 'Expected a manifest file' unless File.file?(manifest)

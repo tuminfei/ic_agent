@@ -1,4 +1,5 @@
 {
+  "certified-assets": ["1.1.0", "https://github.com/dfinity/certified-assets/releases", "Static site / Range", "Pinned DID and HTTP V2 vectors", "P0"],
   "ruby": ["4.1.0", "https://www.ruby-lang.org/en/downloads/releases/", "runtime", "install + offline matrix", "P0"],
   "agent-rs": ["0.51.0", "https://crates.io/crates/ic-agent", "Agent / Certificate", "U1-U5, C1-C4, X1-X3", "P0"],
   "ic-utils": ["0.51.0", "https://crates.io/crates/ic-utils", "Management / Snapshots", "PocketIC and pinned DID comparison", "P1"],

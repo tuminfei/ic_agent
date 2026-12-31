@@ -177,7 +177,9 @@
         "methods": {
           "eth_getLogs": "application_proxy",
           "eth_getTransactionReceipt": "application_proxy",
-          "eth_getBlockByNumber": "application_proxy"
+          "eth_getBlockByNumber": "application_proxy",
+          "eth_feeHistory": "application_proxy",
+          "eth_getTransactionCount": "application_proxy"
         }
       },
       "solana": {
@@ -186,7 +188,12 @@
         "evidence": "certified_did_hash",
         "methods": {
           "getBalance": "application_proxy",
-          "getSignatureStatuses": "application_proxy"
+          "getSignatureStatuses": "application_proxy",
+          "getAccountInfo": "application_proxy",
+          "getSlot": "application_proxy",
+          "getTokenAccountBalance": "application_proxy",
+          "getSignaturesForAddress": "application_proxy",
+          "getTransaction": "application_proxy"
         }
       }
     },

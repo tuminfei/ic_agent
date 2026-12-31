@@ -84,3 +84,59 @@ RSpec.describe IcAgent::HttpGateway do
     end
   end
 end
+
+RSpec.describe 'Static site identity profile' do
+  let(:agent) { IcAgent::Agent.new(IcAgent::Identity.anonymous, nil, nil, 240, CertifiedSender.root) }
+  let(:site) { IcAgent::HttpGateway.new(agent, canister_id: '2vxsx-fae') }
+  let(:vectors) { JSON.parse(File.read(File.expand_path('../../test/interop/site.json', __dir__))) }
+
+  def serve(*indices)
+    allow(site.instance_variable_get(:@reader)).to receive(:query_bytes) do |_, method, _, timeout:|
+      expect(method).to eq('http_request')
+      expect(timeout).to be_positive
+      v = vectors.fetch(indices.shift)
+      cert = CertifiedSender.certificate("\x04".b, [v.fetch('root')].pack('H*'), Time.now.to_i * 10**9)
+      proof = "version=2, certificate=:#{Base64.strict_encode64(cert)}:, tree=:#{v.fetch('tree')}:, expr_path=:#{v.fetch('path')}:"
+      headers = v.fetch('headers').merge('ic-certificate' => proof)
+      reply = { 'status_code' => v.fetch('status'), 'body' => v.fetch('body').b,
+                'headers' => headers.to_a, 'streaming_strategy' => [], 'upgrade' => [] }
+      IcAgent::Candid.encode_bytes([{ type: site.instance_variable_get(:@response), value: reply }])
+    end
+  end
+
+  it 'verifies a complete root document' do
+    serve(0)
+    expect(site.download_site('/')).to eq('hello')
+  end
+  it 'joins two certified ranges at an exact directory path' do
+    serve(1, 2)
+    expect(site.download_site('/docs/')).to eq('hello')
+  end
+  [[1, 1], [2], [0], [1, 0]].each do |order|
+    it "refuses gaps, overlaps or path changes #{order}" do
+      serve(*order)
+      expect { site.download_site('/docs/') }.to raise_error(IcAgent::VerificationError)
+    end
+  end
+  %w[content-range etag content-type ic-certificateexpression].each do |header|
+    it "rejects a changed #{header}" do
+      vectors[1]['headers'][header] += '!'
+      serve(1)
+      expect { site.download_site('/docs/') }.to raise_error(IcAgent::VerificationError)
+    end
+  end
+  it 'rejects tampered final bytes' do
+    vectors[2]['body'] = 'xx'
+    serve(1, 2)
+    expect { site.download_site('/docs/') }.to raise_error(IcAgent::VerificationError)
+  end
+  it 'enforces one call limit' do
+    serve(1)
+    expect { site.download_site('/docs/', max_calls: 1) }.to raise_error(IcAgent::ProtocolError)
+  end
+  ['', '/./', '/foo/../', '/a?b', '//', '/%2e', 'foo', '/a//b'].each do |path|
+    it "rejects unsupported site path #{path.inspect}" do
+      expect { site.download_site(path) }.to raise_error(ArgumentError)
+    end
+  end
+end

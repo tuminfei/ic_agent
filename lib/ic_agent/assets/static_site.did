@@ -1,0 +1,586 @@
+// ───────── HTTP Gateway types ─────────
+//
+// The IC HTTP Gateway interface types, from the official specification:
+// https://docs.internetcomputer.org/references/http-gateway-protocol-spec/
+//
+// This canister does not use the streaming-callback strategy: large assets are
+// served as certified HTTP 206 range responses, which the gateway reassembles
+// into a full 200 (and which also satisfy client `Range` requests). So
+// `HttpResponse` carries no `streaming_strategy` and there is no streaming
+// callback method. The gateway's own `HttpResponse` type keeps `streaming_strategy`
+// as an optional field, which decodes to null when absent.
+
+type HeaderField = record { text; text; };
+
+type HttpRequest = record {
+  method: text;
+  url: text;
+  headers: vec HeaderField;
+  body: blob;
+  certificate_version: opt nat16;
+};
+
+type HttpResponse = record {
+  status_code: nat16;
+  headers: vec HeaderField;
+  body: blob;
+  upgrade : opt bool;
+};
+
+// The content encodings the canister and sync plugin support — a deliberately
+// small, closed set (see `wire-types::Encoding`). Carried as a variant
+// (one byte on the wire) rather than a string. `Identity` is the uncompressed
+// form; it is a real stored encoding but never emitted as a `Content-Encoding`
+// header. Defined up here so the asset types below can reference it.
+type Encoding = variant { Identity; Gzip; Brotli };
+
+// ───────── Shared aliases ─────────
+
+// Identifies an in-progress sync. Sequential and monotonic across the canister's
+// whole lifetime, so a session id is never reused — calls carrying a superseded
+// id are cleanly rejected.
+type SessionId = nat64;
+// Index of a content chunk staged within a sync (0, 1, 2, … in arrival order).
+type ChunkId = nat64;
+// An asset's path, e.g. `/index.html` or `/assets/app.css`.
+type Key = text;
+
+// ───────── Asset & redirect-rule types ─────────
+
+// One encoding of an asset, as the `get_asset_details` query reports it.
+type AssetEncodingDetails = record {
+  encoding: Encoding;
+  sha256: blob; // sha256 of the entire encoded asset
+};
+
+// An asset as the `get_asset_details` query reports it. `headers` carries the
+// asset's per-asset response headers.
+type AssetDetails = record {
+  key: Key;
+  content_type: text;
+  encodings: vec AssetEncodingDetails;
+  headers: vec HeaderField;
+};
+
+type RulePattern = variant {
+  // Matches a single absolute path, e.g. `/old-page`.
+  Exact: text;
+  // Matches any URL whose path starts with this prefix. The prefix must end with
+  // `/` so the subtree boundary is unambiguous.
+  Subtree: text;
+};
+
+// A single redirect/rewrite/error rule, mirroring one line of a Netlify-style
+// `_redirects` file. Rules are matched in declaration order; first match wins.
+type RedirectRule = record {
+  // Request-side pattern.
+  from: RulePattern;
+  // Target. Interpretation depends on `status`:
+  // - 200: absolute asset path (rewrite — serve the target's body)
+  // - 3xx: absolute URL or absolute path (sent as `Location`)
+  // - 4xx: absolute asset path to serve as the custom error page (e.g.
+  //   `/404.html`); if the asset doesn't exist the rule stays inert and
+  //   unmatched paths fall through to the canister's built-in 404
+  to: text;
+  // One of 200, 301, 302, 307, 308, 404, 410.
+  status: nat16;
+  // Extra response headers on top of the status-intrinsic ones.
+  headers: vec HeaderField;
+};
+
+// ───────── Sync: operations ─────────
+//
+// The mutations a sync applies, batched into `execute_operations` calls.
+
+// Create a new asset. Sets metadata only; content is added separately via
+// SetAssetContent. `headers` are the asset's per-asset response headers.
+type CreateAssetArguments = record {
+  key: Key;
+  content_type: text;
+  headers: vec HeaderField;
+};
+
+// Add or change content for an asset, by content encoding. `chunk_ids`
+// reference chunks previously staged with `upload_chunks`, in order. Both hashes
+// are computed by the client and trusted by the canister (stored into the
+// certified tree without re-hashing): a wrong hash only makes the asset
+// unservable, since the HTTP gateway re-verifies the body hash end-to-end, so it
+// can never serve forged content.
+type SetAssetContentArguments = record {
+  key: Key;
+  encoding: Encoding;
+  chunk_ids: vec ChunkId;
+  // SHA-256 of the whole encoding (all chunks concatenated).
+  sha256: blob;
+  // SHA-256 of each chunk, parallel to chunk_ids. Used for multi-chunk 206 range
+  // certification; ignored for single-chunk encodings (which reuse `sha256`).
+  chunk_sha256: vec blob;
+};
+
+// Remove one content encoding from an asset. The asset itself remains as long as
+// other encodings exist.
+type UnsetAssetContentArguments = record {
+  key: Key;
+  encoding: Encoding;
+};
+
+// Replace an asset's per-asset response headers. The whole list is overwritten,
+// not merged.
+type SetAssetHeadersArguments = record {
+  key: Key;
+  headers: vec HeaderField;
+};
+
+// Delete an asset and all of its encodings.
+type DeleteAssetArguments = record {
+  key: Key;
+};
+
+// Replace the entire redirect ruleset in one operation.
+type SetRedirectRulesArguments = record {
+  rules: vec RedirectRule;
+};
+
+// Record the client's compression fingerprint over the assets this sync wrote.
+// Emitted only after a sync prepared every asset from scratch, so the stored
+// value describes the whole asset set. See `preparation_canary`.
+type SetPreparationCanaryArguments = record {
+  canary: blob;
+};
+
+// A single mutation applied during a sync.
+type Operation = variant {
+  CreateAsset: CreateAssetArguments;
+  SetAssetContent: SetAssetContentArguments;
+  UnsetAssetContent: UnsetAssetContentArguments;
+  DeleteAsset: DeleteAssetArguments;
+  SetAssetHeaders: SetAssetHeadersArguments;
+  SetRedirectRules: SetRedirectRulesArguments;
+  SetPreparationCanary: SetPreparationCanaryArguments;
+};
+
+// ───────── Sync: session ─────────
+
+// Result of start_sync. `Busy` is a normal outcome (not an error): a sync is
+// already in progress and the caller may not take it over yet.
+type StartSyncResult = variant {
+  Started: record { session_id: SessionId };
+  // `owner` holds the active sync; `idle_for_secs` is the time since its last
+  // call. Another caller may reclaim the sync only once it has gone stale.
+  Busy: record { owner: principal; idle_for_secs: nat64 };
+};
+
+// Content chunks to stage under a sync; see `upload_chunks`.
+type UploadChunksArguments = record {
+  session_id: SessionId;
+  chunks: vec blob;
+};
+
+// One batch of operations to apply under a sync; see `execute_operations`.
+type ExecuteOperationsArguments = record {
+  session_id: SessionId;
+  operations: vec Operation;
+  // Set on the last call of a sync: once all operations are applied, the
+  // canister finalizes the sync and returns to "no ongoing sync".
+  is_final: bool;
+};
+
+// One asset to write outside a sync; see `upload_asset` and `upload_assets`. `content` becomes the
+// asset's identity encoding (no compressed copies), hashed by the canister.
+type UploadAssetArguments = record {
+  key: Key;
+  content_type: text;
+  headers: vec HeaderField;
+  content: blob;
+};
+
+// One canister's entry in a config update; see `on_config_update`.
+type CanisterConfig = record {
+  // The canister this entry describes.
+  canister_id: principal;
+  // Custom domain names the canister is served from, as bare hostnames
+  // (`example.com`, no `https://`). Written to the files in lowercase.
+  domains: vec text;
+  // A bare hostname (`example.com`, no `https://`), written to the
+  // canister's `ii-derivation-origin` file. `null` deletes that file.
+  derivation_origin: opt text;
+};
+
+// The configuration of a group of canisters, as a map from a name for each
+// canister to its entry. The names are labels and are not interpreted. The
+// same value is sent unchanged to every canister it covers; each finds the
+// entry carrying its own id.
+type ConfigUpdate = vec record { text; CanisterConfig };
+
+// `Err` carries why the update was refused; nothing was written.
+type ConfigUpdateResult = variant {
+  Ok;
+  Err: ConfigUpdateError;
+};
+
+// A stable code to act on, and a message for people.
+type ConfigUpdateError = record {
+  // `CAC-` (certified asset canister) and three digits. Once released, a
+  // code keeps its meaning; a retired code is never reused. Codes:
+  //   CAC-000  something unexpected; the message says what
+  //   CAC-001  no entry carries the receiving canister's id
+  //   CAC-002  two entries carry the same canister id
+  //   CAC-003  a domain, or a derivation origin, is not a bare hostname
+  //   CAC-004  a derivation origin is in the `domains` of more than one
+  //            canister, so which one lists its alternative origins is
+  //            ambiguous
+  //   CAC-005  an `ii-alternative-origins` file would list more than 100
+  //            origins
+  //   CAC-006  the canister deploys by proposal: direct uploads are disabled
+  //   CAC-007  a sync or another upload is in progress; retry once it
+  //            finishes
+  // CAC-002 to CAC-005 depend only on the payload, so every canister it
+  // names gives the same one. CAC-001 depends on which canister receives
+  // the payload; CAC-000, CAC-006 and CAC-007 on that canister's state.
+  code: text;
+  message: text;
+};
+
+// ───────── Access protection ─────────
+
+// Reported by `check_protection_status`. Distinguishes a public app from a
+// private one, and a healthy private app from a degraded one whose login-page
+// asset hasn't been synced (the app stays protected; a sync heals it).
+type ProtectionStatus = variant {
+  Disabled;
+  Enabled : record { login_page : Key };
+  EnabledLoginPageMissing : record { login_page : Key };
+};
+
+// Arguments to `issue_token`. A record (not positional args) so the two text
+// fields — the label and the optional chosen value — can't be silently swapped.
+type IssueTokenArgs = record {
+  // Human label — the token's unique identifier (issue / revoke / list).
+  label : text;
+  // Lifetime in seconds from now.
+  ttl_secs : nat32;
+  // A chosen (typeable) passphrase, or null for a high-entropy random token.
+  value : opt text;
+};
+
+// One live access token as `list_tokens` reports it (no secret material).
+type TokenInfo = record {
+  label : text;
+  expires_at : nat64; // absolute expiry, nanoseconds
+};
+
+// ───────── Install argument ─────────
+
+// The governance fields can also be set afterwards (`set_governance`,
+// `authorize`), so an ordinary deploy passes no argument at all and gets the
+// defaults. `stable_memory_bucket_mib` is the exception: it can only be chosen
+// here.
+//
+// The governance fields exist for the one situation where "afterwards" never comes. A canister
+// owned by an SNS has root as its only controller, and root performs canister
+// management but never relays a method call — so configuration that does not
+// arrive *with* the install cannot arrive. That makes this the mechanism behind
+// reinstalling a governed frontend in place (which every breaking series bump
+// requires, since a reinstall wipes state) and behind an SNS creating frontend
+// for itself, governed from birth.
+type InitArgs = record {
+  // The approver, as `set_governance` would set it. Absent leaves by-proposal
+  // deploys off, which is the ordinary case.
+  governance : opt principal;
+  // Principals authorized to sync, as `authorize` would add them. A governed
+  // canister wants at least one from the start: it cannot be deployed to
+  // otherwise, and once handed over only the approver could add one.
+  authorize : opt vec principal;
+  // Size, in MiB, of the buckets in which the canister allocates stable memory.
+  // Each MiB of bucket adds 32 GiB to the canister's stable-memory ceiling, and
+  // an empty canister holds about 14 buckets. Absent means 1 MiB: 32 GiB, which
+  // is plenty for a static site. Accepted range: 1-16. Only takes effect on
+  // install and reinstall, so changing it needs a reinstall and a full re-sync.
+  // An `int` because a plain `opt 4` on the command line is encoded as `int`,
+  // and an `opt` field decodes a mismatched type as null, silently.
+  stable_memory_bucket_mib : opt int;
+};
+
+// ───────── Governance mode ─────────
+
+// Reported by `proposed_state`. `None` covers both "governance mode is off" and
+// "nothing is prepared"; `Preparing` means a sync is still uploading, so there
+// is nothing a proposal could commit yet.
+type ProposedState = variant {
+  None;
+  Preparing : record { owner : principal };
+  Staged : record {
+    // The principal whose sync prepared this batch.
+    owner : principal;
+    // Hex state hash this batch was prepared against — what the canister
+    // reports right now, and what the commit re-checks before applying.
+    base_state_hash : text;
+    // Hex state hash committing this batch will produce. This is the proposal
+    // payload, and the value `state-hash <dist>` prints for the same source.
+    prospective_state_hash : text;
+    // Assets the commit will create, replace, or delete.
+    changed_assets : nat64;
+    // When the batch was staged (nanoseconds).
+    prepared_at : nat64;
+  };
+};
+
+// The argument is applied on install and reinstall, never on upgrade: the
+// approver is ordinary stable state and survives one untouched. Optional, and an
+// absent argument decodes to null, so an installer that passes nothing is
+// unaffected.
+service: (opt InitArgs) -> {
+  // ───────── Canister metadata ─────────
+
+  // Semver release identity shared by the canister and its paired sync plugin.
+  // The two ship and are upgraded as a locked pair, so the plugin refuses to
+  // sync unless this exactly matches its own version. The value also encodes
+  // state-upgradability between releases: while major is 0, a minor change is
+  // breaking (reinstall + re-upload all state) and a patch-only change is
+  // non-breaking (in-place upgrade preserves state); from 1.0.0 the major plays
+  // that role. 0.4.x counts as part of the 1.x series, so it upgrades to 1.x in
+  // place.
+  version: () -> (record { major: nat32; minor: nat32; patch: nat32 }) query;
+
+  // ───────── HTTP gateway ─────────
+  // Standard canister HTTP interface; see
+  // https://docs.internetcomputer.org/references/http-gateway-protocol-spec/
+
+  http_request: (request: HttpRequest) -> (HttpResponse) query;
+
+  // ───────── Asset queries ─────────
+
+  // A page of asset details, ordered by key. Pass the last key from the
+  // previous page as `start_after` to fetch the next page (`null` starts at the
+  // beginning); each page holds at most the canister's page size. An empty
+  // result means there are no assets after `start_after`.
+  get_asset_details : (start_after: opt Key) -> (vec AssetDetails) query;
+
+  // A page of redirect rules, in match order (first match wins). Pass the
+  // number of rules already seen as `start_index` to fetch the next page (0
+  // starts at the beginning); each page holds at most the canister's page size.
+  // An empty result means there are no rules at or after `start_index`.
+  get_redirect_rules: (start_index: nat64) -> (vec RedirectRule) query;
+
+  // ───────── Sync ─────────
+  //
+  // Assets are only ever mutated through a sync. At most one sync runs at a
+  // time. `start_sync` returns a session id that all subsequent calls of the
+  // sync must carry; the canister rejects calls bearing a superseded id.
+  // Operations (create, set/unset content, set headers, delete) are applied
+  // by `execute_operations`; the sync finalizes on the call flagged `is_final`.
+
+  // Begin a sync. Returns a session id, or `Busy` if another non-stale sync is
+  // already in progress (the owner can always reclaim their own sync, except
+  // while it is finalizing — see below). Starting a sync clears the canister's
+  // cached `state_hash`, which is recomputed when the sync finalizes.
+  //
+  // A sync that has reached its `is_final` call is *finalizing*: it holds the
+  // session against every caller, its own owner included, until the state hash
+  // is computed, so nothing mutates the state being hashed. Should such a
+  // finalization never complete, its session goes stale on the usual idle
+  // timeout and becomes reclaimable like any other.
+  start_sync : () -> (StartSyncResult);
+  // Stage content chunks under the sync. Returns the id assigned to each chunk,
+  // in the same order as the argument's `chunks`; the caller maps them by
+  // position to reference the chunks in SetAssetContent operations. Because the
+  // mapping is positional per call, uploads may be issued concurrently.
+  upload_chunks: (UploadChunksArguments) -> (vec ChunkId);
+
+  // The compression fingerprint recorded by the client that last prepared every
+  // asset (32 bytes), or 32 zero bytes if none has. A syncing client compares it
+  // against its own to decide whether the stored compressed encodings are the
+  // ones its compressors would produce — if not, it re-prepares everything
+  // rather than trusting an unchanged uncompressed hash. Opaque to the canister.
+  preparation_canary: () -> (blob) query;
+
+  // Apply a group of operations. Perform all successfully, or reject.
+  // The call flagged `is_final` finalizes the sync and returns the canonical
+  // state hash recomputed over the now-final state (the same value `state_hash`
+  // then reports); every other call returns `null`. Returning it here saves a
+  // finishing sync a second round trip.
+  execute_operations: (ExecuteOperationsArguments) -> (opt blob);
+
+  // Write one asset outside a sync, replacing any asset at the same key, and
+  // return the state hash recomputed over the result. DISCOURAGED: deploy by
+  // syncing a directory instead. An asset written this way is in no build, so
+  // the state hash stops reproducing from source, and the next sync deletes it
+  // unless the project's `_preserve` file names it. It exists for platforms that
+  // deploy a fixed bundle and must customize one file afterwards.
+  //
+  // Internally a one-asset sync: it needs no session, but takes the sync lock
+  // for its duration. Rejected while another sync or a protection toggle is in
+  // progress (or an interrupted toggle is unfinished: call `refresh_env`), in
+  // by-proposal mode (every content change goes through a proposal there), and
+  // for a key not starting with `/`. The content must fit in one ingress
+  // message (~2 MB).
+  upload_asset: (UploadAssetArguments) -> (blob);
+
+  // `upload_asset` for several assets at once, with the same caveats and
+  // rejections. All or nothing: the assets are written in a single message, so
+  // a call with one invalid entry (or a key listed twice), or with too many
+  // assets to write in one message, is rejected and writes nothing. The assets
+  // must fit in one ingress message (~2 MB) together.
+  upload_assets: (vec UploadAssetArguments) -> (blob);
+
+  // Notify the canister that the configuration of its group of canisters
+  // changed. The canister rewrites three files it serves about itself, all of
+  // them or none, writing only what the payload lists:
+  // - `/.well-known/ic-domains`: its own `domains`, one per line.
+  // - `/.well-known/ii-derivation-origin`: `https://` and its own
+  //   `derivation_origin`, on one line; deleted if that is `null`.
+  // - `/.well-known/ii-alternative-origins`: the JSON list of origins that
+  //   may derive against this canister, served with
+  //   `Access-Control-Allow-Origin: *`: its own `domains`, then the `domains`
+  //   of every other canister whose `derivation_origin` is one of its own
+  //   `domains`, each as `https://<domain>`. A derivation origin no canister
+  //   in the payload serves is written all the same, and listed nowhere.
+  //
+  // Returns `Err`, with a `CAC-` code and a message (see `ConfigUpdateError`),
+  // and writes nothing if the payload has no entry for this canister, lists a
+  // canister id twice, contains a name that is not a valid hostname, has a
+  // derivation origin listed in the `domains` of more than one canister, or
+  // would put more than 100 origins (Internet Identity's limit) in one
+  // canister's `ii-alternative-origins`. The whole payload is checked, so
+  // every canister it names reaches the same verdict. Names are written
+  // in lowercase, and a domain listed more than once, ignoring case, once.
+  //
+  // The write is an `upload_assets` underneath (one that may also delete
+  // `ii-derivation-origin`), so the same caveats apply: it returns `Err`
+  // during a sync and in by-proposal mode, and the next sync deletes the files
+  // unless `_preserve` names them.
+  on_config_update: (ConfigUpdate) -> (ConfigUpdateResult);
+
+  // ───────── Authorization ─────────
+  // A set of extra principals authorized to sync assets. Canister controllers
+  // are always authorized (without being listed) and are the only callers that
+  // can change this set.
+
+  authorize: (principal) -> ();
+  deauthorize: (principal) -> ();
+  // Validators for the two methods above, so a DAO can manage its syncing
+  // principals by proposal: an SNS generic nervous system function is rejected
+  // without a `validator_method_name`. Read-only and unguarded; updates rather
+  // than queries because an inter-canister call cannot reach a query entry point.
+  validate_authorize: (principal) -> (variant { Ok : text; Err : text });
+  validate_deauthorize: (principal) -> (variant { Ok : text; Err : text });
+  list_authorized: () -> (vec principal);
+  // Whether the calling identity may sync assets (authorized or a controller).
+  can_sync: () -> (bool) query;
+
+  // ───────── Verification ─────────
+
+  // The canister's canonical state hash: a 32-byte SHA-256 over its served-
+  // content model — every asset's content_type, response headers, and per-
+  // encoding content hashes, plus the redirect rules in match order. Recomputed
+  // at the end of every sync.
+  //
+  // A `blob` of 32 zero bytes means "no verifiable hash": before the first sync,
+  // and from the moment a sync starts until it finalizes. A sync that is
+  // abandoned partway leaves the zeros in place rather than the pre-sync hash,
+  // since the canister is by then serving content that hash does not describe.
+  //
+  // Lets a third party verify the canister serves exactly a known frontend
+  // build: reproduce `dist/` from public source, compute the same hash locally
+  // (`state-hash-cli`), and compare. An update (not a query) so the reply is
+  // consensus-backed; public and unguarded, returning the cached value with no
+  // recomputation.
+  state_hash: () -> (blob);
+
+  // ───────── Environment ─────────
+
+  // Recapture the canister's `PUBLIC_*` env vars and IC root key and re-certify
+  // the `ic_env` cookie served on every HTML response. Authorized to the same
+  // callers as a sync (authorized syncers and controllers). The env is also
+  // captured automatically at the start of every sync, so this is only needed to
+  // publish an env-var change without a content sync. Blast radius is bounded:
+  // only `text/html` assets and redirect rules re-certify. Rejected while a sync
+  // is in progress.
+  refresh_env: () -> ();
+
+  // ───────── Access protection ─────────
+  //
+  // Controller-only configuration for the "private app" gate. With protection
+  // on, unauthenticated HTTP requests get a certified redirect to the login page
+  // (HTML) or a certified 401 (other types) instead of asset content; access is
+  // a set of labeled tokens (the cookie *is* the token). All serving — including
+  // login validation — stays in the `http_request` query. A public app
+  // (protection off) is completely unchanged.
+
+  // Turn the gate on, naming the owner-supplied login-page asset (gate-exempt).
+  // Does not require the page to exist yet (enable-first is the secure ordering).
+  // Re-certifies every asset, so it is rejected while a sync is in progress, and
+  // a sync started while it runs reports `Busy`.
+  enable_protection : (login_page : Key) -> ();
+  // Turn the gate off and drop all tokens. Same exclusion with syncs.
+  disable_protection : () -> ();
+  // Mint a token; returns the token value (shown once). A classic "password" is
+  // one long-lived token. Redeemable at once, or — while a protection toggle or
+  // a deploy is still re-certifying — once that completes.
+  issue_token : (IssueTokenArgs) -> (text);
+  // Revoke the token with the given label (live on the next request).
+  revoke_token : (label : text) -> ();
+  // Live tokens (label + expiry) for the management UI. Controller-only.
+  list_tokens : () -> (vec TokenInfo) query;
+  // Whether protection is off, healthy, or degraded. Controller-only.
+  check_protection_status : () -> (ProtectionStatus) query;
+
+  // ───────── Governance mode (by-proposal deploys) ─────────
+  //
+  // Off by default: with no approver set, everything above behaves exactly as
+  // documented and nothing here has any effect.
+  //
+  // With an approver, a sync no longer publishes. It **prepares**: content is
+  // written to the canister but referenced by nothing, and the metadata that
+  // would make it live is parked in a pending overlay. Served responses, and
+  // the `state_hash` the canister reports, are untouched for the whole voting
+  // period. What the prepare produces is one number — the state hash the
+  // canister *will* report once the batch is committed — which is the proposal
+  // payload and which anyone can reproduce offline from source with
+  // `state-hash <dist>`. Committing applies the overlay in a single message, so
+  // proposal execution is the one instant at which served content changes.
+  //
+  // Under an SNS, the approver is the **governance** canister, not root: root
+  // is the controller but only performs canister management, while a proposal
+  // that calls a method here is executed by governance calling directly. The
+  // approver is therefore also accepted wherever a controller is (notably
+  // `authorize`/`deauthorize`), so a DAO can manage its asset canister by
+  // proposal.
+
+  // The configured approver, or null when by-proposal deploys are off. Public.
+  governance : () -> (opt principal) query;
+  // Set (or clear, with null) the approver. Controller-only. Refused while a
+  // batch is prepared — commit or discard it first.
+  set_governance : (opt principal) -> ();
+  // Validator for `set_governance` as an SNS generic function, so a DAO can
+  // rotate or clear its own approver by proposal. Refuses while a batch is
+  // prepared, as `set_governance` does.
+  validate_set_governance : (opt principal) -> (variant { Ok : text; Err : text });
+
+  // Whether anything is prepared, and if so the hash committing it produces.
+  // A query, so it is a convenience for operators and voters, not proof: the
+  // binding check happens inside `commit_proposed_state`, and the number to
+  // trust is the one you reproduce from source.
+  proposed_state : () -> (ProposedState) query;
+
+  // Make the prepared state live. Restricted to the approver; this is the
+  // `target_method_name` of the SNS generic function.
+  //
+  // The argument is the 64-hex-character state hash the committed canister must
+  // report. The call **traps** on any failure rather than returning an error —
+  // SNS governance discards a target method's reply, so an error return would
+  // be recorded as a successful execution. Trapping also rolls the message
+  // back, so a rejected commit leaves the canister exactly as it was, and the
+  // commit as a whole is all-or-nothing.
+  commit_proposed_state : (text) -> ();
+  // The generic function's `validator_method_name`: renders the payload for
+  // voters. Read-only, unguarded, and an update (not a query) because an
+  // inter-canister call cannot reach a query entry point.
+  validate_commit_proposed_state : (text) -> (variant { Ok : text; Err : text });
+
+  // Drop the prepared state and free the content it staged. Authorized to the
+  // same callers as a sync, so the developer who prepared a batch can clear it
+  // after a rejected proposal without another proposal. Without this, a
+  // prepared batch blocks every further sync.
+  discard_proposed_state : () -> ();
+}

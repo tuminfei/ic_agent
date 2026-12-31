@@ -135,3 +135,21 @@ for mode in exact fallback; do
 done
 (cd test/interop && shasum -a 256 -c SHA256SUMS)
 ```
+
+### 1.13 comparison
+
+Use the portable commands above with [ic-agent 0.51.0](https://crates.io/crates/ic-agent/0.51.0)
+(source SHA-256 `18fcd1e23bb72f99d23c5bc43b92118b9254b04586e857ac17aed2685d8c8617`)
+and [icp-py-core 2.3.1](https://pypi.org/project/icp-py-core/2.3.1/)
+(source SHA-256 `b9148fb5f23923eeacfee638426d6baf207b32225b0dbfac2b01893f1ca87dfd`).
+Both encoders independently produce the six additional integer, boolean,
+empty blob, option and vector cases and their request IDs.
+
+Use `python test/interop/site.py | cmp - test/interop/site.json` in the
+same Python environment. This builds synthetic exact-path witnesses from
+Python hashlib and CBOR using the [1.1.0 static-site profile](https://github.com/dfinity/certified-assets/blob/v1.1.0/crates/canister-core/src/cert/primitives.rs).
+The [asset source manifest](../fixtures/assets/sources.json) pins both DIDs.
+Run the 1.12 certified.rb commands above to replay the valid 200 and 206
+responses and changed bodies against [ic-response-verification 4.0.2](https://crates.io/crates/ic-response-verification/4.0.2)
+(source SHA-256 `5f0ae4ad8496f66f812e02934d31027487dafb1efd1c34291da69990e398053a`).
+The test certificate uses a synthetic root. It cannot prove a live deployment.

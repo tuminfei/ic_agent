@@ -44,7 +44,7 @@ module IcAgent
 
       # Atomically persist the supplied position with your business changes.
       # A failed callback stops iteration. Never fall back to a partial suffix.
-      def sync_verified(position, network:, max_blocks: 10_000, page_size: 100, bytes: 16_777_216, requests: 200)
+      def sync_verified(position, network:, storage: :memory, max_blocks: 10_000, page_size: 100, bytes: 16_777_216, requests: 200)
         raise ArgumentError unless block_given? && @agent.instance_of?(Agent)
         raise ArgumentError unless network.is_a?(String) && network.match?(/\A[a-zA-Z0-9_.-]{1,64}\z/)
         raise ArgumentError unless max_blocks.is_a?(Integer) && max_blocks.between?(1, 100_000)
@@ -64,9 +64,10 @@ module IcAgent
         start = position ? position['index'] : 0
         reader = BudgetReader.new(copy, bytes)
         replay = ChainReplay.new(reader, @id, copy.send(:certification))
-        rows = replay.replay(count: max_blocks, bytes: bytes, requests: requests, start: start, page_size: page_size)
-        rows.each do |index, block|
-          hash = ChainReplay.block_hash(block).unpack1('H*').freeze
+        raise ArgumentError unless %i[memory temporary_file].include?(storage)
+        options = { count: max_blocks, bytes: bytes, requests: requests, start: start, page_size: page_size }
+        deliver = lambda do |index, block, verified_hash|
+          hash = verified_hash.unpack1('H*').freeze
           if position && index == start
             raise VerificationError, 'Ledger fork' unless hash == position['hash']
             next
@@ -75,6 +76,14 @@ module IcAgent
           candidate = scope.merge('index' => index, 'hash' => hash).freeze
           yield block, candidate
           position = candidate
+        end
+        if storage == :temporary_file
+          require 'tempfile'
+          Tempfile.create(anonymous: true, binmode: true) do |file|
+            replay.replay(**options, spool: file, &deliver)
+          end
+        else
+          replay.replay(**options, &deliver)
         end
         position
       end
@@ -112,17 +121,17 @@ module IcAgent
           @ledger = ledger
         end
 
-        def replay(count:, bytes: 4_194_304, requests: 20, start: nil, page_size: 100)
+        def replay(count:, bytes: 4_194_304, requests: 20, start: nil, page_size: 100, spool: nil, &deliver)
           raise ArgumentError unless count.is_a?(Integer) && count.between?(1, start ? 100_000 : 1000)
           raise ArgumentError unless requests.is_a?(Integer) && requests.between?(2, 1000)
           raise ArgumentError unless bytes.is_a?(Integer) && bytes.between?(1, 16_777_216)
 
-          verify_suffix(count, bytes, requests, start, page_size)
+          verify_suffix(count, bytes, requests, start, page_size, spool, &deliver)
         end
 
         private
 
-        def verify_suffix(count, bytes, requests, start, page_size)
+        def verify_suffix(count, bytes, requests, start, page_size, spool, &deliver)
           proof = IcAgent::Interface.new('ICRC-3').invoke(@agent, @ledger, 'icrc3_get_tip_certificate', read_only: true)
           raise Error, 'Missing tip' unless proof.size == 1
 
@@ -144,12 +153,23 @@ module IcAgent
             remaining -= value_bytes(block)
             raise Error, 'Block budget exceeded' if remaining.negative?
 
-            rows << [index, block]
+            if spool
+              payload = JSON.generate(block, max_nesting: 200)
+              raise Error, 'Spool budget exceeded' if spool.pos + payload.bytesize > bytes * 8
+              rows << [index, spool.pos, payload.bytesize, Digest::SHA256.digest(payload)]
+              raise Error unless spool.write(payload) == payload.bytesize
+            else
+              rows << [index, block]
+            end
           end
           raise Error, 'Truncated range' unless rows.size == count
 
-          rows.reverse_each do |index, block|
+          hashes = [] if deliver
+          rows.reverse_each do |row|
+            index = row.first
+            block = spool ? read_block(spool, row) : row.last
             raise Error, 'Block mismatch' unless index == tip && digest(block) == expected
+            hashes << expected if deliver
 
             parent = pairs(block.fetch('Map')).to_h['phash']
             expected = parent&.fetch('Blob')&.pack('C*')
@@ -157,9 +177,25 @@ module IcAgent
 
             tip -= 1
           end
-          immutable(rows)
         rescue IndexError, ::TypeError, ArgumentError, CBOR::MalformedFormatError, EOFError => e
-          raise VerificationError.new('Invalid ICRC-3 evidence', cause_class: e.class), cause: nil
+          raise Error.new('Invalid block chain', cause_class: e.class), cause: nil
+        else
+          return immutable(rows) unless deliver
+
+          rows.each do |row|
+            block = spool ? read_block(spool, row) : row.last
+            deliver.call(row.first, immutable(block), hashes.pop)
+          end
+          nil
+        end
+
+        def read_block(spool, row)
+          _, offset, length, checksum = row
+          spool.seek(offset)
+          payload = spool.read(length)
+          raise Error, 'Corrupted block spool' unless payload && Digest::SHA256.digest(payload) == checksum
+
+          JSON.parse(payload, max_nesting: 200)
         end
 
         def immutable(value)

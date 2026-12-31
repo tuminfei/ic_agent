@@ -7,10 +7,17 @@ a canister's DID to an Actor, sign requests and verify certified responses.
 [IC compatibility](#ic-compatibility) · [Migration](docs/migration.md) ·
 [Performance](#performance-report) · [Tests](#development-and-offline-tests) · [MIT license](LICENSE.txt)
 
+## 1.13.0 development
+
+The [development guide](docs/sdk-guide.md#working-with-1130) covers static
+sites, certified Ledger replay, wallet approvals, RPC plans and metrics.
+See the [20 tasks](docs/roadmap-1.13.md), [local results](docs/v1.13-evidence.md)
+and [90 examples](examples/README.md). Use the checkout for these APIs.
+
 ## 1.12.0 release
 
 Try the [new APIs](docs/sdk-guide.md#working-with-1120) in version 1.12.0.
-The [70 examples](examples/README.md) cover offline use and local PocketIC.
+The [70 release examples](https://github.com/tuminfei/ic_agent/tree/v1.12.0/examples) cover offline use and local PocketIC.
 Read the [production guide](docs/production-guide.md) before testing certified
 identities, streaming responses or ledger recovery. Track
 [scope](docs/roadmap-1.12.md) and [validation](docs/v1.12-evidence.md).

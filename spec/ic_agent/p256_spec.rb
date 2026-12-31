@@ -42,10 +42,12 @@ RSpec.describe 'P-256 identities' do
     chain = { 'publicKey' => identity.der_pubkey, 'delegations' => [{ 'delegation' => link, 'signature' => signature }] }
     now = 99
     delegated = IcAgent::DelegateIdentity.new(session, chain, clock: -> { now })
+    expect(delegated.remaining_ns).to eq(1)
     expect(session.verify('msg', delegated.sign('msg', target: ''.b, request_type: 'query').last)).to be(true)
     expect { delegated.sign('msg', target: ''.b, request_type: 'call') }.to raise_error(IcAgent::VerificationError)
     expect { delegated.sign('msg', target: 'x'.b, request_type: 'query') }.to raise_error(IcAgent::VerificationError)
     now = 100
+    expect(delegated.remaining_ns).to eq(0)
     expect { delegated.sign('msg', target: ''.b, request_type: 'query') }.to raise_error(IcAgent::VerificationError)
   end
 end

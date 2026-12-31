@@ -1,0 +1,4 @@
+{
+  "legacy": ["https://raw.githubusercontent.com/dfinity/sdk/0418db3d5d53c8ee41c504a91af582e32ee6adbe/src/canisters/frontend/ic-certified-assets/assets.did","af4efb9d921acb40734025cedd6a3424c8a925c5bcd5585d711cb2dbf263227b"],
+  "static_site": ["https://raw.githubusercontent.com/dfinity/certified-assets/v1.1.0/certified-assets.did","6ab7a30917111111e481a462a4a7bd80c0e95f242527848a07df86b4ef95f685"]
+}

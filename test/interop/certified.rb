@@ -46,3 +46,16 @@ puts 'PASS Rust HTTP V2'
   end
   puts "PASS Rust #{profile}"
 end
+
+JSON.parse(File.read(File.join(__dir__, 'site.json'))).each do |v|
+  cert = CertifiedSender.certificate("\x04".b, [v.fetch('root')].pack('H*'), now)
+  proof = "version=2, certificate=:#{Base64.strict_encode64(cert)}:, tree=:#{v.fetch('tree')}:, expr_path=:#{v.fetch('path')}:"
+  fields = v.fetch('headers').merge('ic-certificate' => proof)
+  path = v['status'] == 206 ? '/docs/' : '/'
+  [v.fetch('body'), 'bad'].each do |body|
+    input = [path, body.unpack1('H*'), fields.to_a, '04', root, now]
+    out, status = Open3.capture2(ARGV.fetch(1), v.fetch('status').to_s, stdin_data: JSON.generate(input))
+    abort "Static site mismatch #{path}" unless status.success? && out.strip == (body == v['body']).to_s
+  end
+end
+puts 'PASS Rust static site 200 and 206'

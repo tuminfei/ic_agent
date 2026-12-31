@@ -285,8 +285,9 @@ RSpec.describe '1.12 limits' do
 
   it 'checks a checkpoint before delivering any block' do
     klass = IcAgent::Standards::Ledger.const_get(:ChainReplay)
-    allow(klass).to receive(:new).with(anything, '2vxsx-fae', anything).and_return(double(replay: [[0, {}], [1, {}]]))
-    allow(klass).to receive(:block_hash).and_return('a' * 32)
+    replay = double('replay')
+    allow(klass).to receive(:new).with(anything, '2vxsx-fae', anything).and_return(replay)
+    allow(replay).to receive(:replay).and_yield(0, {}, 'a' * 32).and_yield(1, {}, 'a' * 32)
     saved = []
     ledger.sync_verified(nil, network: 'ic') { |_, point| saved << point }
     expect(saved.map { |p| p['index'] }).to eq([0, 1])

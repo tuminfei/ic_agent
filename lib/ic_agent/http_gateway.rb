@@ -83,3 +83,52 @@ module IcAgent
     end
   end
 end
+
+module IcAgent
+  class HttpGateway
+    # Explicit certified-assets v1.1 identity encoding. No retry via get.
+    def download_site(path, max_bytes: 8 << 20, max_calls: 32, timeout: 30)
+      raise ArgumentError unless path.is_a?(String) && path.bytesize.between?(1, 1024)
+      path = path.dup.freeze
+      raise ArgumentError unless path.match?(%r{\A/(?:[a-zA-Z0-9_.-]+/)*[a-zA-Z0-9_.-]*\z})
+      raise ArgumentError if path.split('/').intersect?(%w[. ..])
+      raise ArgumentError unless max_bytes.is_a?(Integer) && max_bytes.between?(1, 64 << 20)
+      raise ArgumentError unless max_calls.is_a?(Integer) && max_calls.between?(1, 128)
+      raise ArgumentError unless timeout.is_a?(Numeric) && timeout.real? && timeout.finite? && timeout.positive?
+
+      deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + timeout
+      data = ''.b
+      representation = nil
+      max_calls.times do
+        offset = data.bytesize
+        headers = offset.zero? ? [] : [['Range', "bytes=#{offset}-"]]
+        request = { 'method' => 'GET', 'url' => path, 'body' => ''.b, 'headers' => headers, 'certificate_version' => [2] }
+        reply = read('http_request', @request, request, @response, deadline)
+        raise ProtocolError unless reply.fetch('streaming_strategy').empty? && !reply.fetch('upgrade').first
+        body = reply.fetch('body')
+        raise ProtocolError if body.bytesize > max_bytes - offset
+
+        digest, type, range = HttpCertification.send(:site_chunk, path, reply, @id, @reader.root_key)
+        total = body.bytesize
+        if range
+          match = range.match(/\Abytes ([0-9]{1,12})-([0-9]{1,12})\/([0-9]{1,12})\z/)
+          raise VerificationError unless match && !body.empty?
+          first, last, total = match.captures.map(&:to_i)
+          raise VerificationError unless first == offset && last == offset + body.bytesize - 1 && last < total && total <= max_bytes
+        elsif offset.positive?
+          raise VerificationError
+        end
+        representation ||= [digest, type, total]
+        raise VerificationError unless representation == [digest, type, total]
+
+        data << body
+        next unless data.bytesize == total
+        raise VerificationError unless Digest::SHA256.hexdigest(data) == digest
+        raise TimeoutError if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
+
+        return data.freeze
+      end
+      raise ProtocolError, 'Site call budget exceeded'
+    end
+  end
+end

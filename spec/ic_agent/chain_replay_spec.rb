@@ -55,4 +55,19 @@ RSpec.describe ChainReplay do
       expect { chain.replay(count: 2) }.to raise_error(IcAgent::VerificationError, /tree|labels/)
     end
   end
+
+  it 'replays verified temporary rows and rejects tampering before delivery' do
+    require 'tempfile'
+    allow(chain.instance_variable_get(:@verifier)).to receive(:certified_data!).and_return(true)
+    Tempfile.create(anonymous: true, binmode: true) do |file|
+      seen = []
+      chain.replay(count: 2, spool: file) { |i, row, digest| seen << [i, row.frozen?, digest] }
+      expect(seen).to eq([[0, true, first], [1, true, last]])
+      file.rewind
+      file.write('x')
+      expect { chain.send(:read_block, file, [0, 0, 1, Digest::SHA256.digest('a')]) }.to raise_error(IcAgent::VerificationError)
+      blocks.first['block']['Map'].clear
+      expect { chain.replay(count: 2, spool: file) { raise 'exposed' } }.to raise_error(IcAgent::VerificationError)
+    end
+  end
 end

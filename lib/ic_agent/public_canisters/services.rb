@@ -72,8 +72,8 @@ module IcAgent
   class PublicCanisters
     SERVICES = {
       bitcoin: %w[bitcoin_get_block_headers bitcoin_get_current_fee_percentiles],
-      evm: %w[eth_getLogs eth_getTransactionReceipt eth_getBlockByNumber],
-      solana: %w[getBalance getSignatureStatuses], xrc: %w[get_exchange_rate], llm: %w[v1_chat]
+      evm: %w[eth_getLogs eth_getTransactionReceipt eth_getBlockByNumber eth_feeHistory eth_getTransactionCount],
+      solana: %w[getBalance getSignatureStatuses getAccountInfo getSlot getTokenAccountBalance getTransaction getSignaturesForAddress], xrc: %w[get_exchange_rate], llm: %w[v1_chat]
     }.freeze
     private_constant :SERVICES
 
@@ -105,6 +105,40 @@ module IcAgent
       rows
     end
 
+    def each_proposal(max_pages:, limit: 20, statuses: [])
+      raise ArgumentError unless max_pages.is_a?(Integer) && max_pages.between?(1, 100)
+      return enum_for(__method__, max_pages: max_pages, limit: limit, statuses: statuses) unless block_given?
+
+      cursor = nil
+      max_pages.times do
+        page = proposals(before: cursor, limit: limit, statuses: statuses)
+        break if page.empty?
+
+        cursor = page.last.fetch('id').first.fetch('id')
+        page.each { |row| yield row }
+      end
+      cursor
+    end
+
+    # Preserve upstream errors. Successful quotes are advisory, never settlement.
+    def exchange_rate_result(request, bytes, max_age:, now: Time.now.to_i)
+      raise ArgumentError unless request.is_a?(ProxyRequest) && request.method_name == 'get_exchange_rate'
+      raise ArgumentError unless max_age.is_a?(Integer) && max_age >= 0 && now.is_a?(Integer)
+
+      type = INPUTS.fetch('get_exchange_rate').first
+      input = Candid.decode_bytes(request.arguments, type, exact_arity: true).first.fetch('value')
+      result = decode_proxy(request, bytes)
+      return result if result.key?('Err')
+
+      rate = result.fetch('Ok')
+      raise ProtocolError unless %w[base_asset quote_asset].all? { |key| rate.fetch(key) == input.fetch(key) }
+      stamp = rate.fetch('timestamp')
+      raise ProtocolError unless stamp.between?(now - max_age, now)
+      raise ProtocolError if input['timestamp'].any? && stamp != input['timestamp'].first.div(60) * 60
+
+      result
+    end
+
     def bitcoin_fees_request(max_cycles:)
       plan(:bitcoin, 'bitcoin_get_current_fee_percentiles', [{ 'network' => { 'mainnet' => nil } }], max_cycles)
     end
@@ -115,6 +149,50 @@ module IcAgent
       end
       plan(:bitcoin, 'bitcoin_get_block_headers',
            [{ 'network' => { 'mainnet' => nil }, 'start_height' => from, 'end_height' => [to] }], max_cycles)
+    end
+
+    def evm_transaction_count_request(address:, number:, max_cycles:)
+      raise ArgumentError unless bridges.for_asset(assets.fetch('ckETH')).valid_recipient?(address)
+      raise ArgumentError unless number.is_a?(Integer) && number.between?(0, 2**64 - 1)
+
+      args = { 'address' => address, 'block' => { 'Number' => number } }
+      plan(:evm, 'eth_getTransactionCount', [{ 'EthMainnet' => [] }, [], args], max_cycles)
+    end
+
+    def evm_fee_history_request(number:, count:, percentiles: [], max_cycles:)
+      raise ArgumentError unless number.is_a?(Integer) && number.between?(0, 2**64 - 1)
+      raise ArgumentError unless count.is_a?(Integer) && count.between?(1, [number + 1, 1024].min)
+      raise ArgumentError unless percentiles.is_a?(Array) && percentiles.size <= 101 &&
+                                 percentiles.all? { |n| n.is_a?(Integer) && n.between?(0, 100) } &&
+                                 percentiles.each_cons(2).all? { |a, b| a < b }
+
+      args = { 'blockCount' => count, 'newestBlock' => { 'Number' => number },
+               'rewardPercentiles' => percentiles.empty? ? [] : [percentiles] }
+      plan(:evm, 'eth_feeHistory', [{ 'EthMainnet' => [] }, [], args], max_cycles)
+    end
+
+    def solana_slot_request(max_cycles:)
+      plan(:solana, 'getSlot', [{ 'Default' => { 'Mainnet' => nil } }, [], []], max_cycles)
+    end
+
+    def solana_account_request(address:, max_cycles:)
+      raise ArgumentError unless bridges.for_asset(assets.fetch('ckSOL')).valid_recipient?(address)
+
+      args = { 'pubkey' => address, 'commitment' => [], 'encoding' => [], 'dataSlice' => [], 'minContextSlot' => [] }
+      plan(:solana, 'getAccountInfo', [{ 'Default' => { 'Mainnet' => nil } }, [], args], max_cycles)
+    end
+
+    def rpc_result(request, bytes)
+      raise ArgumentError unless (SERVICES[:solana] + SERVICES[:evm]).include?(request.method_name)
+
+      result = decode_proxy(request, bytes)
+      if result.key?('Inconsistent')
+        return { status: :inconsistent, providers: result.fetch('Inconsistent') }
+      end
+      outcome = result.fetch('Consistent')
+      return { status: :error, error: outcome.fetch('Err') } if outcome.key?('Err')
+
+      { status: :ok, value: outcome.fetch('Ok') }
     end
 
     def evm_receipt_request(hash:, max_cycles:)
@@ -136,12 +214,31 @@ module IcAgent
       plan(:solana, 'getBalance', [{ 'Default' => { 'Mainnet' => nil } }, [], options], max_cycles)
     end
 
+    def solana_token_balance_request(address:, max_cycles:)
+      raise ArgumentError unless bridges.for_asset(assets.fetch('ckSOL')).valid_recipient?(address)
+
+      args = { 'pubkey' => address, 'commitment' => [] }
+      plan(:solana, 'getTokenAccountBalance', [{ 'Default' => { 'Mainnet' => nil } }, [], args], max_cycles)
+    end
+
+    def solana_signatures_request(address:, before:, max_cycles:, limit: 50)
+      raise ArgumentError unless bridges.for_asset(assets.fetch('ckSOL')).valid_recipient?(address)
+      raise ArgumentError unless limit.is_a?(Integer) && limit.between?(1, 1000)
+      check_signature(before)
+      args = { 'pubkey' => address, 'before' => [before], 'until' => [], 'commitment' => [],
+               'minContextSlot' => [], 'limit' => [limit] }
+      plan(:solana, 'getSignaturesForAddress', [{ 'Default' => { 'Mainnet' => nil } }, [], args], max_cycles)
+    end
+
+    def solana_transaction_request(signature:, max_cycles:)
+      check_signature(signature)
+      args = { 'signature' => signature, 'commitment' => [], 'maxSupportedTransactionVersion' => [0],
+               'encoding' => [{ 'base64' => nil }] }
+      plan(:solana, 'getTransaction', [{ 'Default' => { 'Mainnet' => nil } }, [], args], max_cycles)
+    end
+
     def solana_status_request(signature:, max_cycles:)
-      bridge = bridges.for_asset(assets.fetch('ckSOL'))
-      unless signature.is_a?(String) && signature.ascii_only? && signature.size.between?(64, 88) &&
-             bridge.send(:base58, signature)&.bytesize == 64
-        raise ArgumentError, 'Invalid Solana signature'
-      end
+      check_signature(signature)
       options = { 'signatures' => [signature], 'searchTransactionHistory' => [] }
       plan(:solana, 'getSignatureStatuses', [{ 'Default' => { 'Mainnet' => nil } }, [], options], max_cycles)
     end
@@ -161,6 +258,14 @@ module IcAgent
     end
 
     private
+
+    def check_signature(signature)
+      bridge = bridges.for_asset(assets.fetch('ckSOL'))
+      unless signature.is_a?(String) && signature.ascii_only? && signature.size.between?(64, 88) &&
+             bridge.send(:base58, signature)&.bytesize == 64
+        raise ArgumentError, 'Invalid Solana signature'
+      end
+    end
 
     def service_reader(service, directory)
       Reader.new(@agent, directory.fetch(service).fetch('canister'), File.read(File.join(__dir__, "registry/#{service}.did")))

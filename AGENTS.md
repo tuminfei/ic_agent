@@ -209,3 +209,17 @@ Keep upstream retrieval outside SDK tests. Do not apply recommendations automati
   the reference SDK version, source URL, source SHA-256 digest and exact
   generation steps in the [interop guide](test/interop/README.md). Distinguish
   synthetic trust roots from network interoperability evidence.
+
+## 1.13 maintenance
+
+- Pin the legacy and static-site DIDs independently. Treat remote inventory
+  as advisory. Never derive write authority from a listing or a diff.
+- Verify each range and enforce one deadline, byte budget and call budget.
+  Reject gaps, overlaps, mixed representations and an incorrect final hash.
+- Bound Ledger spool storage. Authenticate the entire suffix before delivery
+  and check storage integrity again before consuming each block.
+- Keep RPC provider disagreements visible. A decoded reply cannot establish
+  settlement. Cancelling a local wait cannot cancel a submitted update.
+- Keep telemetry opt-in and exclude raw payloads, credentials and identifiers.
+- Preserve original performance baselines, failures and separate platform
+  results. Keep experimental transports and native acceleration optional.

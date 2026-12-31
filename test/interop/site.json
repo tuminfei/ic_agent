@@ -1,0 +1,40 @@
+[
+  {
+    "headers": {
+      "content-type": "text/plain",
+      "etag": "\"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824\"",
+      "ic-certificateexpression": "default_certification(ValidationArgs{certification: Certification{no_request_certification: Empty{}, response_certification: ResponseCertification{certified_response_headers: ResponseHeaderList{headers: [\"content-type\", \"etag\"]}}}})"
+    },
+    "root": "bf01fb9f2c9da1c15d5475eae04b0244eca082e89bbc7f89b361739c80dd6058",
+    "tree": "2dn3gwJJaHR0cF9leHBygwJAgwJDPCQ+gwJYIDQ65p9Q6sCmUKXwhyt5WesP9D8hPf6wlpWJGuBNb5m7gwJAgwJYIMEhCEAyFNeWM5p/ZfRhPGAW2Hb1VNGwxXVLg7UCcK0IggNA",
+    "path": "2dn3g2lodHRwX2V4cHJgYzwkPg==",
+    "status": 200,
+    "body": "hello"
+  },
+  {
+    "headers": {
+      "content-type": "text/plain",
+      "etag": "\"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824\"",
+      "content-range": "bytes 0-2/5",
+      "ic-certificateexpression": "default_certification(ValidationArgs{certification: Certification{no_request_certification: Empty{}, response_certification: ResponseCertification{certified_response_headers: ResponseHeaderList{headers: [\"content-type\", \"etag\", \"content-range\"]}}}})"
+    },
+    "root": "4c8f42736531b82b4a35d2965267b6fdaef087c366bdb09a982f426e54a705ff",
+    "tree": "2dn3gwJJaHR0cF9leHBygwJEZG9jc4MCQIMCQzwkPoMCWCCfb9herPDVUGGbdbxPm65O5H3yxuDiNLFFuTu0VX7RkIMCQIMCWCAyb7vLDlGpMq2KwnS9qXGxvcvYHUMYOphR1LdXnJya6oIDQA==",
+    "path": "2dn3hGlodHRwX2V4cHJkZG9jc2BjPCQ+",
+    "status": 206,
+    "body": "hel"
+  },
+  {
+    "headers": {
+      "content-type": "text/plain",
+      "etag": "\"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824\"",
+      "content-range": "bytes 3-4/5",
+      "ic-certificateexpression": "default_certification(ValidationArgs{certification: Certification{no_request_certification: Empty{}, response_certification: ResponseCertification{certified_response_headers: ResponseHeaderList{headers: [\"content-type\", \"etag\", \"content-range\"]}}}})"
+    },
+    "root": "739e317e883dd47269f5f66f871adf550105e7942edc083bc40ace5e4323ab1d",
+    "tree": "2dn3gwJJaHR0cF9leHBygwJEZG9jc4MCQIMCQzwkPoMCWCCfb9herPDVUGGbdbxPm65O5H3yxuDiNLFFuTu0VX7RkIMCQIMCWCDf/C9oWwhC3fYIDkSo1paKkugqPGS17fgk9Fr7MsZu84IDQA==",
+    "path": "2dn3hGlodHRwX2V4cHJkZG9jc2BjPCQ+",
+    "status": 206,
+    "body": "lo"
+  }
+]

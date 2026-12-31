@@ -38,7 +38,7 @@ module IcAgent
         ids = {}
         message.fetch('tool_calls').each do |call|
           id = call.fetch('id')
-          raise ProtocolError, 'Invalid tool ID' if id.empty? || ids[id]
+          raise ProtocolError, 'Invalid tool ID' unless id.bytesize.between?(1, 256) && !ids[id]
 
           ids[id] = true
           fn = call.fetch('function')
@@ -70,12 +70,14 @@ module IcAgent
     class Session
       attr_reader :remaining, :turns
 
-      def initialize(client, model:, max_turns:, max_cycles:, timeout: 30)
+      def initialize(client, model:, max_turns:, max_cycles:, timeout: 30, context_bytes: 4 << 20)
         raise ArgumentError unless max_turns.is_a?(Integer) && max_turns.between?(1, 32)
         raise ArgumentError unless max_cycles.is_a?(Integer) && max_cycles.positive?
         raise ArgumentError unless timeout.is_a?(Numeric) && timeout.real? && timeout.finite? && timeout.positive?
         raise ArgumentError unless model.is_a?(String) && model.bytesize.between?(1, 128)
 
+        raise ArgumentError unless context_bytes.is_a?(Integer) && context_bytes.between?(1, 4 << 20)
+        @context_left = context_bytes
         @client = client
         @model = model.dup.freeze
         @limit = max_turns
@@ -83,16 +85,20 @@ module IcAgent
         @deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + timeout
         @messages = []
         @turns = 0
+        @tool_ids = {}
       end
 
       def prompt(text, max_cycles: @remaining)
         check!
-        raise ProtocolError, 'Pending or exhausted session' if @pending || @turns >= @limit
-        raise ArgumentError unless text.is_a?(String) && text.bytesize.between?(1, 65_536)
+        raise ProtocolError, 'Pending or exhausted session' if @pending || @awaiting || @turns >= @limit
+        text = context_text(text)
+        raise ArgumentError if text.empty?
         raise ArgumentError unless max_cycles.is_a?(Integer) && max_cycles.between?(1, @remaining)
 
-        message = { 'user' => { 'content' => text.dup.freeze } }
+        raise ProtocolError, 'Context budget exceeded' if text.bytesize > @context_left
+        message = { 'user' => { 'content' => text } }
         plan = @client.chat(messages: @messages + [message], model: @model, max_cycles: max_cycles)
+        @context_left -= text.bytesize
         @messages << message
         @remaining -= max_cycles
         @pending = plan
@@ -105,11 +111,41 @@ module IcAgent
         @pending = nil
         @closed = true
         message = @client.decode(plan, bytes, spent_cycles: spent_cycles, deadline: @deadline)
+        cost = JSON.generate(message).bytesize
+        raise ProtocolError, 'Context budget exceeded' if cost > @context_left
+
+        @context_left -= cost
+        ids = message.fetch('tool_calls').map { |call| call.fetch('id') }
+        raise ProtocolError, 'Reused tool ID' if ids.any? { |id| @tool_ids.key?(id) }
+        ids.each { |id| @tool_ids[id] = true }
+        @awaiting = ids unless ids.empty?
         @remaining += plan.max_cycles - spent_cycles
         @messages << { 'assistant' => message }
         @turns += 1
-        @closed = !message.fetch('tool_calls').empty?
+        @closed = false
         message
+      end
+
+      # Accept results supplied by the caller. Never invoke a model-selected tool.
+      def tool_results(results)
+        check!
+        raise ProtocolError unless @awaiting && results.is_a?(Hash) && @awaiting.size == results.size
+        raise ProtocolError if @messages.size + results.size >= 64
+
+        cost = 0
+        messages = @awaiting.map do |id|
+          text = results.fetch(id) { raise ProtocolError, 'Unmatched tool result' }
+          text = context_text(text)
+
+          cost += id.bytesize + text.bytesize
+          { 'tool' => { 'tool_call_id' => id, 'content' => text } }
+        end
+        raise ProtocolError if cost > @context_left
+
+        @messages.concat(messages)
+        @context_left -= cost
+        @awaiting = nil
+        nil
       end
 
       def cancel
@@ -125,9 +161,59 @@ module IcAgent
 
       private
 
+      def context_text(value)
+        raise ArgumentError unless value.is_a?(String) && value.bytesize <= 65_536
+
+        text = value.encode(Encoding::UTF_8)
+        raise ArgumentError unless text.valid_encoding? && text.bytesize <= 65_536
+
+        text.freeze
+      rescue EncodingError
+        raise ArgumentError, 'Invalid context text', cause: nil
+      end
+
       def check!
         raise TimeoutError if @closed || Process.clock_gettime(Process::CLOCK_MONOTONIC) >= @deadline
       end
     end
+  end
+end
+
+module IcAgent
+  module AI
+    # Strict flat output for read-only consumers. No coercion or dispatch.
+    def self.structured_output(message, schema:)
+      raise ArgumentError unless schema.is_a?(Hash) && schema.size.between?(1, 32)
+      raise ProtocolError unless message.is_a?(Hash) && message['tool_calls'] == []
+      content = message.fetch('content')
+      raise ProtocolError unless content.is_a?(Array) && content.size == 1 && content.first.is_a?(String) &&
+                                 content.first.bytesize <= 65_536
+
+      data = JSON.parse(content.first, max_nesting: 2, object_class: UniqueFields)
+      raise ProtocolError unless data.is_a?(Hash) && data.size == schema.size
+      schema.each do |name, kind|
+        raise ArgumentError unless name.is_a?(String) && %i[string integer boolean].include?(kind)
+
+        value = data.fetch(name)
+        ok = case kind
+             when :string then value.is_a?(String)
+             when :integer then value.is_a?(Integer)
+             when :boolean then value.equal?(true) || value.equal?(false)
+             end
+        raise ProtocolError unless ok
+      end
+      Ractor.make_shareable(data.to_h)
+    rescue JSON::ParserError, KeyError
+      raise ProtocolError, 'Invalid model output', cause: nil
+    end
+
+    class UniqueFields < Hash
+      def []=(key, value)
+        raise ProtocolError if key?(key)
+
+        super
+      end
+    end
+    private_constant :UniqueFields
   end
 end

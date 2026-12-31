@@ -115,3 +115,43 @@ module IcAgent
     private_class_method :unique_headers, :digest, :tagged, :check_path
   end
 end
+
+module IcAgent
+  module HttpCertification
+    # Explicit static-site profile only. It authenticates the exact path and
+    # representation, never credentials, query parameters or request headers.
+    def self.site_chunk(path, response, id, root)
+      status, headers, bytes = response.fetch_values('status_code', 'headers', 'body')
+      raise VerificationError unless [200, 206].include?(status)
+      fields = unique_headers(headers)
+      expression = fields.fetch('ic-certificateexpression')
+      prefix = 'default_certification(ValidationArgs{certification: Certification{no_request_certification: Empty{}, response_certification: ResponseCertification{certified_response_headers: ResponseHeaderList{headers: ['
+      suffix = ']}}}})'
+      raise VerificationError unless expression.start_with?(prefix) && expression.end_with?(suffix)
+      names = expression.delete_prefix(prefix).delete_suffix(suffix).split(', ', -1).map do |item|
+        raise VerificationError unless item.match?(/\A"[a-zA-Z0-9-]{1,64}"\z/)
+        item[1...-1].downcase
+      end
+      raise VerificationError unless names.uniq == names && names.include?('content-type') && names.include?('etag')
+      raise VerificationError unless names.include?('content-range') == (status == 206)
+      raise VerificationError if fields.key?('content-encoding') || (fields.key?('content-range') && status != 206)
+      etag = fields.fetch('etag')
+      raise VerificationError unless etag.match?(/\A"[0-9a-f]{64}"\z/)
+      signed = names.to_h { |key| [key, fields.fetch(key)] }
+      signed['ic-certificateexpression'] = expression
+      signed[':ic-cert-status'] = status
+      proof = fields.fetch('ic-certificate').match(/\Aversion=2, certificate=:([\w+\/=]+):, tree=:([\w+\/=]+):, expr_path=:([\w+\/=]+):\z/)
+      cert, tree, location = proof.captures.map { |value| Base64.strict_decode64(value) }
+      route = ['http_expr', *path.split('/', -1).drop(1), '<$>']
+      raise VerificationError unless tagged(location) == route
+      witness = tagged(tree)
+      hash = digest(Utils.representation_hash(signed) + digest(bytes))
+      check_path(witness, route + [digest(expression), ''.b, hash])
+      Certification.new(root).certified_data!(Certification.decode(cert, max_items: 16_384), id, Certificate.reconstruct(witness))
+      [etag[1...-1], fields.fetch('content-type'), fields['content-range']]
+    rescue StandardError
+      raise VerificationError, 'Invalid static site response', cause: nil
+    end
+    private_class_method :site_chunk
+  end
+end

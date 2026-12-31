@@ -89,3 +89,59 @@ module IcAgent
     end
   end
 end
+
+module IcAgent
+  class SignerCall
+    # Separate application approval from wallet permission discovery.
+    def preview
+      { sender: @sender, canister_id: @id, method: @method,
+        argument_sha256: Digest::SHA256.hexdigest(@arg).freeze, bytes: @arg.bytesize }.freeze
+    end
+
+    def approve(timeout: 60)
+      raise ArgumentError unless timeout.is_a?(Integer) && timeout.between?(1, 300) && block_given?
+      deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + timeout
+      raise VerificationError unless yield(preview).equal?(true)
+
+      Approval.send(:new, self, deadline)
+    end
+
+    class Approval
+      def initialize(call, deadline)
+        @call = call
+        @deadline = deadline
+        @mutex = Mutex.new
+      end
+
+      def close
+        @mutex.synchronize { @call = nil }
+      end
+
+      def request(permissions)
+        @mutex.synchronize do
+          raise VerificationError unless @call
+          raise TimeoutError if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= @deadline
+
+          result = @call.request(permissions)
+          @call = nil
+          Ractor.make_shareable(result)
+          raise TimeoutError if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= @deadline
+
+          result
+        end
+      end
+
+      def inspect
+        '#<IcAgent::SignerCall::Approval>'
+      end
+
+      private_class_method :new, :allocate
+
+      private
+
+      def initialize_copy(_original)
+        raise ::TypeError, 'Approval cannot be duplicated'
+      end
+    end
+  end
+end

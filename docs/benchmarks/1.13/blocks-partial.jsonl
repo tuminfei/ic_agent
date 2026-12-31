@@ -1,0 +1,2 @@
+{"version":"1.11.0","rows":500,"repeats":10,"bytes":39962,"sha256":"4262ab91b2686a34d01139d13eb3db43b322d878d8e66d91157f48120992cc99","cpu":0.226503,"gc":17,"allocations":1416214,"peak":41975808}
+{"version":"1.12.0","rows":500,"repeats":10,"bytes":39962,"sha256":"4262ab91b2686a34d01139d13eb3db43b322d878d8e66d91157f48120992cc99","cpu":0.110149,"gc":10,"allocations":454258,"peak":42352640}

@@ -277,3 +277,31 @@ module IcAgent
     end
   end
 end
+
+module IcAgent
+  module Standards
+    class Management
+      # This creates arguments for a caller-controlled proxy. Key availability
+      # must be established by the application on the target subnet.
+      def ecdsa_key_request(name:, curve:, path:, max_cycles:)
+        raise ArgumentError unless %i[secp256k1 secp256r1].include?(curve)
+        raise ArgumentError unless name.is_a?(String) && name.bytesize.between?(1, 255)
+        raise ArgumentError unless path.is_a?(Array) && path.length <= 255
+        components = path.map do |part|
+          raise ArgumentError unless part.is_a?(String) && part.encoding == Encoding::BINARY && part.bytesize <= 255
+
+          part.bytes
+        end
+        key = { 'name' => name, 'curve' => { curve.to_s => nil } }
+        proxy_request(:ecdsa_public_key, { 'key_id' => key, 'canister_id' => [], 'derivation_path' => components },
+                      max_cycles: max_cycles)
+      end
+
+      def subnet_counters(plan, bytes)
+        raise ArgumentError unless plan.is_a?(ProxyPlan) && plan.method_name == 'subnet_metrics'
+
+        decode_proxy(plan, bytes).freeze
+      end
+    end
+  end
+end

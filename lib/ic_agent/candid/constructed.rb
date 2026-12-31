@@ -97,13 +97,16 @@ module IcAgent
           return b.read_bytes(length).bytes
         end
 
-        rets = []
         if length.zero? && !WireTypes.compatible?(wire_type, @interior_type)
           raise ValueError, 'Incompatible vector element type'
         end
 
-        length.times { rets << @interior_type.decode_value(b, wire_type) }
-        rets
+        # Do not reserve an attacker-provided length for large/truncated input.
+        return Array.new(length) { @interior_type.decode_value(b, wire_type) } if length <= 1024
+
+        values = []
+        length.times { values << @interior_type.decode_value(b, wire_type) }
+        values
       end
 
       def name
@@ -355,8 +358,8 @@ module IcAgent
           raise ValueError, 'tuple mismatch'
         end
 
-        tup.components.each_with_index.map do |wire_type, i|
-          @components[i].decode_value(b, wire_type)
+        Array.new(@components.length) do |i|
+          @components[i].decode_value(b, tup.components[i])
         end
       end
 
