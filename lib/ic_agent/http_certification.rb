@@ -33,7 +33,7 @@ module IcAgent
       [segments, request_fields, expression]
     end
 
-    def verify_get(path:, status:, headers:, body:, canister_id:, accept: nil, root_key: IcAgent::IC_ROOT_KEY)
+    def verify_get(path:, status:, headers:, body:, canister_id:, accept: nil, root_key: IcAgent::IC_ROOT_KEY, delegation_age: 14 * 86_400)
       segments, request_fields, expression = request_profile(path, accept)
       raise ArgumentError unless status.is_a?(Integer) && status.between?(100, 599)
       raise ArgumentError unless body.is_a?(String) && body.bytesize <= 8 * 1024 * 1024
@@ -62,7 +62,7 @@ module IcAgent
         raise VerificationError unless labels.reverse_each.reduce([3, ''.b]) { |t, l| [2, l.b, t] } == witness
       end
       check_path(witness, labels)
-      Certification.new(root_key).certified_data!(Certification.decode(cert, max_items: 16_384),
+      Certification.new(root_key, delegation_age: delegation_age).certified_data!(Certification.decode(cert, max_items: 16_384),
                                                  canister_id, Certificate.reconstruct(witness))
       Result.new(status, type, bytes)
     rescue StandardError
@@ -92,8 +92,9 @@ module IcAgent
       item.value
     end
 
-    # Only a single revealed path with optional pruned siblings is supported.
-    def check_path(tree, labels)
+    # Keep the request path exact. Only static sites may disclose sibling
+    # expression and representation digests below the exact-path marker.
+    def check_path(tree, labels, site: false)
       loop do
         case tree
         in [1, [4, String => hash], child]
@@ -102,6 +103,19 @@ module IcAgent
         in [1, child, [4, String => hash]]
           raise VerificationError unless hash.encoding == Encoding::BINARY && hash.bytesize == 32
           tree = child
+        in [1, _, _] if site && [1, 3].include?(labels.size)
+          Witness.validate(tree, 0)
+          nodes = Certificate.flatten_forks(tree).reject { |node| node.first == 4 }
+          raise VerificationError unless nodes.all? { |node| node.first == 2 && node[1].bytesize == 32 }
+          raise VerificationError unless nodes.each_cons(2).all? { |a, b| a[1] < b[1] }
+          if labels.size == 1
+            raise VerificationError unless nodes.all? { |node| node.last == [3, ''.b] }
+          end
+          expected = labels.shift
+          match = nodes.find { |node| node[1] == expected }
+          raise VerificationError unless match
+
+          tree = match.last
         in [2, String => label, child]
           raise VerificationError unless label.encoding == Encoding::BINARY && label == labels.shift
           tree = child
@@ -120,7 +134,7 @@ module IcAgent
   module HttpCertification
     # Explicit static-site profile only. It authenticates the exact path and
     # representation, never credentials, query parameters or request headers.
-    def self.site_chunk(path, response, id, root)
+    def self.site_chunk(path, response, id, root, delegation_age)
       status, headers, bytes = response.fetch_values('status_code', 'headers', 'body')
       raise VerificationError unless [200, 206].include?(status)
       fields = unique_headers(headers)
@@ -146,8 +160,8 @@ module IcAgent
       raise VerificationError unless tagged(location) == route
       witness = tagged(tree)
       hash = digest(Utils.representation_hash(signed) + digest(bytes))
-      check_path(witness, route + [digest(expression), ''.b, hash])
-      Certification.new(root).certified_data!(Certification.decode(cert, max_items: 16_384), id, Certificate.reconstruct(witness))
+      check_path(witness, route + [digest(expression), ''.b, hash], site: true)
+      Certification.new(root, delegation_age: delegation_age).certified_data!(Certification.decode(cert, max_items: 16_384), id, Certificate.reconstruct(witness))
       [etag[1...-1], fields.fetch('content-type'), fields['content-range']]
     rescue StandardError
       raise VerificationError, 'Invalid static site response', cause: nil

@@ -33,9 +33,12 @@ module IcAgent
     DELEGATION_AGE = 14 * 86_400 * NS
     FUTURE_SKEW = 60 * NS
 
-    def initialize(root_key, native_bls: nil, clock: -> { Process.clock_gettime(Process::CLOCK_REALTIME, :nanosecond) })
+    def initialize(root_key, native_bls: nil, delegation_age: DELEGATION_AGE / NS, clock: -> { Process.clock_gettime(Process::CLOCK_REALTIME, :nanosecond) })
       raise ArgumentError, 'Invalid native verifier' unless native_bls.nil? || native_bls.instance_of?(NativeBLS)
 
+      raise ArgumentError unless delegation_age.is_a?(Integer) && delegation_age.between?(1, DELEGATION_AGE / NS)
+
+      @delegation_age = delegation_age * NS
       @native_bls = native_bls
       @root = root_key.b.freeze
       @clock = clock
@@ -49,7 +52,7 @@ module IcAgent
         parent = self.class.decode(delegation.fetch('certificate'))
         raise VerificationError, 'Nested delegation' if Certificate.delegation(parent)
 
-        verify_tree!(parent, @root, DELEGATION_AGE)
+        verify_tree!(parent, @root, @delegation_age)
         subnet = delegation.fetch('subnet_id')
         if effective_id.is_a?(Subnet)
           raise VerificationError, 'Wrong delegated subnet' unless subnet == target.bytes

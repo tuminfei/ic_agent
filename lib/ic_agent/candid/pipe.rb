@@ -18,6 +18,17 @@ module IcAgent
         @offset = 0
       end
 
+      # Scope field maps to one decode. Never retain caller schemas globally.
+      def field_table(type)
+        @field_tables ||= {}.compare_by_identity
+        @field_tables[type] ||= type.fields.each_key.to_h { |key| [type.field_id(key), key] }.freeze
+      end
+
+      def variant_keys(type)
+        @variant_keys ||= {}.compare_by_identity
+        @variant_keys[type] ||= type.fields.keys.freeze
+      end
+
       def read_blob(size)
         raise ValueError, 'Candid blob limit' if size > @blob_remaining
 

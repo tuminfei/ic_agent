@@ -45,6 +45,8 @@ fn main() {
     let mut out = json!({});
     for (name, arg) in [
         ("variant", encode_one(Reply::Ok(Some(42)))),
+        ("signed_edges", encode_one(vec![i64::MIN, -1, 0, i64::MAX])),
+        ("shorts", encode_one(vec![0u16, 255, u16::MAX])),
         ("large", encode_one(vec![0xadu8; 1 << 20])),
         ("u64", encode_one(u64::MAX)),
         ("i32", encode_one(i32::MIN)),

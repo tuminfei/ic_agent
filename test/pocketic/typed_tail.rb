@@ -18,6 +18,10 @@ ARGF.each_line.with_index do |line, run|
     raise 'Invalid event' unless spans.all? { |_, duration, at| duration.between?(0, at) && at <= times[i] }
     samples[i].merge(index: i, seconds: times[i], longest_span: spans.max_by { |event| event[1] }&.first)
   end
-  puts JSON.generate(run: run, transport: row.fetch('transport'), count: times.size,
+  phases = samples.flat_map { |s| s.fetch('events') }.group_by(&:first).transform_values do |events|
+    durations = events.map { |event| event[1] }.sort
+    { count: events.length, p99: durations[(durations.size * 0.99).ceil - 1] }
+  end
+  puts JSON.generate(phases: phases, run: run, transport: row.fetch('transport'), count: times.size,
                      p95: p95, p99: p99, tail: tail)
 end

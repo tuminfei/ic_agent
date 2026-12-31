@@ -43,13 +43,19 @@ module TypedProfile
     gc = GC.count
     cpu = Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID)
     times = Array.new(250) do
-      gc_before = GC.count if timeline
+      if timeline
+        gc_before = GC.count
+        gc_time = GC.total_time
+        cpu_start = Process.clock_gettime(Process::CLOCK_THREAD_CPUTIME_ID) if defined?(Process::CLOCK_THREAD_CPUTIME_ID)
+      end
       start = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       raise 'Incorrect signed reply' unless actor.get == [0]
 
       elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start
       if timeline
-        samples << { gc: GC.count - gc_before, events: timeline.map { |phase, duration, at| [phase, duration, at - start] } }
+        thread_cpu = Process.clock_gettime(Process::CLOCK_THREAD_CPUTIME_ID) - cpu_start if cpu_start
+        samples << { gc: GC.count - gc_before, gc_ns: GC.total_time - gc_time, thread_cpu: thread_cpu,
+                     events: timeline.map { |phase, duration, at| [phase, duration, at - start] } }
         timeline.clear
       end
       elapsed

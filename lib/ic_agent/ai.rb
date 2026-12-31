@@ -217,3 +217,61 @@ module IcAgent
     private_constant :UniqueFields
   end
 end
+
+module IcAgent
+  module AI
+    # Query as the current caller, with no cross-request result cache.
+    class Account
+      def initialize(agent)
+        raise ArgumentError unless agent.instance_of?(Agent) && agent.verify_query_signatures?
+
+        @agent = agent
+        @sender = agent.get_principal.to_str.freeze
+        raise ArgumentError if @sender == Principal.anonymous.to_str
+
+        @entry = PublicCanisters.new(agent, network: :ic).ai.fetch(:llm)
+        @schema = Ast::Compiler.compile(File.read(File.join(__dir__, 'public_canisters/registry/llm.did')))
+      end
+
+      def profile
+        read('v1_profile')
+      end
+
+      # Only metadata is returned. An absent limit differs from a zero cap.
+      def api_keys(now_ns: Process.clock_gettime(Process::CLOCK_REALTIME, :nanosecond))
+        raise ArgumentError unless now_ns.is_a?(Integer) && now_ns >= 0
+
+        read('v1_apikey_list').map do |row|
+          deadline = row.fetch('expires_at').first
+          row.merge('expired' => deadline && now_ns >= deadline).freeze
+        end.freeze
+      end
+
+      def granted_allowances
+        rows = read('v1_allowance_list_granted')
+        raise VerificationError unless rows.all? { |row| row.fetch('payer') == @sender }
+
+        rows
+      end
+
+      def inspect
+        '#<IcAgent::AI::Account>'
+      end
+      alias to_s inspect
+
+      private
+
+      def read(method)
+        agent = @agent.send(:operation_copy)
+        raise VerificationError unless agent.get_principal.to_str == @sender && agent.verify_query_signatures?
+        inputs, returns, mode = @schema.fetch(method)
+        raise ProtocolError unless inputs.empty? && mode == 'query' && @entry.fetch('methods').fetch(method) == 'query'
+
+        bytes = agent.query_bytes(@entry.fetch('canister'), method, Candid.encode_bytes([]))
+        raise ProtocolError if bytes.bytesize > 2 << 20
+
+        Ractor.make_shareable(Candid.decode_bytes(bytes, returns, exact_arity: true).first.fetch('value'))
+      end
+    end
+  end
+end

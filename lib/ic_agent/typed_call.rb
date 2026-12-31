@@ -53,7 +53,8 @@ module IcAgent
 
     def self.invoke(agent, operation, id, name, args, returns, route, options)
       if agent.instance_of?(Agent) && agent.method(operation).owner == Agent
-        deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + options.timeout if options
+        timeout = options&.timeout || agent.send(:configured_timeout, operation == :query_raw ? :query : :update)
+        deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + timeout if timeout
         raise TimeoutError, 'Cancelled before encoding' if options&.cancelled&.call
 
         observer = agent.send(:observer)

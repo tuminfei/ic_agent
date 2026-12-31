@@ -179,7 +179,13 @@
           "eth_getTransactionReceipt": "application_proxy",
           "eth_getBlockByNumber": "application_proxy",
           "eth_feeHistory": "application_proxy",
-          "eth_getTransactionCount": "application_proxy"
+          "eth_getTransactionCount": "application_proxy",
+          "eth_getLogsCyclesCost": "query",
+          "eth_getTransactionReceiptCyclesCost": "query",
+          "eth_getBlockByNumberCyclesCost": "query",
+          "eth_feeHistoryCyclesCost": "query",
+          "eth_getTransactionCountCyclesCost": "query",
+          "getProviders": "query"
         }
       },
       "solana": {
@@ -193,7 +199,15 @@
           "getSlot": "application_proxy",
           "getTokenAccountBalance": "application_proxy",
           "getSignaturesForAddress": "application_proxy",
-          "getTransaction": "application_proxy"
+          "getTransaction": "application_proxy",
+          "getBalanceCyclesCost": "query",
+          "getSignatureStatusesCyclesCost": "query",
+          "getAccountInfoCyclesCost": "query",
+          "getSlotCyclesCost": "query",
+          "getTokenAccountBalanceCyclesCost": "query",
+          "getSignaturesForAddressCyclesCost": "query",
+          "getTransactionCyclesCost": "query",
+          "getProviders": "query"
         }
       }
     },
@@ -251,7 +265,10 @@
         "source": "application",
         "evidence": "documentation",
         "methods": {
-          "v1_chat": "application_proxy"
+          "v1_chat": "application_proxy",
+          "v1_profile": "query",
+          "v1_apikey_list": "query",
+          "v1_allowance_list_granted": "query"
         }
       }
     }
@@ -346,5 +363,18 @@
       "role": "llm",
       "observed_utc": "2026-12-31"
     }
-  ]
+  ],
+  "test_deployments": {
+    "bitcoin_testnet4": {
+      "ledger": "mc6ru-gyaaa-aaaar-qaaaq-cai",
+      "minter": "ml52i-qqaaa-aaaar-qaaba-cai",
+      "index": "mm444-5iaaa-aaaar-qaabq-cai"
+    },
+    "ethereum_sepolia": {
+      "ledger": "apia6-jaaaa-aaaar-qabma-cai",
+      "minter": "jzenf-aiaaa-aaaar-qaa7q-cai",
+      "chain_id": 11155111
+    }
+  },
+  "test_deployment_source": "https://docs.internetcomputer.org/references/chain-key-canister-ids/"
 }

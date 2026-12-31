@@ -1,6 +1,18 @@
 # Changes
 
-## 1.13.0 (unreleased)
+## 1.14.0 (unreleased)
+
+- Add block-scoped AgentConfig, async code generation and optional error
+  diagnostics. Consume wallet approvals on denial.
+- Check certified module and interface pins before asset discovery. Verify
+  multi-response site proofs and complete downloads before writing to IO.
+- Add identity-bound AI reads, bridge observations, RPC cost queries and
+  Management public-key plans.
+- Compact Ledger spool indexes, reuse Candid field maps per decode and
+  reduce allocation in aggregate metrics. Keep HTTP/2 experimental.
+- See [migration](docs/migration.md#upgrading-from-1130) and [validation](docs/v1.14-evidence.md).
+
+## 1.13.0
 
 - Read advisory asset inventories using separate pinned DIDs. Verify exact
   static-site paths, identity-encoded HTTP 200 and sequential 206 responses.

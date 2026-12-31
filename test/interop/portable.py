@@ -14,6 +14,8 @@ child_first = bytes.fromhex("4449444c026e796b02bc8a0100c5fed20171010100012a00000
 assert decode(child_first, [variant])[0]["value"] == {"Ok": [42]}
 out = {}
 for name, typ, value in [
+    ("signed_edges", T.Vec(T.Int64), [-(2**63), -1, 0, 2**63-1]),
+    ("shorts", T.Vec(T.Nat16), [0, 255, 65535]),
     ("large", T.Vec(T.Nat8), [173] * (1 << 20)),
     ("variant", variant, {"Ok": [42]}),
     ("u64", T.Nat64, 2**64-1), ("i32", T.Int32, -(2**31)),

@@ -46,7 +46,7 @@ module IcAgent
       collect(body, strategy.fetch('Callback'), max_calls, max_bytes, deadline) if strategy
       result = HttpCertification.verify_get(path: url, accept: media, status: response.fetch('status_code'),
                                    headers: response.fetch('headers'), body: body, canister_id: @id,
-                                   root_key: @reader.root_key)
+                                   root_key: @reader.root_key, delegation_age: @reader.send(:delegation_age))
       raise TimeoutError if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
 
       result
@@ -86,6 +86,17 @@ end
 
 module IcAgent
   class HttpGateway
+    # Validate the complete bounded download before the first IO write.
+    def download_to(path, io:, **limits)
+      raise ArgumentError unless io.respond_to?(:write)
+
+      bytes = download_site(path, **limits)
+      written = io.write(bytes)
+      raise IOError, 'Incomplete destination write' unless written == bytes.bytesize
+
+      written
+    end
+
     # Explicit certified-assets v1.1 identity encoding. No retry via get.
     def download_site(path, max_bytes: 8 << 20, max_calls: 32, timeout: 30)
       raise ArgumentError unless path.is_a?(String) && path.bytesize.between?(1, 1024)
@@ -108,7 +119,7 @@ module IcAgent
         body = reply.fetch('body')
         raise ProtocolError if body.bytesize > max_bytes - offset
 
-        digest, type, range = HttpCertification.send(:site_chunk, path, reply, @id, @reader.root_key)
+        digest, type, range = HttpCertification.send(:site_chunk, path, reply, @id, @reader.root_key, @reader.send(:delegation_age))
         total = body.bytesize
         if range
           match = range.match(/\Abytes ([0-9]{1,12})-([0-9]{1,12})\/([0-9]{1,12})\z/)

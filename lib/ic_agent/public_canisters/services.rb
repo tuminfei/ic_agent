@@ -330,3 +330,47 @@ module IcAgent
     end
   end
 end
+
+module IcAgent
+  class PublicCanisters
+    # Test deployments are deliberately outside the production asset registry.
+    def self.test_deployment(chain)
+      raise ArgumentError unless %i[bitcoin_testnet4 ethereum_sepolia].include?(chain)
+
+      TEST_DEPLOYMENTS.fetch(chain.to_s)
+    end
+
+    def rpc_providers(service)
+      raise ArgumentError unless %i[evm solana].include?(service)
+
+      service_reader(service, rpc).invoke(:getProviders).first
+    end
+
+    # The cost query accepts the same Candid arguments as the paid method.
+    # Only pinned read plans are eligible. Never call the paid method here.
+    def rpc_cost(request)
+      raise ArgumentError unless request.instance_of?(ProxyRequest) && request.max_cycles.is_a?(Integer) &&
+                                 request.max_cycles.positive? && request.arguments.is_a?(String) &&
+                                 request.arguments.encoding == Encoding::BINARY && request.arguments.bytesize <= 4 << 20
+      service = %i[evm solana].find { |kind| SERVICES.fetch(kind).include?(request.method_name) }
+      raise ArgumentError unless service && request.canister == rpc.fetch(service).fetch('canister')
+
+      method = "#{request.method_name}CyclesCost"
+      source = File.read(File.join(__dir__, "registry/#{service}.did"))
+      types, returns, mode = Ast::Compiler.compile(source).fetch(method)
+      raise ProtocolError unless mode == 'query'
+
+      args = request.arguments.dup.freeze
+      chain = Candid.decode_bytes(args, types, exact_arity: true).first.fetch('value')
+      expected = service == :evm ? { 'EthMainnet' => [] } : { 'Default' => { 'Mainnet' => nil } }
+      raise ProtocolError, 'Unexpected RPC chain' unless chain == expected
+
+      raw = @agent.query_bytes(rpc.fetch(service).fetch('canister'), method, args)
+      result = Candid.decode_bytes(raw, returns, exact_arity: true).first.fetch('value')
+      return { error: result.fetch('Err') } if result.key?('Err')
+
+      cost = result.fetch('Ok')
+      { cycles: cost, within_budget: cost <= request.max_cycles }
+    end
+  end
+end

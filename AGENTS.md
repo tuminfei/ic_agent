@@ -223,3 +223,20 @@ Keep upstream retrieval outside SDK tests. Do not apply recommendations automati
 - Keep telemetry opt-in and exclude raw payloads, credentials and identifiers.
 - Preserve original performance baselines, failures and separate platform
   results. Keep experimental transports and native acceleration optional.
+
+## 1.14 maintenance
+
+- Pin candidate SHA and run attempt in performance evidence. Keep all
+  samples and separate diagnostics from the latency gate.
+- Keep request-local Candid tables bounded. Preserve aggregate element,
+  depth and byte budgets and original public result shapes.
+- Restrict site proof selection to exact paths and matching expression
+  and response digests. Deliver no bytes before final file verification.
+- Apply delegation policy to every verification path that advertises it.
+  Release transport slots before dependent authentication reads.
+- Separate test deployments from production. Treat RPC cost and bridge
+  status as observations only. Public-key plans cannot authorize signing.
+- Bind AI account reads to the authenticated principal. Never log key lists.
+  A denied or malformed wallet permission response consumes the approval.
+- Check generated async methods for DID collisions and exercise recovery
+  using the original request ID. Never retry an uncertain update.

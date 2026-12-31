@@ -104,6 +104,26 @@ RSpec.describe 'Static site identity profile' do
     end
   end
 
+  it 'writes only the verified aggregate' do
+    serve(1, 2)
+    io = StringIO.new
+    expect(site.download_to('/docs/', io: io)).to eq(5)
+    expect(io.string).to eq('hello')
+  end
+
+  it 'writes nothing if the final range fails' do
+    vectors[2]['body'] = 'xx'
+    serve(1, 2)
+    io = StringIO.new
+    expect { site.download_to('/docs/', io: io) }.to raise_error(IcAgent::VerificationError)
+    expect(io.string).to be_empty
+  end
+
+  it 'reports incomplete destination writes' do
+    serve(0)
+    expect { site.download_to('/', io: double(write: 2)) }.to raise_error(IOError)
+  end
+
   it 'verifies a complete root document' do
     serve(0)
     expect(site.download_site('/')).to eq('hello')

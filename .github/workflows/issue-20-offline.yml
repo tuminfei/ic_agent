@@ -119,7 +119,7 @@ jobs:
       - run: bash test/types/codegen.sh
   pocketic:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v6
         with:
@@ -143,6 +143,14 @@ jobs:
           gzip -dc pic.gz > pocket-ic
           chmod 700 pocket-ic
           curl -fsSL --retry 3 -o ic-icrc1-ledger.wasm.gz https://github.com/dfinity/ic/releases/download/ledger-suite-icrc-2026-12-29/ic-icrc1-ledger.wasm.gz
+          curl -fsSL --retry 3 -o legacy.gz https://github.com/dfinity/sdk/releases/download/0.33.1/assetstorage.wasm.gz
+          curl -fsSL --retry 3 -o static_site.gz https://github.com/dfinity/certified-assets/releases/download/v1.1.0/canister-release.wasm.gz
+      - name: Check pinned asset modules
+        run: |
+          sudo unshare --net bash -ec '
+            ip link set lo up
+            exec sudo -u "$1" env PATH="$2" HOME="$3" POCKET_IC_BIN="$4/pocket-ic" BUNDLE_FROZEN=true node test/pocketic/assets.cjs "$4"
+          ' -- "$USER" "$PATH" "$HOME" "$RUNNER_TEMP"
       - name: Check official Ledger and Archive modules
         run: |
           sudo unshare --net bash -ec '
@@ -151,7 +159,7 @@ jobs:
           ' -- "$USER" "$PATH" "$HOME" "$RUNNER_TEMP"
       - name: Check signed calls on isolated loopback
         run: |
-          for recovery in 0 1; do
+          for recovery in 0 1 0 1; do
             echo "PocketIC IC_AGENT_RECOVERY=$recovery"
             sudo unshare --net bash -ec '
               ip link set lo up

@@ -108,6 +108,32 @@ module IcAgent
         end || raise(ProtocolError, 'Unknown asset DID')
       end
 
+      # Match both pins. Inventory results remain advisory after discovery.
+      def self.discover(agent, canister_id:, module_sha256:)
+        raise ArgumentError unless agent.instance_of?(Agent) && agent.verify_query_signatures?
+        raise ArgumentError unless module_sha256.is_a?(String) && module_sha256.match?(/\A[0-9a-f]{64}\z/)
+
+        id = Principal.from_str(canister_id).to_str.freeze
+        raise ArgumentError if id == 'aaaaa-aa'
+
+        pin = module_sha256.dup.freeze
+        reader = agent.send(:operation_copy)
+        reader.identity = Identity.anonymous
+        # Verify both pins against the same certified state, even across upgrades.
+        prefix = ['canister', Principal.from_str(id).bytes]
+        paths = [prefix + ['module_hash'], prefix + ['metadata', 'candid:service']]
+        certificate = reader.read_state_raw(id, paths)
+        digest, did = paths.map do |path|
+          status, bytes = Certificate.lookup_result(path, certificate)
+          raise VerificationError unless status == :found && bytes.is_a?(String) && bytes.encoding == Encoding::BINARY
+
+          bytes
+        end
+        raise VerificationError unless digest.bytesize == 32 && digest.unpack1('H*') == pin
+
+        new(reader, canister_id: id, profile: profile_for(did))
+      end
+
       def initialize(agent, canister_id:, profile:)
         raise ArgumentError unless agent.instance_of?(Agent) && agent.verify_query_signatures?
         raise ArgumentError unless %i[legacy static_site].include?(profile)
@@ -127,6 +153,28 @@ module IcAgent
 
       def entries(max_pages: 32, max_items: 10_000)
         collect_pages(false, max_pages, max_items)
+      end
+
+      # Only compare against an independently supplied trusted manifest.
+      # Remote rows can veto a plan, never introduce a removal or upload.
+      def plan_sync(directory, manifest:, chunk_size: 1 << 20, max_pages: 32)
+        raise ArgumentError unless manifest.is_a?(Hash) && manifest.size <= 10_000
+        trusted = manifest.to_h { |key, digest| [key.dup, digest.dup] }
+        plan = CertifiedAssets.diff(directory, manifest: trusted, chunk_size: chunk_size)
+        actual = entries(max_pages: max_pages).to_h do |row|
+          identity = row.fetch('encodings').find do |encoding|
+            @profile == :legacy ? encoding.fetch('content_encoding') == 'identity' : encoding.fetch('encoding') == { 'Identity' => nil }
+          end
+          raise VerificationError, 'Missing identity encoding' unless identity
+          digest = identity.fetch('sha256')
+          digest = digest.first if @profile == :legacy
+          raise VerificationError, 'Missing identity digest' unless digest && digest.size == 32
+
+          [row.fetch('key'), digest.pack('C*').unpack1('H*')]
+        end
+        raise VerificationError, 'Inventory differs from trusted manifest' unless actual == trusted
+
+        plan
       end
 
       def redirects(max_pages: 32, max_items: 10_000)

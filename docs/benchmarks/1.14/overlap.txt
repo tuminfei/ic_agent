@@ -1,0 +1,28 @@
+default 1 1000 1000 1000
+default 4 1000 713 713
+default 8 1000 651 651
+default 16 1000 605 605
+pool 1 1000 1000 1000
+pool 4 1000 619 619
+pool 8 1000 478 478
+pool 16 1000 383 383
+no-preparation default 4 1000 713
+no-preparation pool 4 1000 619
+median-duration default 4 1000 738
+median-duration pool 4 1000 680
+ready-gap-90% default 4 1000 712
+ready-gap-75% default 4 1000 704
+ready-gap-50% default 4 1000 698
+ready-gap-25% default 4 1000 630
+ready-gap-90% pool 4 1000 617
+ready-gap-75% pool 4 1000 614
+ready-gap-50% pool 4 1000 607
+ready-gap-25% pool 4 1000 565
+overlap-half-service-100% default 4 1000 698
+overlap-half-service-75% default 4 1000 700
+overlap-half-service-100% pool 4 1000 607
+overlap-half-service-75% pool 4 1000 610
+fixed-handoff default 4 1000 713 saving_seconds=0.0005397499990067445
+fixed-handoff pool 4 1000 616 saving_seconds=0.0005455000064102933
+disjoint-bound default 4 1000 729
+disjoint-bound pool 4 1000 623

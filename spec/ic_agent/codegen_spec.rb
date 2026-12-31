@@ -140,7 +140,10 @@ RSpec.describe IcAgent::Codegen do
     agent = IcAgent::Agent.new(IcAgent::Identity.anonymous, transport, verify_query_signatures: false)
     id = 'ryjl3-tyaaa-aaaaa-aaaba-cai'
     expect(transport).not_to receive(:submit)
-    [IcAgent::Actor.new(agent, id, source), client('Demo').new(agent, id)].each do |actor|
+    generated = client('Demo').new(agent, id)
+    expect(generated).not_to respond_to(:submit_delete)
+    expect(File.read(File.join(@dir, 'demo.rbs'))).not_to include('def submit_delete:')
+    [IcAgent::Actor.new(agent, id, source), generated].each do |actor|
       expect { actor.submit_update('delete') }.to raise_error(ArgumentError, /invoke/)
     end
   end

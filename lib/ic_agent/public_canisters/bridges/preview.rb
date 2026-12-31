@@ -136,9 +136,15 @@ module IcAgent
         @reader.invoke(name, *args).fetch(0)
       end
 
+      def eth_ledger(state)
+        ledger = @assets.fetch('ckETH').details.fetch('ledger')
+        raise VerificationError, 'Wrong ckETH ledger' unless state['cketh_ledger_id'] == [ledger]
+
+        ledger
+      end
+
       def gas_estimate(state)
-        eth = @assets.fetch('ckETH')
-        raise VerificationError, 'Wrong ckETH ledger' unless state['cketh_ledger_id'] == [eth.details.fetch('ledger')]
+        eth_ledger(state)
 
         options = []
         if asset.details['erc20_contract']
@@ -164,6 +170,42 @@ module IcAgent
         unless ids && ids['ledger'] == [id] && ids['index'] == [asset.details.fetch('index')]
           raise VerificationError, 'Orchestrator mismatch'
         end
+      end
+    end
+  end
+end
+
+module IcAgent
+  class PublicCanisters
+    class Bridge
+      # Minter observations only. A transaction state is not a settlement proof.
+      def transfer_status(operation:, block_index:)
+        raise ArgumentError unless block_index.is_a?(Integer) && block_index.between?(0, 2**64 - 1)
+
+        chain = asset.details.fetch('bridge')
+        case operation
+        when :withdrawal
+          raise ProtocolError, 'No read-only withdrawal status' if chain == 'solana'
+          id_ledger = asset.details.fetch('ledger')
+          if chain == 'ethereum'
+            details = info
+            id_ledger = eth_ledger(details)
+            verify_token(details) if asset.details.key?('erc20_contract')
+          end
+          raw = withdrawal_status(block_index)
+          state = chain == 'ethereum' ? raw.first&.fetch('status') : raw
+        when :deposit
+          raise ProtocolError, 'Expected a Solana deposit ID' unless chain == 'solana'
+          raw = state = deposit_status(block_index)
+        else
+          raise ArgumentError, 'Unsupported bridge operation'
+        end
+        missing = chain == 'ethereum' && raw.empty?
+        raise ProtocolError unless missing || (state.is_a?(Hash) && state.size == 1)
+
+        Ractor.make_shareable({ operation: operation, id: block_index, ledger: asset.details.fetch('ledger'),
+                                id_kind: id_ledger ? :burn_index : :deposit_id, id_ledger: id_ledger,
+                                minter: minter_id, state: state ? state.keys.first : 'Unknown', raw: raw })
       end
     end
   end

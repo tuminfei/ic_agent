@@ -471,3 +471,22 @@ To roll back, stop new submissions, drain workers and preserve signed request
 IDs, sender, network, root and route. Reconcile pending requests before
 changing the deployment. Persist ordinary checkpoints only. Spool files are
 private to a single call and cannot be used for recovery across restarts.
+
+## Upgrading from 1.13.0
+
+Ruby 3.4 remains the minimum. Re-generate clients from trusted local
+DIDs to enable per-method async helpers. Generic recovery calls remain
+available. See [the 1.14 guide](sdk-guide.md#working-with-1140).
+
+- A permission denial or malformed response now consumes the one-use
+  approval. Obtain new consent for the exact call before trying again.
+- AgentConfig is opt-in. Its block owns transport resources. Allocate
+  pools inside its lifetime, drain them and close them before returning.
+- Keep the trusted identity manifest separate from advisory listings.
+  A short destination write raises IOError even after valid proofs.
+- Temporary Ledger storage remains explicit. It trades disk I/O for
+  memory. Existing committed checkpoints retain their original format.
+- For rollback stop scheduling work and drain active requests. Reconcile
+  outstanding updates with the same sender, network, trusted root,
+  route and request ID before reverting the gem and generated clients.
+  Keep test-network and production state separate.

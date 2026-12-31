@@ -196,3 +196,15 @@ For ICP-072 run `bash test/pocketic/native_matrix NEW_DIRECTORY` on each
 native host with the release-built IC_NATIVE_LIB and matching native/Gemfile.
 Reserve the machine, close other workloads and retain the output even on
 failure. Diagnostic phase durations can overlap.
+
+## Pinned asset canisters
+
+Before isolating networking, download
+[assetstorage 0.33.1](https://github.com/dfinity/sdk/releases/download/0.33.1/assetstorage.wasm.gz)
+as `legacy.gz` and [certified-assets 1.1.0](https://github.com/dfinity/certified-assets/releases/download/v1.1.0/canister-release.wasm.gz)
+as `static_site.gz` in a separate directory. With POCKET_IC_BIN set,
+run `node test/pocketic/assets.cjs /path/to/modules` on isolated loopback.
+The harness checks compressed SHA-256 before installation and certified
+module hash after decompression. Only disposable canisters receive
+uploads. The Ruby client discovers the certified DID, checks a trusted
+manifest, and verifies a complete site response and two ranges.

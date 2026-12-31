@@ -14,7 +14,7 @@ module IcAgent
           decode_reply(reply['arg'], return_type)
         when 'rejected'
           raise RejectError.new(request_id: req_id, reject_code: response['reject_code'],
-                                reject_message: response['reject_message'])
+                                reject_message: response['reject_message'], error_code: response['error_code'])
         else
           raise ProtocolError, 'Invalid query status'
         end
@@ -41,7 +41,10 @@ module IcAgent
             raise ProtocolError.new('Invalid rejection evidence', request_id: id)
           end
 
-          [status, message, LEB128.decode_unsigned(StringIO.new(code))]
+          terminal = [status, message, LEB128.decode_unsigned(StringIO.new(code))]
+          proof, error_code = Certificate.lookup_result(['request_status', id, 'error_code'], cert)
+          terminal << error_code if proof == :found
+          terminal
         when 'done' then [status, nil]
         else raise ProtocolError.new('Missing certified terminal status', request_id: id)
         end
@@ -61,7 +64,7 @@ module IcAgent
           end
 
           raise RejectError.new(request_id: id, reject_message: body['reject_message'],
-                                reject_code: body['reject_code'], source: :non_replicated)
+                                reject_code: body['reject_code'], source: :non_replicated, error_code: body['error_code'])
         when 'replied'
           encoded = body['certificate']
           raise ProtocolError, 'Missing update certificate' unless encoded.is_a?(String)

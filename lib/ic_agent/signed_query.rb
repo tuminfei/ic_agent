@@ -7,7 +7,7 @@ module IcAgent
     Leaf = Data.define(:der_pubkey)
     private_constant :Leaf
 
-    def initialize(bytes, canister_id:, sender:, request_id:, method_name: nil, argument_hash: nil, root_key: IcAgent::IC_ROOT_KEY)
+    def initialize(bytes, canister_id:, sender:, request_id:, method_name: nil, argument_hash: nil, root_key: IcAgent::IC_ROOT_KEY, delegation_age: 14 * 86_400)
       raise ArgumentError unless binary?(bytes) && bytes.bytesize.between?(1, 2 << 20)
 
       @bytes = bytes.b.freeze
@@ -32,7 +32,7 @@ module IcAgent
       @request_id = Utils.to_request_id(content).freeze
       raise ArgumentError unless @request_id == request_id || is_a?(SignedStatus)
 
-      key = envelope.key?('sender_delegation') ? delegated_key(root, envelope['sender_delegation'], target, content['sender_info'], root_key) : root
+      key = envelope.key?('sender_delegation') ? delegated_key(root, envelope['sender_delegation'], target, content['sender_info'], root_key, delegation_age) : root
       signature = envelope.fetch('sender_sig')
       raise ArgumentError unless binary?(signature) && Signing.verify(key, IC_REQUEST_DOMAIN_SEPARATOR + @request_id, signature)
 
@@ -85,7 +85,7 @@ module IcAgent
       raise ArgumentError unless (required - map.keys).empty? && (map.keys - required - optional).empty?
     end
 
-    def delegated_key(root, chain, target, attributes, root_key)
+    def delegated_key(root, chain, target, attributes, root_key, delegation_age)
       raise ArgumentError unless chain.is_a?(Array) && chain.length.between?(1, 20)
 
       chain.each do |link|
@@ -104,9 +104,9 @@ module IcAgent
       leaf = Leaf.new(chain.last.fetch('delegation').fetch('pubkey'))
       delegation = { 'publicKey' => root, 'delegations' => chain }
       if attributes
-        CertifiedIdentity.new(leaf, delegation, sender_info: attributes, root_key: root_key)
+        CertifiedIdentity.new(leaf, delegation, sender_info: attributes, root_key: root_key, delegation_age: delegation_age)
       elsif kind == 'read_state' && chain.first.fetch('signature').bytesize != 64
-        CanisterDelegation.new(leaf, delegation, root_key: root_key)
+        CanisterDelegation.new(leaf, delegation, root_key: root_key, delegation_age: delegation_age)
       else
         DelegateIdentity.new(leaf, delegation)
       end
@@ -142,7 +142,7 @@ module IcAgent
       end
       content = { 'request_type' => 'query', 'canister_id' => target.bytes, 'method_name' => method_name,
                   'sender' => get_principal.bytes, 'arg' => bytes.b, 'ingress_expiry' => expiry }
-      id, wire = Request.sign_request(content, @identity, root_key: @root_key)
+      id, wire = Request.sign_request(content, signing_identity, root_key: @root_key)
       inspect_signed_query(wire, canister_id: canister_id, method_name: method_name, sender: get_principal.to_str,
                                  argument_hash: Digest::SHA256.digest(bytes), request_id: id)
     end
@@ -150,14 +150,14 @@ module IcAgent
     protected :build_signed_query
 
     def inspect_signed_query(bytes, **expected)
-      SignedQuery.new(bytes, **expected, root_key: @root_key)
+      SignedQuery.new(bytes, **expected, root_key: @root_key, delegation_age: delegation_age)
     end
 
     def query_signed(bytes, **expected)
       reader = operation_copy
       raise VerificationError, 'Signed queries require response verification' unless reader.verify_query_signatures?
 
-      query = SignedQuery.new(bytes, **expected, root_key: reader.root_key)
+      query = SignedQuery.new(bytes, **expected, root_key: reader.root_key, delegation_age: delegation_age)
       reader.dispatch_signed_query(query)
     end
 
@@ -167,7 +167,7 @@ module IcAgent
       @signed_relay = true
       @binary_call = true
       lifetime = -> { (query.ingress_expiry - Process.clock_gettime(Process::CLOCK_REALTIME, :nanosecond)) / 1e9 }
-      deadline = monotonic + lifetime.call
+      deadline = monotonic + [lifetime.call, configured_timeout(:query)].compact.min
       @query_budget = lambda do
         remaining = [deadline - monotonic, lifetime.call].min
         raise TimeoutError, 'Signed query expired' unless remaining.positive?

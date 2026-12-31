@@ -21,6 +21,7 @@ module IcAgent
       end
 
       def run_update(target, method, arg, returns, route, receipt = false, recovery_context = nil, **options, &before_send)
+        options[:timeout] = @config.update_timeout if @config && !options.key?(:timeout)
         delay, timeout = polling_options(**options)
         deadline = monotonic + timeout
         target = snapshot_target(target)
@@ -117,10 +118,11 @@ module IcAgent
       end
 
       def update_result(terminal, id, returns)
-        status, result, code = terminal
+        status, result, code, error_code = terminal
         case status
         when 'rejected'
-          raise RejectError.new(request_id: id, reject_message: result.dup, reject_code: code, source: :certified)
+          raise RejectError.new(request_id: id, reject_message: result.dup, reject_code: code, source: :certified,
+                                error_code: error_code)
         when 'replied'
           decode_reply(result.dup, returns)
         when 'done'
