@@ -6,6 +6,7 @@
   "icp-js-core": ["6.1.5", "https://github.com/dfinity/icp-js-core/releases", "Candid / Identity", "X1-X3", "P1"],
   "icp-cli": ["1.11.0", "https://github.com/dfinity/icp-cli/releases", "integration", "ICP-014", "P1"],
   "dfx": ["0.33.1", "https://github.com/dfinity/sdk/releases", "legacy tooling", "ICP-007", "P1"],
+  "response-verification": ["4.0.2", "https://github.com/dfinity/response-verification/releases/tag/4.0.2", "HTTP V2", "independent Rust verifier and rejection vectors", "P0"],
   "interface": ["0.72.0", "https://docs.internetcomputer.org/references/ic-interface-spec/changelog/", "Protocol / Certification", "U1-U5, C1-C4", "P0"],
   "candid": [null, "https://github.com/dfinity/candid", "Candid", "ICP-015 to ICP-018, X2", "P1"],
   "icrc": [null, "https://github.com/dfinity/ICRC-1", "Ledger", "ICP-019 to ICP-020", "P1"]

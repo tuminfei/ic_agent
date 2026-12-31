@@ -13,7 +13,10 @@ ARGF.each_line.with_index do |line, run|
   ranks = times.each_index.sort_by { |i| times[i] }
   p95, p99 = [95, 99].map { |q| times[ranks[(q * times.size).fdiv(100).ceil - 1]] }
   tail = ranks.select { |i| times[i] >= p99 }.map do |i|
-    samples[i].merge(index: i, seconds: times[i])
+    # Nested spans overlap. Rank individual durations without summing them.
+    spans = samples[i].fetch('events')
+    raise 'Invalid event' unless spans.all? { |_, duration, at| duration.between?(0, at) && at <= times[i] }
+    samples[i].merge(index: i, seconds: times[i], longest_span: spans.max_by { |event| event[1] }&.first)
   end
   puts JSON.generate(run: run, transport: row.fetch('transport'), count: times.size,
                      p95: p95, p99: p99, tail: tail)

@@ -172,3 +172,40 @@ Keep upstream retrieval outside SDK tests. Do not apply recommendations automati
 - Keep history, certified blocks and settlement distinct. Do not dispatch a
   Minter update through a preview. Require independent review and separately
   authorized isolated assets before enabling a new redemption flow.
+
+## 1.12 maintenance
+
+- **Certified Identity.** Verify the full delegation chain, expiry and proof
+  freshness against the operation's trusted root. Verify that signed sender
+  attributes belong to the same issuer and delegated identity before using
+  them. Reject unknown subnet types.
+- **HTTP Gateway.** Verify the certified request fields, response status,
+  certified headers and complete body before returning a trusted response.
+  Reject missing, invalid or unsupported proofs. Never downgrade verification
+  or retry an unverified request to bypass a certification failure.
+- **Streaming Callback.** Check the original canister ID and allowed callback
+  method before every call. Count the initial response and all callbacks
+  against one byte limit, call limit and deadline. Reject repeated tokens
+  and stop when any budget is exhausted.
+- **Assets.** By default, compare trusted manifests and return only a diff
+  plan. Require explicit authorization before uploading, overwriting or
+  deleting assets. Bind chunk journals to network, canister, batch, asset
+  key, digest and chunk size.
+- **Wallet consent.** Displaying or obtaining a consent message never
+  authorizes a transaction. Require separate approval for the exact sender,
+  target, method and arguments before submitting the transaction.
+- **Ledger checkpoints.** Bind each checkpoint to the network, ledger
+  canister ID and trusted root. Reject mismatches before resuming. Commit
+  the verified checkpoint and business row atomically. Test restart,
+  competing writers and rollback.
+- **AI tools.** Treat model output as untrusted input. Never let it directly
+  invoke a tool with side effects. Validate the tool and its arguments and
+  require independent authorization before signing, spending or changing
+  state.
+- **Performance.** Retain every run's results and raw samples, including
+  failures and reruns. Report Linux and macOS separately. Keep experimental
+  transports out of runtime dependencies until accepted.
+- **Rust and Python interoperability.** For each independent fixture, record
+  the reference SDK version, source URL, source SHA-256 digest and exact
+  generation steps in the [interop guide](test/interop/README.md). Distinguish
+  synthetic trust roots from network interoperability evidence.

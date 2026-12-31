@@ -26,3 +26,12 @@ rescue IcAgent::VerificationError
 end
 abort unless rows.map(&:first) == (0...12).to_a
 puts 'PASS verified official ledger and archives'
+saved = []
+ledger.sync_verified(nil, network: 'pocketic', page_size: 3) { |_, point| saved << point }
+abort unless saved.map { |p| p.fetch('index') } == (0...12).to_a
+restored = []
+ledger.sync_verified(JSON.parse(JSON.generate(saved[3])), network: 'pocketic', page_size: 2) do |_, point|
+  restored << point
+end
+abort unless restored == saved.drop(4)
+puts 'PASS paginated certified sync and restart'

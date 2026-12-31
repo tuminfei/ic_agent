@@ -11,36 +11,29 @@ module IcAgent
       raise ValueError, 'Candid input limit' if bytes.bytesize > 16 * 1024 * 1024
       raise ValueError, 'Message length smaller than prefix number' if bytes.bytesize < 2
 
+      bytes = bytes.b.freeze unless bytes.frozen? && bytes.encoding == Encoding::BINARY
       pipe = Pipe.new(bytes, binary: true, blob_limit: blob_limit)
       raise ValueError, 'Expected DIDL prefix' unless pipe.read_bytes(PREFIX.bytesize) == PREFIX
 
-      raw_table, raw_types = read_type_table(pipe)
+      # A single canonical vec nat8 is self-contained. Retain the ordinary
+      # decoder for projections, recursive tables and all noncanonical forms.
+      blob = ret_types.instance_of?(Array) && ret_types.size == 1 ? ret_types.first : ret_types
+      if blob.instance_of?(BlobClass) && blob.element_type.instance_of?(FixedNatClass) &&
+         blob.element_type.id == TypeIds::Nat8 && bytes.byteslice(0, BLOB_HEADER.bytesize).b == BLOB_HEADER
+        pipe.read_bytes(BLOB_HEADER.bytesize - PREFIX.bytesize)
+        value = pipe.read_blob(leb128u_decode(pipe))
+        raise ValueError, 'Trailing Candid bytes' unless pipe.end?
 
+        return [{ 'type' => blob.name, 'value' => value }]
+      end
+
+      types = wire_types(pipe, bytes)
       if ret_types
-        if ret_types.class != Array
-          ret_types = [ret_types]
-        end
-        if exact_arity && raw_types.length != ret_types.length
+        ret_types = [ret_types] unless ret_types.instance_of?(Array)
+        if exact_arity && types.size != ret_types.size
           raise DecodeError, 'Unexpected Candid result count'
         end
-        if raw_types.length < ret_types.length
-          raise ValueError, 'Wrong number of return value'
-        end
-      end
-
-      table = []
-      raw_table.length.times do
-        table.append(BaseTypes.rec)
-      end
-
-      raw_table.each_with_index do |entry, i|
-        t = build_type(raw_table, table, entry)
-        table[i].fill(t)
-      end
-
-      types = []
-      raw_types.each do |t|
-        types.append(get_type(raw_table, table, t))
+        raise ValueError, 'Wrong number of return value' if types.size < ret_types.size
       end
 
       outputs = []
@@ -53,5 +46,28 @@ module IcAgent
 
       outputs
     end
+
+    # Reuse one exact, bounded wire description. Do not retain a slice of a
+    # response, the caller's expected types, the decoder or any decoded value.
+    def self.wire_types(pipe, bytes)
+      previous = @last_wire
+      if previous && bytes.start_with?(previous[0])
+        pipe.read_bytes(previous[0].bytesize - PREFIX.bytesize)
+        pipe.count!(previous[1])
+        return previous[2]
+      end
+
+      raw_table, raw_types = read_type_table(pipe)
+      table = Array.new(raw_table.size) { BaseTypes.rec }
+      raw_table.each_with_index { |entry, i| table[i].fill(build_type(raw_table, table, entry)) }
+      types = raw_types.map { |t| get_type(raw_table, table, t) }
+      length = bytes.bytesize - pipe.length
+      if length <= 1024 && raw_table.size.between?(1, 64) && types.size <= 32
+        header = bytes.byteslice(0, length).unpack('C*').pack('C*')
+        @last_wire = Ractor.make_shareable([header, pipe.item_count, types])
+      end
+      types
+    end
+    private_class_method :wire_types
   end
 end

@@ -211,3 +211,69 @@ module IcAgent
     end
   end
 end
+
+module IcAgent
+  module Standards
+    class Management
+      # Does not submit update_settings. Only report requested changes.
+      def self.settings_diff(current, desired)
+        raise ArgumentError unless current.is_a?(Hash) && desired.is_a?(Hash)
+        desired.each_with_object({}) do |(name, value), changes|
+          case name
+          when 'log_memory_limit' then log_memory_limit(value)
+          when 'status_visibility'
+            raise ArgumentError unless [{ 'public' => nil }, { 'controllers' => nil }].include?(value)
+          else raise ArgumentError, 'Unsupported setting'
+          end
+          changes[name] = [current.fetch(name), value] unless current.fetch(name) == value
+        end
+      end
+    end
+
+    class CyclesWallet
+      def version
+        value = read_wallet(:wallet_api_version).fetch(0)
+        raise ProtocolError unless value.is_a?(String) && value.match?(/\A\d+\.\d+\.\d+\z/)
+        value
+      end
+
+      def current_balance
+        balance(legacy: legacy_wallet?)
+      end
+
+      def controllers
+        read_wallet(:get_controllers).fetch(0)
+      end
+
+      def custodians
+        read_wallet(:get_custodians).fetch(0)
+      end
+
+      def events(from:, to:)
+        range = wallet_range(from, to)
+        read_wallet(legacy_wallet? ? :get_events : :get_events128, [range]).fetch(0)
+      end
+
+      def managed_canisters(from:, to:)
+        read_wallet(:list_managed_canisters, wallet_range(from, to))
+      end
+
+      private
+
+      def legacy_wallet?
+        (version.split('.').map(&:to_i) <=> [0, 3, 0]).negative?
+      end
+
+      def wallet_range(first, last)
+        raise ArgumentError unless first.is_a?(Integer) && last.is_a?(Integer) &&
+                                   first >= 0 && last < 2**32 && (last - first).between?(1, 1000)
+        { 'from' => [first], 'to' => [last] }
+      end
+
+      def read_wallet(name, *args)
+        @wallet ||= Canister.new(@agent, @id, Common::CyclesWallet::DID_FILE)
+        @wallet.invoke(name, *args)
+      end
+    end
+  end
+end

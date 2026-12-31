@@ -35,13 +35,13 @@ module IcAgent
     end
 
     def inspect_signed_update(bytes, **expected)
-      SignedUpdate.new(bytes, **expected)
+      SignedUpdate.new(bytes, **expected, root_key: @root_key)
     end
 
     def submit_signed_update(bytes, checkpoint:, timeout: 30, **expected)
       polling_options(timeout: timeout)
       writer = operation_copy
-      request = SignedUpdate.new(bytes, **expected)
+      request = SignedUpdate.new(bytes, **expected, root_key: writer.root_key)
       writer.dispatch_signed_update(request, checkpoint, timeout)
     end
 
@@ -75,8 +75,8 @@ module IcAgent
       content = { 'request_type' => 'call', 'canister_id' => target.bytes, 'method_name' => name,
                   'arg' => bytes.b, 'sender' => get_principal.bytes, 'ingress_expiry' => offline_expiry,
                   'nonce' => @nonce_factory ? update_nonce : SecureRandom.random_bytes(16) }
-      id, wire = Request.sign_request(content, @identity)
-      SignedUpdate.new(wire, canister_id: route, method_name: name, sender: get_principal.to_str,
+      id, wire = Request.sign_request(content, @identity, root_key: @root_key)
+      SignedUpdate.new(wire, root_key: @root_key, canister_id: route, method_name: name, sender: get_principal.to_str,
                              argument_hash: Digest::SHA256.digest(bytes), request_id: id)
     end
 

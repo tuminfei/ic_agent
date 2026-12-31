@@ -35,7 +35,20 @@ module IcAgent
         end
       end
 
+      # Fixed-width integers have negative, one-byte signed LEB type IDs.
+      # Snapshot the arguments once before validation and encoding.
       fields = params.map { |param| [param[:type], param[:value]] }
+      if fields.size > 1 && fields.all? { |type, _| type.instance_of?(FixedNatClass) || type.instance_of?(FixedIntClass) }
+        output = PREFIX.b << 0 << LEB128.encode_unsigned(fields.size).string.b
+        fields.each { |type, _| output << (type.id & 0x7f) }
+        fields.each do |type, value|
+          raise TypeError, "Invalid #{type.display} argument" unless type.covariant(value)
+
+          output << type.encode_value(value)
+        end
+        return output
+      end
+
       table = TypeTable.new
       fields.each { |type, _| type.build_type_table(table) }
       output = PREFIX.b << table.encode << LEB128.encode_unsigned(fields.size).string.b

@@ -7,6 +7,9 @@ require 'ic_agent'
 options = { output: '.', check: false }
 parser = OptionParser.new do |cli|
   cli.banner = 'Usage: ic-agent generate FILE.did --name CLASS [--output DIR] [--check]'
+  cli.separator '       ic-agent did check FILE.did'
+  cli.separator '       ic-agent did diff OLD.did NEW.did'
+  cli.separator '       ic-agent assets diff DIRECTORY MANIFEST.json'
   cli.on('--name CLASS') { |value| options[:name] = value }
   cli.on('--output DIR') { |value| options[:output] = value }
   cli.on('--check') { options[:check] = true }
@@ -14,8 +17,25 @@ end
 
 begin
   parser.parse!(ARGV)
+  case ARGV
+  in ['did', 'check', String => file]
+    puts JSON.pretty_generate(IcAgent::Codegen.describe(file))
+    exit
+  in ['did', 'diff', String => before, String => after]
+    puts JSON.pretty_generate(IcAgent::Codegen.diff(before, after))
+    exit
+  in ['assets', 'diff', String => directory, String => manifest]
+    raise ArgumentError, 'Expected a manifest file' unless File.file?(manifest)
+    bytes = File.binread(manifest, (16 << 20) + 1).to_s
+    raise ArgumentError, 'Manifest too large' if bytes.bytesize > 16 << 20
+
+    puts JSON.pretty_generate(IcAgent::CertifiedAssets.diff(directory, manifest: JSON.parse(bytes)).to_h)
+    exit
+  else
+    # Fall through to the original generator.
+  end
   abort parser.to_s unless ARGV.size == 2 && ARGV.first == 'generate' && options[:name]
   abort 'Generated client differs or is missing' unless IcAgent::Codegen.generate(ARGV.last, **options)
-rescue IcAgent::Error, ArgumentError, SystemCallError, OptionParser::ParseError => e
+rescue JSON::ParserError, IcAgent::Error, ArgumentError, SystemCallError, OptionParser::ParseError => e
   abort e.message
 end

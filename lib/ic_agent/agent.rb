@@ -17,7 +17,17 @@ module IcAgent
     # @param req [Hash] The request to be signed.
     # @param iden [Identity] The identity used for signing.
     # @return [Array] The request ID and the encoded signed request.
-    def self.sign_request(req, iden, effective_id: nil)
+    def self.sign_request(req, iden, effective_id: nil, root_key: IcAgent::IC_ROOT_KEY)
+      if req['request_type'] == 'read_state' && req.key?('sender_info')
+        raise ArgumentError, 'read_state does not accept sender_info'
+      end
+      if iden.is_a?(CertifiedIdentity)
+        if req['request_type'] == 'read_state'
+          iden.check_root!(root_key)
+        else
+          req = req.merge('sender_info' => iden.sender_info(root_key))
+        end
+      end
       req_id = IcAgent::Utils.to_request_id(req)
       msg = IcAgent::IC_REQUEST_DOMAIN_SEPARATOR + req_id
       envelop = { 'content' => req }

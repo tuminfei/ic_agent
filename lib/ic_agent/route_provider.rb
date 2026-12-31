@@ -6,12 +6,21 @@ require_relative 'system_state'
 module IcAgent
   # Transport multiplexer. Only Client decides if an operation may be retried.
   class RouteProvider
-    Entry = Struct.new(:pool, :until_time, :active, :retired, :latency)
+    Entry = Struct.new(:pool, :until_time, :active, :retired, :latency, :origin)
     private_constant :Entry
 
-    def initialize(origins, strategy: :round_robin, clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) }, &factory)
+    def initialize(origins, strategy: :round_robin, max_concurrency: nil, per_origin: nil, clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) }, &factory)
       raise ArgumentError, 'Invalid route strategy' unless %i[round_robin latency].include?(strategy)
 
+      [max_concurrency, per_origin].compact.each do |n|
+        raise ArgumentError unless n.is_a?(Integer) && n.positive?
+      end
+      @maximum = max_concurrency
+      @per_origin = per_origin
+      # A retired pool can still hold requests when the URL returns.
+      @origin_counts = Hash.new(0)
+      @active = 0
+      @wake = ConditionVariable.new
       @strategy = strategy
       @selections = 0
       @explore = 0
@@ -51,8 +60,45 @@ module IcAgent
       release(entry, failed, elapsed) if entry
     end
 
+    def stats
+      @lock.synchronize do
+        { active: @active, origins: @origins.size, closed: @closed, refresh_failed: !!@refresh_failed,
+          cooling: @entries.values.count { |entry| entry.until_time > @clock.call } }.freeze
+      end
+    end
+
+    def start(agent, target, interval: 300)
+      raise ArgumentError unless interval.is_a?(Numeric) && interval.real? && interval.finite? && interval.positive?
+      @lock.synchronize do
+        raise TransportError, 'Already started or closed' if @closed || @worker
+        @worker = Thread.new do
+          loop do
+            break if @lock.synchronize { @closed }
+            begin
+              discover!(agent, target)
+              failed = false
+            rescue StandardError
+              failed = true
+            end
+            @lock.synchronize do
+              @refresh_failed = failed
+              @wake.wait(@lock, interval) unless @closed
+            end
+          end
+        end
+      end
+      self
+    end
+
     def close
       replace([].freeze, closing: true)
+      worker = @lock.synchronize do
+        @wake.broadcast
+        @worker
+      end
+      if worker && worker != Thread.current && !worker.join(2)
+        raise TimeoutError, 'Route refresh still active'
+      end
       nil
     end
 
@@ -83,6 +129,9 @@ module IcAgent
 
         now = @clock.call
         order = @origins.rotate(@cursor)
+        order.reject! { |url| @origin_counts[url] >= @per_origin } if @per_origin
+        raise TransportError, 'Route capacity reached' if order.empty? || (@maximum && @active >= @maximum)
+
         available = order.select { |key| !@entries.key?(key) || @entries[key].until_time <= now }
         url = available.first || order.first
         if @strategy == :latency && available.size > 1
@@ -96,7 +145,9 @@ module IcAgent
           end
         end
         @cursor = (@origins.index(url) + 1) % @origins.size
-        entry = @entries[url] ||= Entry.new(@factory.call(url), 0, 0, false)
+        entry = @entries[url] ||= Entry.new(@factory.call(url), 0, 0, false, nil, url)
+        @origin_counts[url] += 1 if @per_origin
+        @active += 1
         entry.active += 1
         entry
       end
@@ -109,6 +160,11 @@ module IcAgent
         if elapsed
           entry.latency = entry.latency&.finite? ? entry.latency * 0.8 + elapsed * 0.2 : elapsed
         end
+        if @per_origin
+          @origin_counts[entry.origin] -= 1
+          @origin_counts.delete(entry.origin) if @origin_counts[entry.origin].zero?
+        end
+        @active -= 1
         entry.active -= 1
         entry.retired && entry.active.zero?
       end

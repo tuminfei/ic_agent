@@ -16,7 +16,7 @@ module IcAgent
         d = normalize(link.fetch('delegation'))
         signature = blob(link.fetch('signature'))
         payload = "\x1Aic-request-auth-delegation".b + Utils.to_request_id(d)
-        invalid! if keys.include?(d['pubkey']) || !Signing.verify(keys.last, payload, signature)
+        invalid! if keys.include?(d['pubkey']) || !verify_link(keys.last, payload, signature)
 
         keys << d['pubkey']
         { 'delegation' => d, 'signature' => signature }.freeze
@@ -57,6 +57,10 @@ module IcAgent
     alias inspect to_s
 
     private
+
+    def verify_link(key, message, signature)
+      Signing.verify(key, message, signature)
+    end
 
     def invalid!
       raise VerificationError, 'Invalid, expired or unauthorized delegation', cause: nil

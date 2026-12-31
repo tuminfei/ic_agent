@@ -1,5 +1,13 @@
 # Changes
 
+## 1.12.0
+
+- Add experimental certified identities, a bounded GET gateway and wallet request verification.
+- Add certified ledger sync, local asset plans, portfolio queries, route limits,
+  wallet reads, AI session budgets and offline DID diagnostics.
+- Reuse a bounded Candid wire description and optimize blobs and fixed integers.
+- See the [migration notes](docs/migration.md#upgrading-from-1110) and [validation record](docs/v1.12-evidence.md).
+
 ## 1.11.0
 
 - Add read-only Bitcoin queries, bounded UTXO pagination, SNS and NNS reads, and a certified CMC rate.

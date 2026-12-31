@@ -29,6 +29,45 @@ class LocalApp < Rails::Application
   config.active_job.queue_adapter = :test
 end
 LocalApp.initialize!
+require_relative '../examples/rails/import_block_job'
+class ImportCursor < ActiveRecord::Base
+end
+
+if phase == 'submit'
+  ActiveRecord::Base.connection.create_table(:import_cursors) do |table|
+    table.string :network, :ledger
+    table.text :checkpoint
+    table.integer :imports, default: 0
+  end
+  ImportCursor.create!(network: 'local', ledger: 'ledger')
+end
+reader = Object.new
+reader.define_singleton_method(:sync_verified) do |point, network:, &consume|
+  start = point ? point.fetch('index') + 1 : 0
+  (start..1).each { |i| consume.call({}, { 'network' => network, 'ledger' => 'ledger', 'index' => i }) }
+end
+Rails.application.config.x.verified_ledger = ->(*) { reader }
+Rails.application.config.x.import_block = lambda do |_, point|
+  ImportCursor.where(id: 1).update_all('imports = imports + 1')
+  if phase == 'submit' && point['index'] == 1
+    raise IOError if outcome == 'confirmed'
+    false
+  end
+end
+if phase == 'submit'
+  begin
+    ImportBlockJob.perform_now(1)
+    abort 'Expected rollback'
+  rescue IOError, RuntimeError => error
+    raise unless outcome == 'confirmed' ? error.is_a?(IOError) : error.message == 'Block import failed'
+    row = ImportCursor.find(1)
+    abort unless row.imports == 1 && JSON.parse(row.checkpoint)['index'] == 0
+  end
+else
+  2.times.map { Thread.new { ActiveRecord::Base.connection_pool.with_connection { ImportBlockJob.perform_now(1) } } }.each(&:value)
+  abort unless ImportCursor.find(1).imports == 2
+end
+
 
 class ReceiptRow < ActiveRecord::Base
   def self.fetch(id)

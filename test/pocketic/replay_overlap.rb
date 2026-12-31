@@ -97,3 +97,23 @@ waves.sort.each do |kind, batches|
     puts "ready-gap-#{percent}% #{kind} 4 1000 #{count}"
   end
 end
+
+# Dispatch a speculative read at the first ready point in each wave and
+# overlap 50% of the *remaining* query latency with that read. Never reuse
+# completed reads. Compare full service durations with shorter pooled reads.
+waves.sort.each do |kind, batches|
+  [100, 75].each do |service|
+    reads = batches.sum do |wave|
+      first = wave.map(&:first).min
+      finish = -Float::INFINITY
+      wave.sort_by(&:first).count do |ready, started, ended|
+        arrival = (ready - first) * 0.5
+        next false if arrival < finish
+
+        finish = arrival + (ended - started) * service.fdiv(100)
+        true
+      end
+    end
+    puts "overlap-half-service-#{service}% #{kind} 4 1000 #{reads}"
+  end
+end

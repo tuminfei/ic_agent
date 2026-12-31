@@ -30,14 +30,14 @@ module IcAgent
     def request_status_signed(bytes, canister_id:, sender:, request_id:, root_hash: nil, timeout: 30)
       reader = operation_copy
       reader.check_signed_root(root_hash)
-      status = SignedStatus.new(bytes, canister_id: canister_id, sender: sender, request_id: request_id)
+      status = SignedStatus.new(bytes, root_key: reader.root_key, canister_id: canister_id, sender: sender, request_id: request_id)
       reader.read_signed_status(status, timeout)
     end
 
     def wait_signed(bytes, canister_id:, sender:, request_id:, root_hash: nil, timeout: 30, delay: 1, cancelled: nil)
       reader = operation_copy
       reader.check_signed_root(root_hash)
-      status = SignedStatus.new(bytes, canister_id: canister_id, sender: sender, request_id: request_id)
+      status = SignedStatus.new(bytes, root_key: reader.root_key, canister_id: canister_id, sender: sender, request_id: request_id)
       reader.await_signed_status(status, timeout, delay, cancelled)
     end
 
@@ -58,8 +58,8 @@ module IcAgent
 
       content = { 'request_type' => 'read_state', 'sender' => get_principal.bytes,
                   'paths' => [['request_status'.b, id.b]], 'ingress_expiry' => offline_expiry }
-      _, wire = Request.sign_request(content, @identity, effective_id: route)
-      SignedStatus.new(wire, canister_id: route, sender: get_principal.to_str, request_id: id)
+      _, wire = Request.sign_request(content, @identity, effective_id: route, root_key: @root_key)
+      SignedStatus.new(wire, root_key: @root_key, canister_id: route, sender: get_principal.to_str, request_id: id)
     end
 
     def signed_budget(request, deadline, id)

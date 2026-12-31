@@ -30,10 +30,23 @@ Use IcAgent::Candid for wire values and IcAgent::Principal for identifiers.
 {RubyGems}[https://rubygems.org/gems/ic_agent] ·
 {Report an issue}[https://github.com/tuminfei/ic_agent/issues]
 
-== 1.11 development
+== 1.11
 
 Use IcAgent::PublicCanisters#bitcoin for mainnet Bitcoin queries.
 IcAgent::HttpCertification.verify_get accepts a restricted V2 profile.
 IcAgent::Standards::Ledger#certified_since checks a saved position against
 a fresh proof. IcAgent::AI::Client#chat only produces a proxy plan.
 See {the SDK guide}[https://github.com/tuminfei/ic_agent/blob/main/docs/sdk-guide.md].
+
+== 1.12
+
+* IcAgent::CertifiedIdentity verifies sender attributes against a trusted root.
+* IcAgent::HttpGateway#get buffers and verifies a bounded response.
+* IcAgent::CertifiedAssets.diff previews file changes without uploading.
+* IcAgent::Portfolio#balances preserves the input position of every result.
+* IcAgent::Standards::Ledger#sync_verified yields verified blocks with scoped checkpoints.
+* IcAgent::SignerCall prepares signer requests and checks certified replies.
+* IcAgent::AI::Session reserves a budget for each proposed chat turn.
+
+Review the {operating limits}[https://github.com/tuminfei/ic_agent/blob/main/docs/production-guide.md]
+before using experimental features.
