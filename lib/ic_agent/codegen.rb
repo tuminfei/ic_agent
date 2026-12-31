@@ -114,6 +114,7 @@ module IcAgent
         # Never hide a remote method with a generated convenience method.
         query = %w[query composite_query].include?(mode)
         next unless query || mode.nil?
+        next if !query && @methods.key?('submit_update')
 
         helper = query ? "async_#{method}" : "submit_#{method}"
         next if @methods.key?(helper) || RESERVED.include?(helper)

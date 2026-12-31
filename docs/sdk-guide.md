@@ -1313,7 +1313,9 @@ metrics.snapshot
 Limits apply to HTTP exchanges. The block closes the route provider on
 return or exception. Timeouts and delegation age are in seconds. The
 maximum delegation age is 14 days. The policy covers Agent certificate
-checks and HTTP gateway reads. An explicit call timeout takes precedence.
+checks, signing with certified identities, signed-envelope inspection
+and HTTP gateway reads. Typed calls charge encoding to the deadline.
+Async query and batch budgets include queue time. An explicit call timeout takes precedence.
 Receipt waits have their own deadline. Keep the pinned root for mainnet.
 Metrics report aggregate phase times only. Nested phases overlap.
 
@@ -1328,6 +1330,7 @@ bytes_written = gateway.download_to("/docs/", io: destination,
   max_calls: 8, max_bytes: 4 << 20, timeout: 15)
 ```
 
+Discovery verifies the module and DID in one certified state read.
 Supply an independently trusted map from exact paths to lowercase SHA-256
 hex strings. A listing can veto the plan. No upload or deletion occurs.
 Use the static-site profile for this download. The SDK buffers the
@@ -1360,12 +1363,20 @@ lists and Minter states provide no proof of settlement. Use
 `PublicCanisters.test_deployment(:ethereum_sepolia)` for explicit test
 references. Never resolve a payment address by ticker.
 
+For ckETH and ckERC20 withdrawals, pass the ckETH burn index as
+`block_index`. The result distinguishes the token's `:ledger` from
+the ckETH `:id_ledger` where the withdrawal ID originates. For ckSOL
+deposits, pass the Minter deposit ID. Its `:id_kind` is `:deposit_id`
+and `:id_ledger` is nil.
+
 ### Generated clients and approvals
 
 For a DID with a query named read and update named save, the generated
 client offers `async_read(pool: pool)` and `submit_save(value)` when those
 names are free. A real DID method wins a collision. Use the generic
-`query_async` or `submit_update` in that case. A queued query can be
+`query_async` or `submit_update` in that case. If the DID itself defines `submit_update`, the SDK refuses
+generic submission and omits all generated submission helpers. Use
+`invoke` for the remote method. A queued query can be
 cancelled. Persist the update receipt securely, use `wait_async` for
 completion, and resume or restore it on the same actor after interruption.
 A local timeout after submission leaves the outcome unknown. Never send
@@ -1380,6 +1391,8 @@ from RejectError. Do not log full exceptions, payloads or envelopes.
 See [Schnorr](../examples/offline/schnorr_public_plan.rb) and
 [VetKD](../examples/offline/vetkd_public_plan.rb) for Management proxy
 plans. Provide binary derivation components or context and a positive
-cycle ceiling. Check subnet key availability independently. Decode an
+cycle ceiling. Use the typed builders for these two methods. The generic
+proxy builder rejects them. Explicit targets must be opaque canister
+principals. Check subnet key availability independently. Decode an
 authorized proxy reply with `decode_proxy(plan, bytes)`. No signature,
 key derivation or paid call is submitted by a plan.

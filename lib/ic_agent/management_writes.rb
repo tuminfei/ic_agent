@@ -170,7 +170,15 @@ module IcAgent
 
       # Construct Candid for an application canister. No signing or dispatch.
       def proxy_request(method, arguments, max_cycles:)
-        name = method.to_s
+        name = method.to_s.dup.freeze
+        if %w[schnorr_public_key vetkd_public_key].include?(name)
+          raise ArgumentError, 'Use the typed public key builder'
+        end
+
+        encode_proxy(name, arguments, max_cycles: max_cycles)
+      end
+
+      def encode_proxy(name, arguments, max_cycles:)
         unless PROXY_METHODS.include?(name) && max_cycles.is_a?(Integer) && max_cycles.positive? && arguments.is_a?(Hash)
           raise ArgumentError, 'Invalid management proxy plan'
         end
@@ -185,6 +193,8 @@ module IcAgent
 
         ProxyPlan.new(name.dup.freeze, Candid.encode_bytes([{ type: type, value: arguments }]).freeze, max_cycles)
       end
+
+      private :encode_proxy
 
       def decode_proxy(plan, bytes)
         unless plan.is_a?(ProxyPlan) && PROXY_METHODS.include?(plan.method_name) &&
@@ -320,7 +330,7 @@ module IcAgent
 
           part.bytes
         end
-        proxy_request(:schnorr_public_key, args, max_cycles: max_cycles)
+        encode_proxy('schnorr_public_key', args, max_cycles: max_cycles)
       end
 
       def vetkd_key_request(name:, context:, max_cycles:, canister_id: nil)
@@ -329,17 +339,21 @@ module IcAgent
         args = key_target(name, canister_id)
         args['key_id']['curve'] = { 'bls12_381_g2' => nil }
         args['context'] = context.bytes
-        proxy_request(:vetkd_public_key, args, max_cycles: max_cycles)
+        encode_proxy('vetkd_public_key', args, max_cycles: max_cycles)
       end
 
       def key_target(name, canister_id)
         raise ArgumentError unless name.is_a?(String) && name.bytesize.between?(1, 255)
         unless canister_id.nil?
-          raise ArgumentError unless canister_id.is_a?(String)
-          id = Principal.from_str(canister_id).to_str
-          raise ArgumentError if ['aaaaa-aa', '2vxsx-fae'].include?(id)
+          raise ArgumentError unless canister_id.is_a?(String) && canister_id.bytesize.between?(1, 63)
+          principal = Principal.from_str(canister_id)
+          raise ArgumentError unless principal.bytes.bytesize.between?(1, 29) && principal.bytes.getbyte(-1) == 1
+
+          id = principal.to_str
         end
         { 'key_id' => { 'name' => name }, 'canister_id' => id ? [id] : [] }
+      rescue RuntimeError, ArgumentError
+        raise ArgumentError, 'Invalid key name or canister target', cause: nil
       end
       private :key_target
 

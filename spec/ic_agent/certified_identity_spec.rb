@@ -72,7 +72,7 @@ RSpec.describe IcAgent::CertifiedIdentity do
     expect { described_class.new(*args.take(2), sender_info: args.last, root_key: root) }.to raise_error(IcAgent::VerificationError)
   end
   # Reissue the sender proof under a separate synthetic subnet key.
-  def delegated_info(kind)
+  def delegated_info(kind, age: 0)
     info = vector.last
     proof = IcAgent::Certification.decode(info.fetch('sig')).value
     leaf = IcAgent::Certification.decode(proof.fetch('certificate')).value
@@ -81,7 +81,7 @@ RSpec.describe IcAgent::CertifiedIdentity do
     ranges = IcAgent::CBOR.encode([[info['signer'], info['signer']]])
     fields = [1, [2, 'canister_ranges'.b, [3, ranges]], [2, 'public_key'.b, [3, key]]]
     fields = [1, fields, [2, 'type'.b, [3, kind.b]]] if kind
-    time = LEB128.encode_unsigned(Time.now.to_i * 10**9).string.b
+    time = LEB128.encode_unsigned((Time.now.to_i - age) * 10**9).string.b
     tree = [1, [2, 'subnet'.b, [2, subnet, fields]], [2, 'time'.b, [3, time]]]
     sign = lambda do |node, secret|
       msg = IcAgent::IC_STATE_ROOT_DOMAIN_SEPARATOR + IcAgent::Certificate.reconstruct(node).unpack1('H*')
@@ -91,6 +91,23 @@ RSpec.describe IcAgent::CertifiedIdentity do
     link = { 'subnet_id' => subnet, 'certificate' => parent }
     child = leaf.merge('delegation' => link, 'signature' => sign.call(leaf.fetch('tree'), 54321))
     info.merge('sig' => CertifiedSender.tagged(proof.merge('certificate' => CertifiedSender.tagged(child))))
+  end
+
+  it 'enforces a shorter parent age on signing and relay without changing the shared identity' do
+    attrs = delegated_info('application', age: 3600)
+    signer = described_class.new(*vector.take(2), sender_info: attrs, root_key: root)
+    target = 'rrkah-fqaaa-aaaaa-aaaaq-cai'
+    strict = IcAgent::Agent.new(signer, nil, nil, 240, root, config: IcAgent::AgentConfig.new(delegation_age: 60))
+    normal = IcAgent::Agent.new(signer, nil, nil, 240, root)
+    %i[sign_query sign_update].each do |action|
+      expect { strict.public_send(action, target, 'test', 'arg'.b) }.to raise_error(IcAgent::VerificationError)
+      signed = normal.public_send(action, target, 'test', 'arg'.b)
+      inspect_method = action == :sign_query ? :inspect_signed_query : :inspect_signed_update
+      expect do
+        strict.public_send(inspect_method, signed.to_bytes, canister_id: target, method_name: 'test',
+                            sender: signer.sender.to_str, request_id: signed.request_id, argument_hash: signed.argument_hash)
+      end.to raise_error(IcAgent::VerificationError)
+    end
   end
 
   it 'requires proven application subnet attributes' do

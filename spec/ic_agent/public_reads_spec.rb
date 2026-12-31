@@ -109,6 +109,17 @@ RSpec.describe 'Pinned public queries' do
     expect { bridge.preview_withdrawal(amount: 1, recipient: '0x' + 'a' * 40) }.to raise_error(IcAgent::ProtocolError)
   end
 
+  it 'distinguishes the ckETH fee burn from the token burn and checks both ledgers' do
+    answers['withdrawal_status'] = [{ 'token_symbol' => 'ckUSDT', 'withdrawal_id' => 9, 'status' => { 'Pending' => nil } }]
+    eth = catalog.assets.fetch('ckETH')
+    expect(bridge.transfer_status(operation: :withdrawal, block_index: 9))
+      .to include(id_ledger: eth.details.fetch('ledger'), ledger: row.fetch('ledger'), id_kind: :burn_index)
+    answers['get_minter_info']['cketh_ledger_id'] = []
+    [bridge, catalog.bridges.for_asset(eth)].each do |reader|
+      expect { reader.transfer_status(operation: :withdrawal, block_index: 9) }.to raise_error(IcAgent::VerificationError, /ckETH/)
+    end
+  end
+
   it 'binds the shared Ethereum withdrawal ID to the selected asset' do
     detail = { 'token_symbol' => 'ckUSDT', 'withdrawal_id' => 9 }
     answers['withdrawal_status'] = [detail]

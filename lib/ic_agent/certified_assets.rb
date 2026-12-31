@@ -119,9 +119,17 @@ module IcAgent
         pin = module_sha256.dup.freeze
         reader = agent.send(:operation_copy)
         reader.identity = Identity.anonymous
-        raise VerificationError unless SystemState.canister_module_hash(reader, id) == pin
-        did = SystemState.canister_metadata(reader, id, 'candid:service')
-        raise VerificationError unless did && SystemState.canister_module_hash(reader, id) == pin
+        # Verify both pins against the same certified state, even across upgrades.
+        prefix = ['canister', Principal.from_str(id).bytes]
+        paths = [prefix + ['module_hash'], prefix + ['metadata', 'candid:service']]
+        certificate = reader.read_state_raw(id, paths)
+        digest, did = paths.map do |path|
+          status, bytes = Certificate.lookup_result(path, certificate)
+          raise VerificationError unless status == :found && bytes.is_a?(String) && bytes.encoding == Encoding::BINARY
+
+          bytes
+        end
+        raise VerificationError unless digest.bytesize == 32 && digest.unpack1('H*') == pin
 
         new(reader, canister_id: id, profile: profile_for(did))
       end

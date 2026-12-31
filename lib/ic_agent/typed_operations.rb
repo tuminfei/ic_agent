@@ -181,7 +181,7 @@ module IcAgent
       raise ArgumentError, 'Expected request list and QueryPool' unless requests.is_a?(Array) && pool.is_a?(QueryPool)
       raise ArgumentError, 'Expected built-in Agent' unless @agent.instance_of?(Agent) && @agent.method(:query_raw).owner == Agent
 
-      opts = TypedCall.validate(options) || CallOptions.new
+      opts = TypedCall.validate(options) || @agent.send(:default_call_options, :query)
       deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + opts.timeout
       reader = @agent.send(:operation_copy)
       target = reader.send(:snapshot_target, @canister_id)

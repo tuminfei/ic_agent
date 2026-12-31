@@ -164,6 +164,20 @@ RSpec.describe IcAgent::Standards::Management do
     end
   end
 
+  it 'requires an opaque canister target in the IC size range' do
+    ['x'.b * 30, 'x'.b * 28 + "\x02".b].each do |bytes|
+      target = IcAgent::Principal.new(bytes: bytes).to_str
+      expect { manager.schnorr_key_request(**params, canister_id: target) }.to raise_error(ArgumentError)
+      expect { manager.vetkd_key_request(name: 'k', context: ''.b, max_cycles: 1, canister_id: target) }.to raise_error(ArgumentError)
+    end
+  end
+
+  it 'keeps public key validation mandatory on the generic proxy' do
+    %i[schnorr_public_key vetkd_public_key].each do |method|
+      expect { manager.proxy_request(method, {}, max_cycles: 1) }.to raise_error(ArgumentError, /typed/)
+    end
+  end
+
   [:ed25519, :bip340secp256k1, :vetkd].each do |kind|
     [true, false].each do |valid|
       it "checks #{kind} key length valid=#{valid}" do
@@ -294,11 +308,19 @@ RSpec.describe IcAgent::CertifiedAssets::Inventory do
   let(:id) { 'rrkah-fqaaa-aaaaa-aaaaq-cai' }
   let(:pin) { '1' * 64 }
 
+  def joint_state(digest, did)
+    key = IcAgent::Principal.from_str(id).bytes
+    paths = [['canister', key, 'module_hash'], ['canister', key, 'metadata', 'candid:service']]
+    metadata = did ? [2, 'metadata'.b, [2, 'candid:service'.b, [3, did]]] : [4, 'x'.b * 32]
+    tree = [2, 'canister'.b, [2, key, [1, metadata, [2, 'module_hash'.b, [3, digest]]]]]
+    copy = agent.send(:operation_copy)
+    allow(agent).to receive(:operation_copy).and_return(copy)
+    expect(copy).to receive(:read_state_raw).once.with(id, paths).and_return(IcAgent::CBOR::Tagged.new(55_799, { 'tree' => tree }))
+  end
+
   %i[legacy static_site].each do |profile|
-    it "pins #{profile} before and after metadata discovery" do
-      expect(IcAgent::SystemState).to receive(:canister_module_hash).twice.and_return(pin)
-      expect(IcAgent::SystemState).to receive(:canister_metadata).with(anything, id, 'candid:service')
-                                                              .and_return(File.binread("lib/ic_agent/assets/#{profile}.did"))
+    it "pins #{profile} in a single state read" do
+      joint_state([pin].pack('H*'), File.binread("lib/ic_agent/assets/#{profile}.did"))
       reader = described_class.discover(agent, canister_id: id, module_sha256: pin)
       digest = Digest::SHA256.digest('hello')
       encoding = if profile == :legacy
@@ -316,15 +338,13 @@ RSpec.describe IcAgent::CertifiedAssets::Inventory do
     end
   end
 
-  it 'rejects a changing module between reads' do
-    allow(IcAgent::SystemState).to receive(:canister_module_hash).and_return(pin, '2' * 64)
-    allow(IcAgent::SystemState).to receive(:canister_metadata).and_return('data')
+  it 'rejects a different module even with the correct DID' do
+    joint_state('x'.b * 32, File.binread('lib/ic_agent/assets/legacy.did'))
     expect { described_class.discover(agent, canister_id: id, module_sha256: pin) }.to raise_error(IcAgent::VerificationError)
   end
 
-  it 'refuses missing certified metadata' do
-    allow(IcAgent::SystemState).to receive(:canister_module_hash).and_return(pin)
-    allow(IcAgent::SystemState).to receive(:canister_metadata).and_return(nil)
+  it 'refuses pruned certified metadata' do
+    joint_state([pin].pack('H*'), nil)
     expect { described_class.discover(agent, canister_id: id, module_sha256: pin) }.to raise_error(IcAgent::VerificationError)
   end
 
@@ -366,6 +386,72 @@ RSpec.describe IcAgent::Agent do
     terminal = agent.send(:terminal_result, 'rejected', {}, 'req')
     expect { agent.send(:update_result, terminal, 'req', nil) }.to raise_error(IcAgent::RejectError) do |e|
       expect([e.request_id, e.error_code, e.source, e.phase]).to eq(%w[req IC0503] + %i[certified update])
+    end
+  end
+end
+
+RSpec.describe 'Configured public call budgets' do
+  let(:target) { 'ryjl3-tyaaa-aaaaa-aaaba-cai' }
+  let(:sender) { IcAgent::Identity.new }
+  let(:transport) { Object.new }
+  let(:config) { IcAgent::AgentConfig.new(query_timeout: 2, update_timeout: 3) }
+  let(:agent) { IcAgent::Agent.new(sender, IcAgent::Client.new(transport: transport), config: config) }
+  let(:actor) { IcAgent::Actor.new(agent, target, 'service : { lookup : () -> (nat) query; save : (nat) -> () }') }
+
+  it 'counts encoding before dispatching a typed update' do
+    observer = ->(event) { sleep 0.02 if event[:phase] == :encode }
+    policy = IcAgent::AgentConfig.new(update_timeout: 0.01, observer: observer)
+    writer = IcAgent::Agent.new(sender, IcAgent::Client.new(transport: transport), config: policy)
+    service = IcAgent::Actor.new(writer, target, 'service : { save : (nat) -> () }')
+    expect(transport).not_to receive(:request)
+    expect { service.save(1) }.to raise_error(IcAgent::TimeoutError, /before dispatch/)
+  end
+
+  it 'passes the same query policy to raw, typed and batched async calls while allowing overrides' do
+    pool = IcAgent::QueryPool.new(concurrency: 1)
+    budgets = []
+    allow(pool).to receive(:schedule) do |options|
+      budgets << options.timeout
+      double(value: [1])
+    end
+    agent.query_async(target, 'lookup', '4449444c0000', pool: pool)
+    actor.query_async(:lookup, pool: pool)
+    actor.query_many([[:lookup]], pool: pool)
+    actor.query_many([[:lookup]], pool: pool, options: IcAgent::CallOptions.new(timeout: 9))
+    expect(budgets.take(3)).to all(be_between(1, 2))
+    expect(budgets.fetch(3)).to be_between(8, 9)
+  ensure
+    pool&.close
+  end
+
+  %i[query update status].each do |kind|
+    it "retains bounded HTTP metadata on signed #{kind} relay" do
+      transport.define_singleton_method(:request) do |_, _, **opts|
+        raise 'Missing read budget' if kind != :update && !opts.fetch(:read_timeout).between?(0, 2)
+        IcAgent::HttpTransport::Response.new(503, {}, 'private'.b)
+      end
+      options = { canister_id: target, sender: sender.sender.to_str }
+      if kind == :status
+        id = 'a'.b * 32
+        signed = agent.sign_request_status(target, id)
+      else
+        signed = agent.public_send(:"sign_#{kind}", target, 'lookup', 'arg'.b)
+        id = signed.request_id
+        options.merge!(method_name: 'lookup', argument_hash: signed.argument_hash)
+      end
+      options[:request_id] = id
+      Dir.mktmpdir do |dir|
+        expect do
+          case kind
+          when :query then agent.query_signed(signed.to_bytes, **options)
+          when :status then agent.request_status_signed(signed.to_bytes, **options)
+          when :update then agent.submit_signed_update(signed.to_bytes, checkpoint: File.join(dir, 'record'), **options)
+          end
+        end.to raise_error(IcAgent::Error) do |error|
+          expect([error.http_status, error.phase, error.request_id]).to eq([503, kind == :update ? :submit : :read, id])
+          expect(error.message).not_to include('private')
+        end
+      end
     end
   end
 end

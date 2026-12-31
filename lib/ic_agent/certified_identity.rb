@@ -3,7 +3,8 @@
 module IcAgent
   # A read_state envelope carries the delegation but no sender attributes.
   class CanisterDelegation < DelegateIdentity
-    def initialize(identity, delegation, root_key:)
+    def initialize(identity, delegation, root_key:, delegation_age: 14 * 86_400)
+      @delegation_age = delegation_age
       @trust = root_key.b.freeze
       super(identity, delegation)
     end
@@ -35,7 +36,7 @@ module IcAgent
       tree = Certificate.tree(signed)
       Witness.validate(tree, 0)
       cert = Certification.decode(signed.value.fetch('certificate'), max_items: 16_384)
-      Certification.new(@trust).certified_data!(cert, Principal.new(bytes: signer), Certificate.reconstruct(tree))
+      Certification.new(@trust, delegation_age: @delegation_age).certified_data!(cert, Principal.new(bytes: signer), Certificate.reconstruct(tree))
       if (link = Certificate.delegation(cert))
         parent = Certification.decode(link.fetch('certificate'), max_items: 16_384)
         status, kind = Certificate.lookup_result(['subnet', link.fetch('subnet_id'), 'type'], parent)
@@ -51,14 +52,14 @@ module IcAgent
 
   # Experimental. Only the first delegation may use a canister key.
   class CertifiedIdentity < CanisterDelegation
-    def initialize(identity, delegation, sender_info:, root_key: IcAgent::IC_ROOT_KEY)
+    def initialize(identity, delegation, sender_info:, root_key: IcAgent::IC_ROOT_KEY, delegation_age: 14 * 86_400)
       invalid! unless sender_info.is_a?(Hash) && sender_info.keys.sort == %w[info sig signer]
       @attributes = sender_info.transform_values do |value|
         invalid! unless value.is_a?(String) && value.encoding == Encoding::BINARY && value.bytesize <= 1 << 20
         value.dup.freeze
       end.freeze
       invalid! unless @attributes['info'].bytesize <= 8192
-      super(identity, delegation, root_key: root_key)
+      super(identity, delegation, root_key: root_key, delegation_age: delegation_age)
       check_expiration!
       verify_attributes!
     rescue StandardError
@@ -81,6 +82,15 @@ module IcAgent
     end
 
     private
+
+    # Keep a shared identity immutable. A caller can tighten its policy only.
+    def with_delegation_age(age)
+      return self if age >= @delegation_age
+
+      copy = dup
+      copy.instance_variable_set(:@delegation_age, age)
+      copy.freeze
+    end
 
     def verify_attributes!
       proof!(@der_pubkey, "\x0eic-sender-info".b + @attributes['info'], @attributes['sig'])

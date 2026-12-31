@@ -250,7 +250,7 @@ module IcAgent
     protected :schedule_candid, :enqueue_candid
 
     def query_async(canister_id, method_name, arg, return_type = nil, effective_canister_id = nil,
-                    pool:, options: CallOptions.new)
+                    pool:, options: default_call_options(:query))
       raise ArgumentError, 'Expected QueryPool and CallOptions' unless pool.is_a?(QueryPool) && options.is_a?(CallOptions)
 
       reader = operation_copy

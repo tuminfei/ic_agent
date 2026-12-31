@@ -173,7 +173,7 @@ module IcAgent
       when :update_raw
         return run_update(id, name, bytes, returns, route) unless timeout || cancelled
 
-        timeout ||= DEFAULT_POLL_TIMEOUT_SECS
+        timeout ||= configured_timeout(:update) || DEFAULT_POLL_TIMEOUT_SECS
         deadline = monotonic + timeout
         receipt = run_submission(id, name, bytes, returns, route, timeout, true, cancelled)
         remaining = deadline - monotonic
@@ -406,10 +406,21 @@ module IcAgent
       Certification.new(@root_key, native_bls: @native_bls, delegation_age: delegation_age)
     end
 
-    def default_call_options(operation)
-      return CallOptions.new unless @config
+    def signing_identity
+      identity = @identity
+      return identity unless @config && identity.is_a?(CertifiedIdentity)
 
-      CallOptions.new(timeout: operation == :query ? @config.query_timeout : @config.update_timeout)
+      identity.send(:with_delegation_age, delegation_age)
+    end
+
+    def configured_timeout(operation)
+      return unless @config
+
+      operation == :query ? @config.query_timeout : @config.update_timeout
+    end
+
+    def default_call_options(operation)
+      CallOptions.new(timeout: configured_timeout(operation) || DEFAULT_POLL_TIMEOUT_SECS)
     end
 
     def delegation_age
@@ -433,6 +444,15 @@ module IcAgent
     end
     protected :run_bytes
 
+    def relay_diagnostics(error)
+      return {} unless error.is_a?(Error)
+
+      status = error.http_status
+      return {} unless status.is_a?(Integer) && status.between?(100, 599) && %i[read submit].include?(error.phase)
+
+      { http_status: status, phase: error.phase }
+    end
+
     def client_read(kind, target, data)
       @query_budget&.call
       options = @query_budget && @client.is_a?(Client) && @client.method(kind).owner == Client ? { budget: @query_budget } : {}
@@ -442,7 +462,7 @@ module IcAgent
         raise unless @signed_relay
 
         error = e.is_a?(TimeoutError) ? TimeoutError : TransportError
-        raise error.new('Signed query transport failed', cause_class: e.class), cause: nil
+        raise error.new('Signed query transport failed', cause_class: e.class, **relay_diagnostics(e)), cause: nil
       end
       @query_budget&.call
       result
