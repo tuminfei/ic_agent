@@ -179,3 +179,15 @@ query with nonce, request-status read and update. Ruby parses and checks
 each envelope. Python independently re-derives the request ID and signs
 the exact content through icp-py-core. The harness compares public keys
 and signatures in memory. Never persist the transient inputs or stderr.
+
+### 1.15 baseline (f32ec08)
+
+Replay the portable commands above with Rust ic-agent 0.51.0
+([crate](https://static.crates.io/crates/ic-agent/ic-agent-0.51.0.crate),
+SHA-256 `18fcd1e23bb72f99d23c5bc43b92118b9254b04586e857ac17aed2685d8c8617`)
+and [icp-py-core 2.3.1](https://pypi.org/project/icp-py-core/2.3.1/)
+(sdist SHA-256 `b9148fb5f23923eeacfee638426d6baf207b32225b0dbfac2b01893f1ca87dfd`).
+Keep signed vectors separate from portable Candid results. Compare against
+the checked-in JSON without rewriting it. The Wasm section tests use
+synthetic framing for [0.72.0](https://docs.internetcomputer.org/references/ic-interface-spec/changelog/)
+and do not establish replica acceptance.

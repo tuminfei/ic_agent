@@ -1,12 +1,12 @@
 # Ruby SDK examples
 
 Start with the [SDK guide](../docs/sdk-guide.md) or return to the [project README](../README.md).
-Run commands from the v1.14.0 development checkout with CRuby 3.4 or later and the frozen bundle.
+Run commands from the v1.15.0 development checkout with CRuby 3.4 or later and the frozen bundle.
 No wallets, private keys, model downloads or production credentials are needed.
 
 ## Offline
 
-Run all 87 offline examples with `bundle exec ruby test/examples.rb`. For one example use
+Run all 107 offline examples with `bundle exec ruby test/examples.rb`. For one example use
 `bundle exec ruby examples/offline/candid.rb`, replacing the path as needed.
 Each script checks its result before printing it. None sends requests.
 
@@ -187,3 +187,17 @@ All ten examples run offline. Provider and bridge responses are synthetic.
 - [Vetkd public plan](offline/vetkd_public_plan.rb)
 - [Generated async](offline/generated_async.rb)
 - [Rpc providers](offline/rpc_providers.rb)
+
+
+## New in 1.15.0
+
+All 20 additions use synthetic data or local operations. Choose an example
+under `offline/` and run it with `bundle exec ruby examples/offline/NAME.rb`.
+
+- Transport and actors — `response_limit`, `bounded_pool`, `oversize_update`, `compiled_actor`.
+- Update recovery — `durable_receipt`, `duplicate_job`, `recovery_rollback`.
+- Discovery and wallets — `icrc10_discovery`, `wallet_scope`, `wallet_revoke`.
+- Model sessions — `ai_capabilities`, `ai_resume`, `ai_revision`, `ai_pending`, `nested_output`, `ai_tool_policy`.
+- Assets and RPC — `erc20_binding`, `ledger_standards`, `strict_rpc_budget`, `asset_tempfile`.
+
+The separate 13 loopback examples require the pinned PocketIC binary.

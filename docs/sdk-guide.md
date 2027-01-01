@@ -12,11 +12,11 @@ and a status check fit together.
 
 ## Install
 
-Use CRuby 3.4 or later. The examples target [ic_agent 1.12.0](#working-with-1120). For a Bundler application, add the gem to your
+Use CRuby 3.4 or later. Use the published [1.14.0 release](#working-with-1140) or a checkout for [1.15.0 development](#working-with-1150). For a Bundler application, add the gem to your
 Gemfile and run `bundle install`.
 
 ```ruby
-gem 'ic_agent', '1.12.0'
+gem 'ic_agent', '1.14.0'
 ```
 
 To work from a local checkout, replace the Gemfile entry above, adjusting
@@ -1396,3 +1396,113 @@ proxy builder rejects them. Explicit targets must be opaque canister
 principals. Check subnet key availability independently. Decode an
 authorized proxy reply with `decode_proxy(plan, bytes)`. No signature,
 key derivation or paid call is submitted by a plan.
+
+## Working with 1.15.0
+
+### Limit a response before decoding
+
+```ruby
+config = IcAgent::AgentConfig.new(max_response_bytes: 8 << 20)
+config.open(identity) do |agent|
+  # Call your actors here. The pool closes when this block exits.
+end
+```
+
+The default limit is nil for compatibility. The built-in transports count
+bytes delivered by Net::HTTP, including inflated gzip data. This bounds
+the accumulated body per exchange. Keep separate aggregate, time and
+decoder budgets. A custom transport must implement its own limit. With a
+non-streaming injected Faraday adapter the check happens after buffering.
+Reads raise `IcAgent::ResponseLimitError`. An oversized update response
+can follow a successful submission. Reconcile its original request ID.
+
+### Recover a typed update across processes
+
+Prepare a private directory (0700) on a local filesystem supporting hard
+links, advisory locks and fsync. Use a stable, unique business operation
+ID, a dedicated 32-byte secret from your key store and an explicit network.
+Keep the directory and secret outside the project.
+
+```ruby
+store = IcAgent::FileRecovery.new(
+  directory: private_dir, operation: order_id, network: 'ic', key: recovery_key
+)
+receipt = actor.submit_update(:put, 7, recovery_store: store)
+```
+
+On restart, rebuild the same actor and store, then reconcile separately.
+
+```ruby
+store.reconcile(actor, :put, clear: true) do |pending|
+  values = pending.wait(timeout: 30)
+  commit_result_once(order_id, values) # application transaction
+end
+```
+
+The file contains a request ID and authenticator. Its existence alone
+cannot establish dispatch. A crash before transmission can leave an
+unresolved record. Never auto-resubmit. If cancellation or expiry interrupts
+persistence before dispatch, inspect the timeout's `request_id` and
+`phase == :before_submit`. FileRecovery attempts to remove only its own
+unsent file. Check for a surviving file and cleanup errors (`cause_class`).
+Custom stores own their cleanup. Never infer a safe retry from a timeout. The default `clear: false` keeps
+the file. Only use `clear: true` if your block raises until a terminal result
+has been committed. Removing the file permits reuse of the name. Retain
+your own durable idempotency record. A custom store implements
+`persist(context, request_id)` and must raise if persistence fails.
+Keep request identifiers and recovery material out of logs.
+
+### Verify large site downloads
+
+```ruby
+gateway.download_to('/downloads/data.bin', io: destination,
+                    storage: :tempfile, max_bytes: 64 << 20, max_calls: 64)
+```
+
+The optional temporary file holds verified ranges until the complete hash
+matches. Only then does copying to the destination begin. Write to a
+temporary destination and rename after success if a partial destination
+write would be harmful. Alternatively, use `gateway.download_file(path, destination: target)`
+for atomic publication in a trusted, application-controlled directory on a
+local filesystem. The SDK checks the staged length and SHA-256 before
+delivery. Prevent other writers from replacing paths during publication. An existing file requires
+explicit `overwrite: true`. The default for `download_to` remains `:memory`.
+
+### Discover capabilities
+
+```ruby
+standards = IcAgent::Standards.discover(agent, canister_id)
+grant_message = signer_call.request_permissions
+```
+
+Treat ICRC-10 metadata as advisory. Never follow its URLs automatically.
+Bind the ICRC-25 exchange to the expected wallet and origin in your app.
+After permission is granted, request fresh permissions with
+`signer_call.permissions`. Only the latest query ID is valid. Requesting a grant
+invalidates it. Building a call consumes it even across distinct approvals.
+Approval is still required for the exact action.
+Close pending approvals on disconnect. No wallet transport is installed.
+
+### Suspend an AI session
+
+```ruby
+directory = IcAgent::PublicCanisters.new(agent, network: :ic)
+client = IcAgent::AI::Client.new(directory, models: { model => [:chat, :structured] })
+session = IcAgent::AI::Session.new(client, model: model, max_cycles: 100, max_turns: 3)
+context = { agent: agent, key: session_key, revision: revision }
+snapshot = session.export_state(**context)
+resumed = IcAgent::AI::Session.restore(client, snapshot: snapshot, model: model,
+                                       max_cycles: 100, **context)
+```
+
+Use a verified non-anonymous agent and an independent 32-byte secret.
+The application supplies model capabilities. Export closes the session
+and refuses pending replies and unfinished tools. Snapshots authenticate
+plaintext conversation history. Protect them as sensitive data. Store and
+consume each unique revision transactionally to prevent rollback or replay.
+The caller's ceiling cannot be lower than the saved remaining budget.
+Restoring does not extend expiry. Enforce spending at the application proxy.
+
+Use `schema: { 'items' => [{ 'name' => :string }] }` for a bounded list
+of records with `IcAgent::AI.structured_output`. Validate all tool arguments
+and independently authorize every side effect.

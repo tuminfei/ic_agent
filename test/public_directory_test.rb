@@ -15,6 +15,10 @@ Dir.mktmpdir do |dir|
     abort out unless status.exitstatus == (expected.zero? ? 0 : 1) && JSON.parse(out)['changes'].size == expected
   end
   check.call(0)
+  original = data.fetch('test_deployments')
+  data['test_deployments'] = {}
+  check.call(original.size)
+  data['test_deployments'] = original
   assets = data['categories']['assets'].values.flatten
   abort unless assets.size == 18 && assets.count { |a| a['erc20_contract'] } == 12
   assets.first['ledger'] = 'changed'

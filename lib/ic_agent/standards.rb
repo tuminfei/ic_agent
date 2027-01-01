@@ -4,6 +4,22 @@ require_relative 'interfaces'
 
 module IcAgent
   module Standards
+    # ICRC-10 self-description only. Never dereference returned URLs.
+    def self.discover(agent, canister_id)
+      id = Principal.from_str(canister_id).to_str
+      rows = Interface.new('ledger').invoke(agent, id, 'icrc10_supported_standards', read_only: true)
+      raise ProtocolError unless rows.is_a?(Array) && rows.length <= 256
+
+      rows.map do |row|
+        raise ProtocolError unless row.is_a?(Hash)
+        name, url = row.values_at('name', 'url')
+        raise ProtocolError unless name.is_a?(String) && name.bytesize.between?(1, 128) &&
+                                   url.is_a?(String) && url.bytesize.between?(1, 2048)
+
+        { 'name' => name.dup.freeze, 'url' => url.dup.freeze }.freeze
+      end.freeze
+    end
+
     class Account
       attr_reader :owner, :subaccount
 

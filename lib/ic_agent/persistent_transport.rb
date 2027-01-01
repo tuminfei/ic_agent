@@ -8,7 +8,8 @@ require_relative 'instrumentation'
 module IcAgent
   # Opt-in pool for a single origin. Each slot is owned by one request at a time.
   class PersistentTransport
-    def initialize(url, size: 4, open_timeout: 30, read_timeout: 120, observer: nil)
+    def initialize(url, size: 4, open_timeout: 30, read_timeout: 120, observer: nil, max_response_bytes: nil)
+      @limit = HttpTransport::Body.validate(max_response_bytes)
       @observer = observer
       @origin = URI.parse(url)
       unless @origin.is_a?(URI::HTTP) && @origin.host && ['', '/'].include?(@origin.path) &&
@@ -37,8 +38,15 @@ module IcAgent
       http.read_timeout = read_timeout
       http.write_timeout = read_timeout
       before_send&.call
-      result = http.request(message)
-      response = HttpTransport::Response.new(result.code.to_i, result.each_header.to_h, result.body.to_s.b)
+      if @limit
+        buffer = HttpTransport::Body.new(@limit)
+        result = http.request(message) { |res| res.read_body { |chunk| buffer.append(chunk) } }
+        bytes = buffer.bytes
+      else
+        result = http.request(message)
+        bytes = result.body.to_s.b
+      end
+      response = HttpTransport::Response.new(result.code.to_i, result.each_header.to_h, bytes)
       slot << http
       response
     rescue Timeout::Error => e

@@ -22,6 +22,8 @@ module IcAgent
   end
   class DecodeError < ProtocolError
   end
+  class ResponseLimitError < TransportError
+  end
   class TransportError < AgentError
   end
   class TimeoutError < TransportError
@@ -45,12 +47,12 @@ module IcAgent
       attr_reader headers: Hash[String, String]
       attr_reader body: String
     end
-    def initialize: (String url, ?open_timeout: Numeric, ?read_timeout: Numeric, ?connection: untyped) -> void
+    def initialize: (String url, ?open_timeout: Numeric, ?read_timeout: Numeric, ?connection: untyped, ?max_response_bytes: Integer?) -> void
     def request: (Symbol method, String path, ?body: String?, ?read_timeout: Numeric) -> Response
   end
 
   class PersistentTransport
-    def initialize: (String, ?size: Integer, ?open_timeout: Numeric, ?read_timeout: Numeric, ?observer: observer?) -> void
+    def initialize: (String, ?size: Integer, ?open_timeout: Numeric, ?read_timeout: Numeric, ?observer: observer?, ?max_response_bytes: Integer?) -> void
     def request: (Symbol, String, ?body: String?, ?read_timeout: Numeric) ?{ () -> void } -> HttpTransport::Response
     def close: () -> void
   end
@@ -65,7 +67,7 @@ module IcAgent
   end
 
   class Client
-    def initialize: (?String url, ?open_timeout: Numeric, ?read_timeout: Numeric, ?read_retries: Integer, ?transport: (HttpTransport | PersistentTransport | RouteProvider)?, ?observer: observer?) -> void
+    def initialize: (?String url, ?open_timeout: Numeric, ?read_timeout: Numeric, ?read_retries: Integer, ?transport: (HttpTransport | PersistentTransport | RouteProvider)?, ?observer: observer?, ?max_response_bytes: Integer?) -> void
     def query: (String | Principal | Subnet canister_id, String data, ?budget: (^() -> Numeric?)?) -> String
     def submit: (String | Subnet, String, String) ?{ () -> void } -> HttpTransport::Response
     def call: (String canister_id, String req_id, String data) -> String
@@ -251,7 +253,17 @@ module IcAgent
     def invoke: (Agent, String, String | Symbol, *untyped, ?route: String | Subnet, ?read_only: bool) -> untyped
   end
 
+  interface _RecoveryStore
+    def persist: (String, String) -> untyped
+  end
+  class FileRecovery
+    def initialize: (directory: String, operation: String, network: String, key: String) -> void
+    def persist: (String, String) -> nil
+    def inspect: () -> String
+    def reconcile: [A] (Canister, String | Symbol, ?clear: bool) { (TypedReceipt) -> A } -> A
+  end
   module Standards
+    def self.discover: (Agent, String) -> Array[Hash[String, String]]
     class Account
       attr_reader owner: String
       attr_reader subaccount: String?
@@ -662,7 +674,7 @@ end
 
 module IcAgent
   class Canister
-    def submit_update: (String | Symbol, *untyped, ?options: CallOptions?) -> TypedReceipt
+    def submit_update: (String | Symbol, *untyped, ?options: CallOptions?, ?recovery_store: _RecoveryStore?) -> TypedReceipt
     def restore_update: (String | Symbol, record: String, key: String) -> TypedReceipt
     def resume_update: (String | Symbol, request_id: String) -> TypedReceipt
     def query_many: (Array[Array[untyped]], pool: QueryPool, ?options: CallOptions?) -> Array[QueryBatch::Result]
@@ -831,7 +843,8 @@ module IcAgent
   end
   module AI
     class Client
-      def initialize: (PublicCanisters, ?tools: Hash[String, Array[String]]) -> void
+      def capabilities: (String) -> Array[Symbol]?
+      def initialize: (PublicCanisters, ?tools: Hash[String, Array[String]], ?models: Hash[String, Array[Symbol]]?) -> void
       def chat: (messages: Array[Hash[String, untyped]], model: String, max_cycles: Integer) -> PublicCanisters::ProxyRequest
       def decode: (PublicCanisters::ProxyRequest, String, spent_cycles: Integer, deadline: Numeric) -> Hash[String, untyped]
     end
@@ -867,6 +880,7 @@ module IcAgent
   end
 
   class SignerCall
+    def request_permissions: () -> Hash[String, untyped]
     def initialize: (canister_id: String, sender: String, method: String, arg: String) -> void
     def call_permitted?: (Hash[String, untyped]) -> bool
     def permissions: () -> Hash[String, String]
@@ -897,6 +911,8 @@ module IcAgent
 
   module AI
     class Session
+      def export_state: (agent: Agent, key: String, revision: String) -> String
+      def self.restore: (Client, snapshot: String, agent: Agent, key: String, revision: String, model: String, max_cycles: Integer, ?timeout: Numeric) -> Session
       def tool_results: (Hash[String, String]) -> nil
       def initialize: (Client, model: String, max_turns: Integer, max_cycles: Integer, ?context_bytes: Integer, ?timeout: Numeric) -> void
       attr_reader remaining: Integer
@@ -920,7 +936,8 @@ end
 
 module IcAgent
   class HttpGateway
-    def download_to: (String, io: untyped, ?max_bytes: Integer, ?max_calls: Integer, ?timeout: Numeric) -> Integer
+    def download_file: (String, destination: String, ?overwrite: bool, ?max_bytes: Integer, ?max_calls: Integer, ?timeout: Numeric) -> Integer
+    def download_to: (String, io: untyped, ?storage: :memory | :tempfile, ?max_bytes: Integer, ?max_calls: Integer, ?timeout: Numeric) -> Integer
     def download_site: (String, ?max_bytes: Integer, ?max_calls: Integer, ?timeout: Numeric) -> String
   end
   class CertifiedAssets
@@ -966,7 +983,7 @@ module IcAgent
     def self.gather: (Array[Handle], timeout: Numeric) -> Array[Hash[Symbol, untyped]]
   end
   module AI
-    def self.structured_output: (Hash[String, untyped], schema: Hash[String, Symbol]) -> Hash[String, String | Integer | bool]
+    def self.structured_output: (Hash[String, untyped], schema: Hash[String, untyped]) -> Hash[String, untyped]
   end
 end
 module IcAgent
@@ -995,6 +1012,7 @@ end
 
 module IcAgent
   class AgentConfig
+    attr_reader max_response_bytes: Integer?
     attr_reader max_concurrency: Integer
     attr_reader per_origin: Integer
     attr_reader query_timeout: Numeric
@@ -1003,7 +1021,7 @@ module IcAgent
     attr_reader read_retries: Integer
     attr_reader strategy: Symbol
     attr_reader observer: observer?
-    def initialize: (?max_concurrency: Integer, ?per_origin: Integer, ?query_timeout: Numeric, ?update_timeout: Numeric, ?delegation_age: Integer, ?read_retries: Integer, ?strategy: Symbol, ?observer: observer?) -> void
+    def initialize: (?max_concurrency: Integer, ?per_origin: Integer, ?query_timeout: Numeric, ?update_timeout: Numeric, ?delegation_age: Integer, ?read_retries: Integer, ?strategy: Symbol, ?observer: observer?, ?max_response_bytes: Integer?) -> void
     def open: [T] (untyped, ?origins: Array[String], ?root_key: String, ?native_bls: NativeBLS?) { (Agent) -> T } -> T
     def inspect: () -> String
   end

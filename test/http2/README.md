@@ -25,3 +25,7 @@ warmup times (including first connection), CPU and allocations. The report
 returns nonzero if the throughput or p95 gate fails at either width. The
 stats pairs give requests/second and p95 seconds in SDK, HTTPX/1.1, HTTPX/2
 order. Keep control and failure probe output separately.
+
+For the optional worker compatibility smoke test, install async 2.46.0
+outside the SDK bundle and run `ruby test/http2/fiber.rb` offline.
+This exercises Fiber scheduling around a bounded worker pool only.

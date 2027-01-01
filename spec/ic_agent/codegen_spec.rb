@@ -23,6 +23,13 @@ RSpec.describe IcAgent::Codegen do
     scope.const_get(name)
   end
 
+  it 'types the recovery store on generic and method-specific submissions' do
+    generate('service : { put : () -> () }', 'Demo')
+    lines = File.readlines(File.join(@dir, 'demo.rbs')).grep(/def submit_/)
+    expect(lines.size).to eq(2)
+    expect(lines).to all(include('?recovery_store: ::IcAgent::_RecoveryStore?'))
+  end
+
   it 'preserves the explicit query helper when the service defines query_async' do
     generate('service : { query_async : () -> (nat) query; put : () -> () }', 'Demo')
     agent = IcAgent::Agent.new(IcAgent::Identity.anonymous, instance_double(IcAgent::Client))

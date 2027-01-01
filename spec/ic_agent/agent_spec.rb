@@ -43,3 +43,30 @@ describe IcAgent::Agent do
     expect { agent.read_state_raw(id, [['time']]) }.to raise_error(IcAgent::VerificationError)
   end
 end
+
+RSpec.describe 'Observed verification failures' do
+  let(:client) { instance_double(IcAgent::Client) }
+  let(:metrics) { IcAgent::Metrics.new }
+  let(:agent) { IcAgent::Agent.new(IcAgent::Identity.anonymous, client, observer: metrics) }
+  let(:id) { '2vxsx-fae' }
+
+  it 'records rejected proofs without changing verification' do
+    cert = "\xd9\xd9\xf7".b + IcAgent::CBOR.encode({ 'tree' => [0] })
+    body = "\xd9\xd9\xf7".b + IcAgent::CBOR.encode({ 'certificate' => cert })
+    allow(client).to receive(:read_state).and_return(body)
+    allow(agent).to receive(:verify).and_raise(IcAgent::VerificationError)
+    expect { agent.read_state_raw(id, [['time']]) }.to raise_error(IcAgent::VerificationError)
+    expect(metrics.snapshot.fetch(:verify_state)[:failed]).to eq(1)
+    expect(metrics.snapshot.fetch(:sign)[:count]).to eq(1)
+  end
+
+  it 'retains query verification errors when measuring signatures' do
+    allow(client).to receive(:query).and_return("\xd9\xd9\xf7".b + IcAgent::CBOR.encode({ 'signatures' => [] }))
+    allow(agent).to receive(:read_state_raw).and_return({})
+    allow(agent).to receive(:certification).and_return(double.tap { |verifier|
+      allow(verifier).to receive(:verify_query!).and_raise(IcAgent::VerificationError)
+    })
+    expect { agent.query_raw(id, 'get', '4449444c0000') }.to raise_error(IcAgent::VerificationError)
+    expect(metrics.snapshot.fetch(:verify_query)[:failed]).to eq(1)
+  end
+end

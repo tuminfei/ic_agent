@@ -253,12 +253,20 @@ module IcAgent
         ensure
           Instrumentation.emit(@observer, :auth_read, start, !cert.nil?) if start
         end
-        Instrumentation.measure(@observer, :verify_query) do
+        if @observer
+          Instrumentation.measure(@observer, :verify_query) do
+            certification.verify_query!(response, req_id, cert, query_canister_id)
+          end
+        else
           certification.verify_query!(response, req_id, cert, query_canister_id)
         end
       end
       @query_budget&.call
-      value = Instrumentation.measure(@observer, :decode) { query_result(response, req_id, return_type) }
+      value = if @observer
+        Instrumentation.measure(@observer, :decode) { query_result(response, req_id, return_type) }
+      else
+        query_result(response, req_id, return_type)
+      end
       @query_budget&.call
       value
     end
@@ -478,7 +486,11 @@ module IcAgent
 
     def verify_certificate(cert, canister_id)
       valid = begin
-        Instrumentation.measure(@observer, :verify_state) { verify(cert, canister_id) }
+        if @observer
+          Instrumentation.measure(@observer, :verify_state) { verify(cert, canister_id) }
+        else
+          verify(cert, canister_id)
+        end
       rescue StandardError => e
         raise VerificationError.new('Certificate verification failed', cause_class: e.class), cause: nil
       end

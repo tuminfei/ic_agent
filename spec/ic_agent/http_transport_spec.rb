@@ -209,3 +209,34 @@ RSpec.describe IcAgent::PersistentTransport do
     expect { described_class.new('https://example.invalid', size: 0) }.to raise_error(ArgumentError)
   end
 end
+
+RSpec.describe 'Pooled HTTP response limits' do
+  let(:pool) { IcAgent::PersistentTransport.new('https://example.invalid', size: 1, max_response_bytes: 3) }
+  let(:http) { double(started?: true, finish: nil, :read_timeout= => nil, :write_timeout= => nil) }
+  let(:response) { double(code: '200', each_header: {}.each) }
+
+  before do
+    allow(pool).to receive(:connect).and_return(http)
+    allow(http).to receive(:request).and_yield(response).and_return(response)
+  end
+
+  after { pool.close }
+
+  it 'keeps exact-size chunks binary' do
+    allow(response).to receive(:read_body).and_yield("a\xff".b).and_yield('b')
+    expect(pool.request(:get, '/').body).to eq("a\xffb".b)
+  end
+
+  it 'discards a connection at the first oversized chunk and releases the slot' do
+    expect(http).to receive(:finish).twice
+    allow(response).to receive(:read_body).and_yield('abc').and_yield('d')
+    expect { pool.request(:get, '/') }.to raise_error(IcAgent::ResponseLimitError)
+    allow(response).to receive(:read_body).and_yield('ok')
+    expect(pool.request(:get, '/').body).to eq('ok')
+  end
+
+  it 'handles a stalled read as a transport timeout' do
+    allow(response).to receive(:read_body).and_raise(Net::ReadTimeout)
+    expect { pool.request(:get, '/') }.to raise_error(IcAgent::TimeoutError)
+  end
+end

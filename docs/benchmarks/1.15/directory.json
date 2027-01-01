@@ -1,0 +1,30 @@
+{
+  "source": "https://docs.internetcomputer.org/references/chain-key-canister-ids/",
+  "sha256": "ca6ad36ecbaf5d7d0ed0c5ce86eb3d3dc057f7430e3737a225fe76792aa458bf",
+  "ckerc20": {
+    "ckBAT": "unlisted",
+    "ckEURC": "matched",
+    "ckLINK": "matched",
+    "ckOCT": "matched",
+    "ckPEPE": "matched",
+    "ckSHIB": "matched",
+    "ckUNI": "matched",
+    "ckUSDC": "matched",
+    "ckUSDT": "matched",
+    "ckWBTC": "matched",
+    "ckWSTETH": "matched",
+    "ckXAUT": "matched"
+  },
+  "chain_key": {
+    "ckBTC": "matched",
+    "ckETH": "matched",
+    "ckDOGE": "matched",
+    "ckSOL": "matched"
+  },
+  "test_symbols": [
+    "ckSepoliaUSDC",
+    "ckSepoliaLINK",
+    "ckSepoliaPEPE"
+  ],
+  "extra": []
+}

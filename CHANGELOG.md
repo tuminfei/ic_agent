@@ -1,6 +1,16 @@
 # Changes
 
-## 1.14.0 (unreleased)
+## 1.15.0 (unreleased)
+
+- Add optional response limits, durable typed update records and verified
+  downloads backed by private temporary files.
+- Coalesce concurrent DID compilation, bypass inactive measurements,
+  simplify single-origin selection and compact Ledger blob storage.
+- Add ICRC-10 discovery, ICRC-25 permission requests, model capabilities,
+  bounded nested JSON output and authenticated AI session snapshots.
+- Keep HTTP/2 experimental. See [measurements](docs/v1.15-evidence.md).
+
+## 1.14.0
 
 - Add block-scoped AgentConfig, async code generation and optional error
   diagnostics. Consume wallet approvals on denial.

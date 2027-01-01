@@ -5,23 +5,31 @@ require_relative 'typed_call'
 
 module IcAgent
   class Canister
-    # At most 1 MiB of source (32 entries, 32 KiB each). No agent,
-    # metadata lookup, request, credential or invocation state is shared.
+    # Bound source weight separately from count. Striped locks prevent
+    # duplicate compilation without holding the eviction lock during parsing.
     TABLES = {}
     TABLE_LOCK = Mutex.new
-    private_constant :TABLES, :TABLE_LOCK
+    COMPILE_LOCKS = Array.new(16) { Mutex.new }.freeze
+    private_constant :TABLES, :TABLE_LOCK, :COMPILE_LOCKS
 
     def self.compiled_table(source, digest)
-      return Ast::Compiler.compile(source) if source.bytesize > 32_768
+      return Ast::Compiler.compile(source) if source.bytesize > 256 * 1024
 
       key = [digest, source.encoding]
       hit = TABLE_LOCK.synchronize { TABLES[key] }
-      return hit if hit
+      return hit.first if hit
 
-      table = Ractor.make_shareable(Ast::Compiler.compile(source))
-      TABLE_LOCK.synchronize do
-        TABLES.shift if TABLES.size >= 32 && !TABLES.key?(key)
-        TABLES[key] ||= table
+      COMPILE_LOCKS[digest.hex % COMPILE_LOCKS.size].synchronize do
+        hit = TABLE_LOCK.synchronize { TABLES[key] }
+        return hit.first if hit
+
+        table = Ractor.make_shareable(Ast::Compiler.compile(source))
+        TABLE_LOCK.synchronize do
+          weight = TABLES.values.sum(&:last) + source.bytesize
+          weight -= TABLES.shift.last.last while TABLES.size >= 32 || weight > 1 << 20
+          TABLES[key] = [table, source.bytesize].freeze
+        end
+        table
       end
     end
     private_class_method :compiled_table

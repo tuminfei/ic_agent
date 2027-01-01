@@ -208,3 +208,9 @@ The harness checks compressed SHA-256 before installation and certified
 module hash after decompression. Only disposable canisters receive
 uploads. The Ruby client discovers the certified DID, checks a trusted
 manifest, and verifies a complete site response and two ranges.
+
+Run `IC_DURABLE=1 bundle exec rake test:integration` separately from other
+recovery modes. A child process exits immediately after receiving the
+gateway response. The parent restores the receipt and checks the counter.
+Use `bundle exec ruby test/response_loopback.rb` on isolated loopback
+to verify fixed, chunked and inflated response limits.

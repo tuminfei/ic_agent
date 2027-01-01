@@ -4,7 +4,16 @@ module IcAgent
   module AI
     # Builds v1_chat inputs for a caller-controlled proxy. Never executes tools.
     class Client
-      def initialize(directory, tools: {})
+      def initialize(directory, tools: {}, models: nil)
+        unless models.nil?
+          raise ArgumentError unless models.is_a?(Hash) && models.size.between?(1, 64)
+          @models = models.to_h do |name, features|
+            raise ArgumentError unless name.is_a?(String) && name.bytesize.between?(1, 128) &&
+                                       features.is_a?(Array) && features.include?(:chat) && (features - %i[chat tools structured]).empty?
+
+            [name.dup.freeze, features.uniq.freeze]
+          end.freeze
+        end
         @directory = directory
         raise ArgumentError unless tools.is_a?(Hash) && tools.size <= 16
 
@@ -16,10 +25,17 @@ module IcAgent
         end.freeze
       end
 
+      def capabilities(model)
+        @models&.fetch(model) { raise ArgumentError, 'Unknown model' }
+      end
+
       def chat(messages:, model:, max_cycles:)
         unless model.is_a?(String) && model.bytesize.between?(1, 128) && messages.is_a?(Array) && messages.size.between?(1, 64)
           raise ArgumentError, 'Invalid chat request'
         end
+        features = capabilities(model)
+        raise ArgumentError, 'Model lacks tools' if features && !@tools.empty? && !features.include?(:tools)
+
         definitions = @tools.map do |name, keys|
           fields = keys.map { |k| { 'name' => k, 'type' => 'string', 'description' => [], 'enum' => [] } }
           parameters = { 'type' => 'object', 'properties' => [fields], 'required' => [keys] }
@@ -36,6 +52,8 @@ module IcAgent
 
         message = @directory.decode_proxy(plan, bytes).fetch('message')
         ids = {}
+        raise ProtocolError unless message.fetch('tool_calls').size <= 16
+        argument_bytes = 0
         message.fetch('tool_calls').each do |call|
           id = call.fetch('id')
           raise ProtocolError, 'Invalid tool ID' unless id.bytesize.between?(1, 256) && !ids[id]
@@ -43,7 +61,12 @@ module IcAgent
           ids[id] = true
           fn = call.fetch('function')
           keys = @tools[fn.fetch('name')]
-          names = fn.fetch('arguments').map { |a| a.fetch('name') }
+          names = fn.fetch('arguments').map do |argument|
+            argument_bytes += argument.fetch('value').bytesize
+            raise ProtocolError, 'Tool argument budget exceeded' if argument_bytes > 65_536
+
+            argument.fetch('name')
+          end
           raise ProtocolError, 'Unexpected tool or parameters' unless keys && names.sort == keys.sort
         end
         raise TimeoutError unless Process.clock_gettime(Process::CLOCK_MONOTONIC) < deadline
@@ -56,6 +79,10 @@ module IcAgent
       end
 
       private
+
+      def session_agent
+        @directory.send(:session_agent) if @directory.is_a?(PublicCanisters)
+      end
 
       def valid_name?(name)
         name.is_a?(String) && name.match?(/\A[a-zA-Z_][a-zA-Z0-9_]{0,63}\z/)
@@ -79,6 +106,11 @@ module IcAgent
         raise ArgumentError unless context_bytes.is_a?(Integer) && context_bytes.between?(1, 4 << 20)
         @context_left = context_bytes
         @client = client
+        if client.is_a?(Client)
+          client.capabilities(model)
+          agent = client.send(:session_agent)
+          @session_owner = self.class.send(:owner, agent) if agent.instance_of?(Agent)
+        end
         @model = model.dup.freeze
         @limit = max_turns
         @remaining = max_cycles
@@ -181,7 +213,7 @@ end
 
 module IcAgent
   module AI
-    # Strict flat output for read-only consumers. No coercion or dispatch.
+    # Strict bounded output for read-only consumers. No coercion or dispatch.
     def self.structured_output(message, schema:)
       raise ArgumentError unless schema.is_a?(Hash) && schema.size.between?(1, 32)
       raise ProtocolError unless message.is_a?(Hash) && message['tool_calls'] == []
@@ -189,23 +221,35 @@ module IcAgent
       raise ProtocolError unless content.is_a?(Array) && content.size == 1 && content.first.is_a?(String) &&
                                  content.first.bytesize <= 65_536
 
-      data = JSON.parse(content.first, max_nesting: 2, object_class: UniqueFields)
-      raise ProtocolError unless data.is_a?(Hash) && data.size == schema.size
-      schema.each do |name, kind|
-        raise ArgumentError unless name.is_a?(String) && %i[string integer boolean].include?(kind)
-
-        value = data.fetch(name)
-        ok = case kind
-             when :string then value.is_a?(String)
-             when :integer then value.is_a?(Integer)
-             when :boolean then value.equal?(true) || value.equal?(false)
-             end
-        raise ProtocolError unless ok
-      end
+      data = JSON.parse(content.first, max_nesting: 10, object_class: UniqueFields)
+      validate_output(data, schema, 0)
       Ractor.make_shareable(data.to_h)
     rescue JSON::ParserError, KeyError
       raise ProtocolError, 'Invalid model output', cause: nil
     end
+
+    def self.validate_output(value, schema, depth)
+      raise ProtocolError if depth > 8
+      case schema
+      when Hash
+        raise ArgumentError unless schema.size.between?(1, 32)
+        raise ProtocolError unless value.is_a?(Hash) && value.size == schema.size
+
+        schema.each do |name, kind|
+          raise ArgumentError unless name.is_a?(String)
+          validate_output(value.fetch(name), kind, depth + 1)
+        end
+      when Array
+        raise ArgumentError unless schema.size == 1
+        raise ProtocolError unless value.is_a?(Array) && value.size <= 128
+        value.each { |item| validate_output(item, schema.first, depth + 1) }
+      when :string then raise ProtocolError unless value.is_a?(String)
+      when :integer then raise ProtocolError unless value.is_a?(Integer)
+      when :boolean then raise ProtocolError unless value.equal?(true) || value.equal?(false)
+      else raise ArgumentError
+      end
+    end
+    private_class_method :validate_output
 
     class UniqueFields < Hash
       def []=(key, value)
@@ -275,3 +319,5 @@ module IcAgent
     end
   end
 end
+
+require_relative 'ai_state'

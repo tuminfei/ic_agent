@@ -226,7 +226,11 @@ module IcAgent
       deadline = monotonic + options.timeout
       id = snapshot_target(target)
       effective = snapshot_target(route)
-      bytes = Instrumentation.measure(@observer, :encode) { TypedCall.encode(args).freeze }
+      bytes = if @observer
+        Instrumentation.measure(@observer, :encode) { TypedCall.encode(args).freeze }
+      else
+        TypedCall.encode(args).freeze
+      end
       reader.enqueue_candid(pool, options, deadline, id, name, effective, bytes, returns)
     end
 

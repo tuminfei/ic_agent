@@ -94,7 +94,7 @@ module IcAgent
       sig = ["class #{@name}", "  def initialize: (::IcAgent::Agent, String, ?options: ::IcAgent::CallOptions?) -> void",
              "  def invoke: (String, *untyped) -> untyped",
              "  def query_async: (String | Symbol, *untyped, pool: ::IcAgent::QueryPool, ?options: ::IcAgent::CallOptions?) -> ::IcAgent::QueryPool::Handle"]
-      { 'submit_update' => '(String | Symbol, *untyped, ?options: ::IcAgent::CallOptions?) -> ::IcAgent::TypedReceipt',
+      { 'submit_update' => '(String | Symbol, *untyped, ?options: ::IcAgent::CallOptions?, ?recovery_store: ::IcAgent::_RecoveryStore?) -> ::IcAgent::TypedReceipt',
         'restore_update' => '(String | Symbol, record: String, key: String) -> ::IcAgent::TypedReceipt',
         'resume_update' => '(String | Symbol, request_id: String) -> ::IcAgent::TypedReceipt',
         'query_many' => '(Array[Array[untyped]], pool: ::IcAgent::QueryPool, ?options: ::IcAgent::CallOptions?) -> Array[::IcAgent::QueryBatch::Result]' }.each do |method, type|
@@ -128,6 +128,7 @@ module IcAgent
         arguments = args.map { |type| annotation(type) }
         arguments << 'pool: ::IcAgent::QueryPool' if query
         arguments << '?options: ::IcAgent::CallOptions?'
+        arguments << '?recovery_store: ::IcAgent::_RecoveryStore?' unless query
         output = query ? '::IcAgent::QueryPool::Handle' : '::IcAgent::TypedReceipt'
         sig << "  def #{helper}: (#{arguments.join(', ')}) -> #{output}"
       end

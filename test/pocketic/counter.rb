@@ -74,6 +74,19 @@ if ENV['IC_AGENT_RECOVERY'] == '1'
   ensure
     client.singleton_class.remove_method(:submit)
   end
+elsif ENV['IC_DURABLE'] == '1'
+  require 'tmpdir'
+  Dir.mktmpdir do |dir|
+    key = SecureRandom.random_bytes(32)
+    IO.popen([RbConfig.ruby, File.join(__dir__, 'recover_process.rb'), port.to_s, id, dir], 'wb') do |pipe|
+      pipe.write([identity.privkey].pack('H*') + key + root)
+    end
+    abort 'Wrong exit status' unless $?.exitstatus == 42
+    store = IcAgent::FileRecovery.new(directory: dir, operation: 'inc', network: 'pic', key: key)
+    actor = IcAgent::Actor.new(agent, id, File.read(File.join(__dir__, 'counter.did')))
+    store.reconcile(actor, :increment, clear: true) { |receipt| abort unless receipt.wait == [1] }
+    puts 'PASS cross-process recovery after accepted update'
+  end
 elsif ENV['IC_AGENT_CONCURRENCY'] == '1'
   require_relative 'concurrency'
   agent.nonce_factory = -> { Random.bytes(16) }
