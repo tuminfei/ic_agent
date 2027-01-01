@@ -93,10 +93,9 @@ module IcAgent
       if storage == :tempfile
         require 'tempfile'
         return Tempfile.create(anonymous: true, binmode: true) do |file|
-          verify_site(path, file, **limits)
-          size = file.pos
+          size = verify_site(path, file, **limits)
           file.rewind
-          copied = copy_verified(file, io)
+          copied = copy_verified(file, io, size)
           raise IOError, 'Incomplete source read' unless copied == size
 
           copied
@@ -118,8 +117,7 @@ module IcAgent
       target = File.expand_path(destination)
       Tempfile.create('ic-site', File.dirname(target), binmode: true) do |file|
         size = verify_site(path, file, **limits)
-        file.fsync
-        file.close
+        raise VerificationError unless File.identical?(file, file.path)
         overwrite ? File.rename(file.path, target) : File.link(file.path, target)
         size
       end
@@ -134,11 +132,27 @@ module IcAgent
 
     private
 
-    def copy_verified(file, io)
-      return IO.copy_stream(file, io) if io.instance_of?(File)
+    def verify_staging(file, size, digest)
+      file.fsync
+      file.rewind
+      hash = Digest::SHA256.new
+      buffer = String.new(encoding: Encoding::BINARY)
+      remaining = size
+      while remaining.positive?
+        chunk = file.read([remaining, 64 * 1024].min, buffer)
+        raise VerificationError unless chunk
+
+        hash.update(chunk)
+        remaining -= chunk.bytesize
+      end
+      raise VerificationError unless file.eof? && hash.hexdigest == digest
+    end
+
+    def copy_verified(file, io, size)
+      return IO.copy_stream(file, io, size) if io.instance_of?(File)
 
       copied = 0
-      while (chunk = file.read(64 * 1024))
+      while copied < size && (chunk = file.read([size - copied, 64 * 1024].min))
         raise IOError, 'Incomplete destination write' unless io.write(chunk) == chunk.bytesize
 
         copied += chunk.bytesize
@@ -189,6 +203,7 @@ module IcAgent
         offset += body.bytesize
         next unless offset == total
         raise VerificationError unless hasher.hexdigest == digest
+        verify_staging(sink, offset, digest) unless sink.is_a?(String)
         raise TimeoutError if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
 
         return offset

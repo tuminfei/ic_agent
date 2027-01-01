@@ -1,0 +1,120 @@
+== site-review-32-memory ==
+{"mib":32,"mode":"memory","seconds":0.02024299999993673}
+        0.52 real         0.35 user         0.11 sys
+            71647232  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                7340  page reclaims
+                   4  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+                1363  involuntary context switches
+          3436101642  instructions retired
+          1534401212  cycles elapsed
+            55329488  peak memory footprint
+== site-review-32-tempfile ==
+{"mib":32,"mode":"tempfile","seconds":0.08591900000010355}
+        0.46 real         0.31 user         0.10 sys
+            66404352  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                7013  page reclaims
+                   4  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                  28  voluntary context switches
+                1167  involuntary context switches
+          3521191629  instructions retired
+          1487299611  cycles elapsed
+            50217680  peak memory footprint
+== site-review-64-memory ==
+{"mib":64,"mode":"memory","seconds":0.050887999999758904}
+        0.54 real         0.35 user         0.11 sys
+           106151936  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                9489  page reclaims
+                   4  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+                 572  involuntary context switches
+          3587791746  instructions retired
+          1544803189  cycles elapsed
+            88916784  peak memory footprint
+== site-review-64-tempfile ==
+{"mib":64,"mode":"tempfile","seconds":0.14212700000007317}
+        0.58 real         0.37 user         0.14 sys
+           113770496  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                9909  page reclaims
+                  11  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                  27  voluntary context switches
+                1231  involuntary context switches
+          3929727877  instructions retired
+          1749127771  cycles elapsed
+            88163096  peak memory footprint
+== site-reuse-32-tempfile ==
+{"mib":32,"mode":"tempfile","seconds":0.033480999999483174}
+        0.28 real         0.22 user         0.05 sys
+            38338560  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                5174  page reclaims
+                   4  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   9  voluntary context switches
+                 124  involuntary context switches
+          3510261856  instructions retired
+          1119100601  cycles elapsed
+            28328584  peak memory footprint
+== site-reuse-64-tempfile ==
+{"mib":64,"mode":"tempfile","seconds":0.06886599999961618}
+        0.33 real         0.26 user         0.06 sys
+            38567936  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                5210  page reclaims
+                   4  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                  24  voluntary context switches
+                 127  involuntary context switches
+          3675209594  instructions retired
+          1266323735  cycles elapsed
+            28525144  peak memory footprint

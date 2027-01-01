@@ -501,3 +501,9 @@ The AI client accepts at most 16 tool calls per reply. Review integrations
 that used larger batches. The existing typed recovery token API is
 unchanged. FileRecovery uses operation-specific keys and its own reconcile
 method. See the [SDK guide](sdk-guide.md#working-with-1150).
+
+Request fresh ICRC-25 permissions before each new wallet call. Starting a
+grant or a new query invalidates the previous query ID. A successful call
+construction consumes its response across approvals. AI snapshot export
+and restore require an actively verified client with the same identity and
+trusted root as the supplied Agent.

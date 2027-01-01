@@ -15,23 +15,34 @@ module IcAgent
       @method = method.encode(Encoding::UTF_8).freeze
       @arg = arg.dup.freeze
       @nonce = SecureRandom.random_bytes(32).freeze
+      @permission_id = []
+      @permission_lock = Mutex.new
       @id_token = SecureRandom.uuid.freeze
       freeze
     end
 
     def permissions
-      { 'jsonrpc' => '2.0', 'id' => @id_token, 'method' => 'icrc25_permissions' }
+      token = SecureRandom.uuid.freeze
+      @permission_lock.synchronize { @permission_id.replace([token]) }
+      { 'jsonrpc' => '2.0', 'id' => token, 'method' => 'icrc25_permissions' }
     end
 
     # After a grant, issue a fresh permissions query on the same channel.
     # A grant response is not an approval or a permissions query response.
     def request_permissions
+      @permission_lock.synchronize { @permission_id.clear }
       { 'jsonrpc' => '2.0', 'id' => SecureRandom.uuid, 'method' => 'icrc25_request_permissions',
         'params' => { 'scopes' => [{ 'method' => 'icrc49_call_canister' }] } }
     end
 
     def call_permitted?(permissions)
-      data = result(permissions, @id_token)
+      permitted?(permissions, @permission_lock.synchronize { @permission_id.first })
+    end
+
+    def permitted?(permissions, token)
+      raise VerificationError unless token
+
+      data = result(permissions, token)
       scopes = data['scopes'] if data.is_a?(Hash)
       raise VerificationError unless scopes.is_a?(Array) && scopes.all? { |s| s.is_a?(Hash) }
       matches = scopes.select { |s| s['scope'] == { 'method' => 'icrc49_call_canister' } }
@@ -40,8 +51,17 @@ module IcAgent
       matches.size == 1 && matches.first['state'] == 'granted'
     end
 
+    private :permitted?
+
     def request(permissions)
-      raise VerificationError unless call_permitted?(permissions)
+      token = @permission_lock.synchronize { @permission_id.first }
+      raise VerificationError unless permitted?(permissions, token)
+
+      @permission_lock.synchronize do
+        raise VerificationError unless @permission_id.first.equal?(token)
+
+        @permission_id.clear
+      end
 
       { 'jsonrpc' => '2.0', 'id' => @id_token + '-call', 'method' => 'icrc49_call_canister',
         'params' => { 'sender' => @sender, 'canisterId' => @id, 'method' => @method,

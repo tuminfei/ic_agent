@@ -46,6 +46,29 @@ RSpec.describe '1.12 public API' do
   end
   let(:session) { IcAgent::AI::Session.new(IcAgent::AI::Client.new(directory), model: 'm', max_cycles: 100, max_turns: 2) }
 
+  it 'rejects previous permissions while requesting a grant and after a refresh' do
+    old = permissions
+    signer.request_permissions
+    expect { signer.request(old) }.to raise_error(IcAgent::VerificationError)
+    fresh = old.merge('id' => signer.permissions.fetch('id'))
+    expect { signer.approve { true }.request(old) }.to raise_error(IcAgent::VerificationError)
+    expect(signer.approve { true }.request(fresh)['method']).to eq('icrc49_call_canister')
+  end
+
+  it 'consumes one permission response across competing approvals' do
+    payload = permissions
+    expect(signer.call_permitted?(payload)).to be(true)
+    grants = Array.new(4) { signer.approve { true } }
+    results = grants.map do |grant|
+      Thread.new do
+        grant.request(payload)
+      rescue IcAgent::VerificationError
+        nil
+      end
+    end
+    expect(results.map(&:value).compact.size).to eq(1)
+  end
+
   it 'returns amounts in input order' do
     allow(reader).to receive(:query_raw).and_return([{ 'value' => 42 }])
     entries = portfolio.balances(account: owner, assets: assets)

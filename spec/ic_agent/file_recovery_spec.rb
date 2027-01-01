@@ -18,6 +18,43 @@ RSpec.describe IcAgent::FileRecovery do
     actor.submit_update(:put, 7, recovery_store: store)
   end
 
+  it 'identifies cancellation after persistence without submitting' do
+    expect(client).not_to receive(:submit)
+    options = IcAgent::CallOptions.new(cancelled: -> { File.exist?(File.join(@dir, 'order1.receipt')) })
+    expect { actor.submit_update(:put, 7, options: options, recovery_store: store) }
+      .to raise_error(IcAgent::TimeoutError) do |error|
+        expect(error.phase).to eq(:before_submit)
+        expect(error.request_id.bytesize).to eq(32)
+      end
+    expect(Dir.children(@dir)).to be_empty
+  end
+
+  it 'retains the ID if pre-dispatch cleanup fails' do
+    expect(client).not_to receive(:submit)
+    path = File.join(File.realpath(@dir), 'order1.receipt')
+    allow(File).to receive(:unlink).and_call_original
+    allow(File).to receive(:unlink).with(path).and_raise(Errno::EACCES)
+    options = IcAgent::CallOptions.new(cancelled: -> { File.exist?(path) })
+    expect { actor.submit_update(:put, 7, options: options, recovery_store: store) }
+      .to raise_error(IcAgent::TimeoutError) do |error|
+        expect(error.cause_class).to eq(Errno::EACCES)
+        expect(error.phase).to eq(:before_submit)
+        expect(error.request_id).to eq(store.reconcile(actor, :put, &:request_id))
+      end
+  end
+
+  it 'identifies a deadline during storage without submitting' do
+    expect(client).not_to receive(:submit)
+    slow = Object.new
+    slow.define_singleton_method(:persist) { |_, id| @id = id; sleep 2 }
+    options = IcAgent::CallOptions.new(timeout: 0.2)
+    expect { actor.submit_update(:put, 7, options: options, recovery_store: slow) }
+      .to raise_error(IcAgent::TimeoutError) do |error|
+        expect(error.phase).to eq(:before_submit)
+        expect(error.request_id).to eq(slow.instance_variable_get(:@id))
+      end
+  end
+
   it 'persists before dispatch and refuses duplicate submissions' do
     receipt = submit
     expect { actor.submit_update(:put, 7, recovery_store: store) }.to raise_error(IcAgent::AgentError, /already/)

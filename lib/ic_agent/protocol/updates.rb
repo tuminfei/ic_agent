@@ -28,12 +28,18 @@ module IcAgent
         route = snapshot_target(route) if route
         eid = route || target
         returns = returns.dup.freeze if returns.is_a?(Array)
+        pending_id = staging = nil
         sign = lambda do
           before_send&.call
           signed = signed_call(:call, target, method, arg, route)
           before_send&.call
           unless recovery_store.nil?
-            recovery_store.persist(recovery_context, signed.first.dup.freeze)
+            pending_id = signed.first.dup.freeze
+            if recovery_store.instance_of?(FileRecovery)
+              recovery_store.persist(recovery_context, pending_id) { |file| staging = file.dup }
+            else
+              recovery_store.persist(recovery_context, pending_id)
+            end
             before_send&.call
           end
           signed
@@ -49,6 +55,19 @@ module IcAgent
           update_result(terminal, id, returns)
         end
         timeout.zero? ? run.call : within_deadline(deadline, id, &run)
+      rescue SubmissionStopped, TimeoutError => e
+        if pending_id && (!id || e.is_a?(SubmissionStopped))
+          begin
+            recovery_store.send(:discard_unsent, staging) if staging
+          rescue IOError, SystemCallError => cleanup
+            failure = cleanup.class
+          end
+          message = e.is_a?(SubmissionStopped) ? 'Cancelled before submission' : 'Deadline reached before submission'
+          raise TimeoutError.new(message, request_id: pending_id, phase: :before_submit, cause_class: failure), cause: nil
+        end
+        raise unless id && e.is_a?(TimeoutError)
+
+        raise unknown_transport(e, id, recovery_context), cause: nil
       rescue UnknownOutcomeError => e
         # A user callback can propagate the failure of an unrelated write.
         # Attach context only to this operation's signed request.
@@ -60,14 +79,13 @@ module IcAgent
       rescue TransportError => e
         raise unless id
 
-        error = UnknownOutcomeError.new('Update status unavailable', request_id: id,
-                                        cause_class: e.cause_class || e.class)
-        error = error.send(:with_recovery_context, recovery_context) if recovery_context
-        raise error, cause: nil
+        raise unknown_transport(e, id, recovery_context), cause: nil
       rescue Error => e
         raise unless id
 
         raise e.with_request_id(id), cause: nil
+      ensure
+        staging&.close
       end
 
       def build_receipt(route, id, returns, terminal, bytes: false)
@@ -80,6 +98,12 @@ module IcAgent
       end
 
       private
+
+      def unknown_transport(error, id, context)
+        outcome = UnknownOutcomeError.new('Update status unavailable', request_id: id,
+                                          cause_class: error.cause_class || error.class)
+        context ? outcome.send(:with_recovery_context, context) : outcome
+      end
 
       def wait_for_receipt(receipt, returns, timeout, delay, cancelled)
         id = receipt.request_id

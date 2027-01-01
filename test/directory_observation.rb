@@ -22,7 +22,10 @@ end
 chains = assets.fetch('chain_key').to_h do |asset|
   minter = categories.fetch('bridges').fetch(asset.fetch('bridge')).fetch('minter')
   expected = [['Ledger', asset.fetch('ledger')], ['Index', asset.fetch('index')], ['Minter', minter]]
-  [asset.fetch('symbol'), tables.one? { |table| (expected - table).empty? } ? 'matched' : 'review']
+  roles = expected.map(&:first)
+  relevant = tables.select { |table| table.include?(expected.first) }
+  matched = relevant.one? && relevant.first.select { |row| roles.include?(row.first) }.sort == expected.sort
+  [asset.fetch('symbol'), matched ? 'matched' : 'review']
 end
 extra = rows.filter_map { |name, _, contract| name if contract&.match?(/\A0x[0-9a-f]{40}\z/i) && !check.key?(name) }
 sepolia, extra = extra.partition { |name| name.start_with?('ckSepolia') }

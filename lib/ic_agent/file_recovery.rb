@@ -31,6 +31,7 @@ module IcAgent
         raise IOError unless file.write(record) == record.bytesize
 
         file.fsync
+        yield file if block_given?
         File.link(file.path, @path)
         sync_directory
       end
@@ -59,6 +60,15 @@ module IcAgent
     end
 
     private
+
+    # The caller retains the open original inode only through submission.
+    # Never unlink a pre-existing record or one owned by a reconciler.
+    def discard_unsent(file)
+      return unless file.flock(File::LOCK_EX | File::LOCK_NB) && File.identical?(file, @path)
+
+      File.unlink(@path)
+      sync_directory
+    end
 
     def sync_directory
       File.open(@directory, File::RDONLY, &:fsync)

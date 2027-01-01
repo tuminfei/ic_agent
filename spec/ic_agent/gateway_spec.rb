@@ -137,6 +137,27 @@ RSpec.describe 'Static site identity profile' do
     end
   end
 
+  %w[HELLO tiny longer].each do |corruption|
+    it "rejects damaged staging data (#{corruption}) before delivery" do
+      serve(0, 0)
+      allow(site).to receive(:verify_staging).and_wrap_original do |original, file, *args|
+        file.rewind
+        file.write(corruption)
+        file.truncate(corruption.size)
+        original.call(file, *args)
+      end
+      out = StringIO.new(''.b)
+      expect { site.download_to('/', io: out, storage: :tempfile) }.to raise_error(IcAgent::VerificationError)
+      expect(out.string).to be_empty
+      Dir.mktmpdir do |dir|
+        target = File.join(dir, 'site')
+        File.write(target, 'original')
+        expect { site.download_file('/', destination: target, overwrite: true) }.to raise_error(IcAgent::VerificationError)
+        expect(File.read(target)).to eq('original')
+      end
+    end
+  end
+
   it 'publishes only a complete file and requires explicit overwrite' do
     Dir.mktmpdir do |dir|
       target = File.join(dir, 'page')

@@ -9,6 +9,21 @@ RSpec.describe IcAgent::AI::Session do
   let(:snapshot) { session.export_state(**binding_args) }
   let(:settings) { binding_args.merge(snapshot: snapshot, model: 'demo', max_cycles: 50) }
 
+  it 'checks the current client identity and verification policy independently' do
+    peer = IcAgent::Agent.new(agent.identity, nil, verify_query_signatures: false)
+    other = IcAgent::AI::Client.new(IcAgent::PublicCanisters.new(peer, network: :ic))
+    insecure = described_class.new(other, model: 'demo', max_cycles: 50, max_turns: 3)
+    expect { insecure.export_state(**binding_args) }.to raise_error(IcAgent::VerificationError)
+    expect { described_class.restore(other, **settings) }.to raise_error(IcAgent::VerificationError)
+  end
+
+  it 'checks identity again at export even with a separate verified agent' do
+    peer = IcAgent::Agent.new(agent.identity, nil)
+    session
+    agent.identity = IcAgent::Identity.new
+    expect { session.export_state(**binding_args.merge(agent: peer)) }.to raise_error(IcAgent::VerificationError)
+  end
+
   it 'restores only completed turns and preserves spent cycles' do
     plan = session.prompt('hello')
     expect { session.export_state(**binding_args) }.to raise_error(IcAgent::ProtocolError)

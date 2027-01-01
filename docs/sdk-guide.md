@@ -1441,7 +1441,11 @@ end
 
 The file contains a request ID and authenticator. Its existence alone
 cannot establish dispatch. A crash before transmission can leave an
-unresolved record. Never auto-resubmit. The default `clear: false` keeps
+unresolved record. Never auto-resubmit. If cancellation or expiry interrupts
+persistence before dispatch, inspect the timeout's `request_id` and
+`phase == :before_submit`. FileRecovery attempts to remove only its own
+unsent file. Check for a surviving file and cleanup errors (`cause_class`).
+Custom stores own their cleanup. Never infer a safe retry from a timeout. The default `clear: false` keeps
 the file. Only use `clear: true` if your block raises until a terminal result
 has been committed. Removing the file permits reuse of the name. Retain
 your own durable idempotency record. A custom store implements
@@ -1459,7 +1463,9 @@ The optional temporary file holds verified ranges until the complete hash
 matches. Only then does copying to the destination begin. Write to a
 temporary destination and rename after success if a partial destination
 write would be harmful. Alternatively, use `gateway.download_file(path, destination: target)`
-for atomic publication on a local filesystem. An existing file requires
+for atomic publication in a trusted, application-controlled directory on a
+local filesystem. The SDK checks the staged length and SHA-256 before
+delivery. Prevent other writers from replacing paths during publication. An existing file requires
 explicit `overwrite: true`. The default for `download_to` remains `:memory`.
 
 ### Discover capabilities
@@ -1472,7 +1478,9 @@ grant_message = signer_call.request_permissions
 Treat ICRC-10 metadata as advisory. Never follow its URLs automatically.
 Bind the ICRC-25 exchange to the expected wallet and origin in your app.
 After permission is granted, request fresh permissions with
-`signer_call.permissions`. Approval is still required for the exact action.
+`signer_call.permissions`. Only the latest query ID is valid. Requesting a grant
+invalidates it. Building a call consumes it even across distinct approvals.
+Approval is still required for the exact action.
 Close pending approvals on disconnect. No wallet transport is installed.
 
 ### Suspend an AI session

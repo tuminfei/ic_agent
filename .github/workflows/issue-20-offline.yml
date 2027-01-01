@@ -102,6 +102,7 @@ jobs:
           mkdir "$RUNNER_TEMP/baseline"
           git archive 4f29e81e4bca72b6ea8a3e70005a02597001db13 | tar -x -C "$RUNNER_TEMP/baseline"
           ruby test/lint_delta.rb "$RUNNER_TEMP/baseline"
+          ruby test/directory_observation_test.rb
   types:
     runs-on: ubuntu-24.04
     steps:
