@@ -9,18 +9,18 @@ module IcAgent
 
       protected
 
-      def run_submission(target, method, arg, returns, route, timeout, binary, cancelled, recovery_context = nil)
+      def run_submission(target, method, arg, returns, route, timeout, binary, cancelled, recovery_context = nil, recovery_store = nil)
         # build_receipt resets the reply mode independently of the input format.
         @binary_call = binary
         check = lambda do
           raise SubmissionStopped if cancelled.call
         end if cancelled
-        run_update(target, method, arg, returns, route, true, recovery_context, timeout: timeout, &check)
+        run_update(target, method, arg, returns, route, true, recovery_context, recovery_store: recovery_store, timeout: timeout, &check)
       rescue SubmissionStopped
         raise TimeoutError, 'Cancelled before submission', cause: nil
       end
 
-      def run_update(target, method, arg, returns, route, receipt = false, recovery_context = nil, **options, &before_send)
+      def run_update(target, method, arg, returns, route, receipt = false, recovery_context = nil, recovery_store: nil, **options, &before_send)
         options[:timeout] = @config.update_timeout if @config && !options.key?(:timeout)
         delay, timeout = polling_options(**options)
         deadline = monotonic + timeout
@@ -32,6 +32,10 @@ module IcAgent
           before_send&.call
           signed = signed_call(:call, target, method, arg, route)
           before_send&.call
+          unless recovery_store.nil?
+            recovery_store.persist(recovery_context, signed.first.dup.freeze)
+            before_send&.call
+          end
           signed
         end
         id, data = timeout.zero? ? sign.call : prepare_before(deadline, &sign)

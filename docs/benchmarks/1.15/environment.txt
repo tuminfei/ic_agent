@@ -1,0 +1,73 @@
+f32ec08d18d1828d0708c73aa5908e552330aea9
+ M Gemfile.lock
+ M bin/public-canister-diff
+ M bin/verify-offline
+ M lib/ic_agent.rb
+ M lib/ic_agent/agent.rb
+ M lib/ic_agent/agent_config.rb
+ M lib/ic_agent/ai.rb
+ M lib/ic_agent/async_query.rb
+ M lib/ic_agent/canister.rb
+ M lib/ic_agent/certified_blocks.rb
+ M lib/ic_agent/client.rb
+ M lib/ic_agent/http_gateway.rb
+ M lib/ic_agent/http_transport.rb
+ M lib/ic_agent/persistent_transport.rb
+ M lib/ic_agent/protocol/requests.rb
+ M lib/ic_agent/protocol/updates.rb
+ M lib/ic_agent/route_provider.rb
+ M lib/ic_agent/signer_call.rb
+ M lib/ic_agent/standards.rb
+ M lib/ic_agent/typed_operations.rb
+ M lib/ic_agent/version.rb
+ M native/Gemfile.lock
+ M sig/ic_agent.rbs
+ M spec/ic_agent/gateway_spec.rb
+ M spec/version_spec.rb
+ M test/coverage.rb
+ M test/examples.rb
+ M test/interop/README.md
+ M test/package_files.txt
+ M test/pocketic/counter.rb
+ M test/public_directory_test.rb
+ M test/types/inventory.rb
+?? docs/roadmap-1.15.md
+?? examples/offline/ai_capabilities.rb
+?? examples/offline/ai_pending.rb
+?? examples/offline/ai_resume.rb
+?? examples/offline/ai_revision.rb
+?? examples/offline/ai_tool_policy.rb
+?? examples/offline/asset_tempfile.rb
+?? examples/offline/bounded_pool.rb
+?? examples/offline/compiled_actor.rb
+?? examples/offline/duplicate_job.rb
+?? examples/offline/durable_receipt.rb
+?? examples/offline/erc20_binding.rb
+?? examples/offline/icrc10_discovery.rb
+?? examples/offline/ledger_standards.rb
+?? examples/offline/nested_output.rb
+?? examples/offline/oversize_update.rb
+?? examples/offline/recovery_rollback.rb
+?? examples/offline/response_limit.rb
+?? examples/offline/strict_rpc_budget.rb
+?? examples/offline/wallet_revoke.rb
+?? examples/offline/wallet_scope.rb
+?? lib/ic_agent/ai_state.rb
+?? lib/ic_agent/file_recovery.rb
+?? spec/ic_agent/ai_state_spec.rb
+?? spec/ic_agent/discovery_spec.rb
+?? spec/ic_agent/file_recovery_spec.rb
+?? spec/ic_agent/large_did_spec.rb
+?? spec/ic_agent/response_limit_spec.rb
+?? spec/ic_agent/wasm_limits_spec.rb
+?? test/http2/fiber.rb
+?? test/pocketic/recover_process.rb
+?? test/startup_profile.rb
+Darwin 27.2.0 arm64
+Apple M4
+ruby 4.0.10 (2026-11-19 revision a704b7cd95) +PRISM [arm64-darwin20]
+4.1.4
+v24.13.0
+5b2dc009f3e92c1ce0aba8e48d28f4a383b185c687b4e767716fb73790cb92cd  <sdk>/native/target/release/libic_agent_bls.dylib
+2ffd9d5ae103cbb85289424056e68920459e702bf27317e38003b019a0a959d1  <work>/pocket-ic
+f4f80eac669c9158d5649a1762ad4628616dc0efdd1d68f4e838d9e3ab7104ad  test/pocketic/counter.wasm

@@ -16,7 +16,7 @@ require_relative 'ic_agent/certificate'
 require_relative 'ic_agent/system_state'
 require_relative 'ic_agent/canister'
 require_relative 'ic_agent/typed_operations'
-require_relative 'ic_agent/codegen'
+IcAgent.autoload :Codegen, File.expand_path('ic_agent/codegen', __dir__)
 
 require_relative 'ic_agent/ast/parser'
 require_relative 'ic_agent/ast/writer'
@@ -44,10 +44,10 @@ end
 require_relative 'ic_agent/public_canisters'
 require_relative 'ic_agent/certified_blocks'
 require_relative 'ic_agent/http_certification'
-require_relative 'ic_agent/ai'
+IcAgent.autoload :AI, File.expand_path('ic_agent/ai', __dir__)
 require_relative 'ic_agent/certified_identity'
-require_relative 'ic_agent/http_gateway'
-require_relative 'ic_agent/certified_assets'
-require_relative 'ic_agent/signer_call'
-require_relative 'ic_agent/portfolio'
+IcAgent.autoload :HttpGateway, File.expand_path('ic_agent/http_gateway', __dir__)
+IcAgent.autoload :CertifiedAssets, File.expand_path('ic_agent/certified_assets', __dir__)
+IcAgent.autoload :SignerCall, File.expand_path('ic_agent/signer_call', __dir__)
+IcAgent.autoload :Portfolio, File.expand_path('ic_agent/portfolio', __dir__)
 require_relative 'ic_agent/agent_config'

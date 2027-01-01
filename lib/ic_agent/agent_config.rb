@@ -5,10 +5,11 @@ module IcAgent
   # one HTTP exchange, never to a query waiting for an authentication read.
   class AgentConfig
     attr_reader :max_concurrency, :per_origin, :query_timeout, :update_timeout,
-                :delegation_age, :read_retries, :strategy, :observer
+                :delegation_age, :read_retries, :strategy, :observer, :max_response_bytes
 
     def initialize(max_concurrency: 16, per_origin: 4, query_timeout: 30, update_timeout: 60,
-                   delegation_age: 14 * 86_400, read_retries: 0, strategy: :round_robin, observer: nil)
+                   delegation_age: 14 * 86_400, read_retries: 0, strategy: :round_robin, observer: nil, max_response_bytes: nil)
+      @max_response_bytes = HttpTransport::Body.validate(max_response_bytes)
       raise ArgumentError unless max_concurrency.is_a?(Integer) && max_concurrency.between?(1, 64)
       raise ArgumentError unless per_origin.is_a?(Integer) && per_origin.between?(1, max_concurrency)
       raise ArgumentError unless [query_timeout, update_timeout].all? do |n|
@@ -34,7 +35,7 @@ module IcAgent
       raise ArgumentError, 'Expected an agent block' unless block_given?
 
       routes = RouteProvider.new(origins, strategy: strategy, max_concurrency: max_concurrency, per_origin: per_origin) do |url|
-        PersistentTransport.new(url, size: per_origin, observer: observer)
+        PersistentTransport.new(url, size: per_origin, observer: observer, max_response_bytes: max_response_bytes)
       end
       client = Client.new(transport: routes, read_retries: read_retries, observer: observer)
       yield Agent.new(identity, client, nil, 300, root_key, config: self, native_bls: native_bls)

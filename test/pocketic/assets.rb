@@ -24,6 +24,8 @@ if profile == 'static_site'
   raise unless gateway.download_site('/probe.txt') == 'hello'
   io = StringIO.new
   raise unless gateway.download_to('/parts.txt', io: io, max_calls: 2) == 5 && io.string == 'hello'
+  file_output = StringIO.new
+  raise unless gateway.download_to("/parts.txt", io: file_output, storage: :tempfile, max_calls: 2) == 5 && file_output.string == "hello"
 end
 Dir.mktmpdir do |dir|
   keys = profile == 'legacy' ? ['/probe.txt'] : ['/parts.txt', '/probe.txt']

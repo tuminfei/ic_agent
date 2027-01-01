@@ -23,6 +23,13 @@ module IcAgent
       { 'jsonrpc' => '2.0', 'id' => @id_token, 'method' => 'icrc25_permissions' }
     end
 
+    # After a grant, issue a fresh permissions query on the same channel.
+    # A grant response is not an approval or a permissions query response.
+    def request_permissions
+      { 'jsonrpc' => '2.0', 'id' => SecureRandom.uuid, 'method' => 'icrc25_request_permissions',
+        'params' => { 'scopes' => [{ 'method' => 'icrc49_call_canister' }] } }
+    end
+
     def call_permitted?(permissions)
       data = result(permissions, @id_token)
       scopes = data['scopes'] if data.is_a?(Hash)

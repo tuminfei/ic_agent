@@ -189,7 +189,7 @@ module IcAgent
             raise Error, 'Block budget exceeded' if remaining.negative?
 
             if spool
-              payload = JSON.generate(block, max_nesting: 200)
+              payload = JSON.generate(pack_blobs(block), max_nesting: 200)
               raise Error, 'Spool budget exceeded' if spool.pos + payload.bytesize > bytes * 8
               rows.append(index, spool.pos, payload)
               raise Error unless spool.write(payload) == payload.bytesize
@@ -226,13 +226,44 @@ module IcAgent
           nil
         end
 
+        # Preserve arbitrary precision integers and the original tuple shape.
+        # Only encode Blob variants, never map keys or user text.
+        def pack_blobs(value)
+          case value
+          when Hash
+            if value.size == 1 && value.key?('Blob')
+              bytes = value.fetch('Blob')
+              raise Error, 'Invalid Blob' unless bytes.is_a?(Array) && bytes.all? { |b| b.is_a?(Integer) && b.between?(0, 255) }
+
+              { 'Blob' => [bytes.pack('C*')].pack('m0') }
+            else
+              value.transform_values { |v| pack_blobs(v) }
+            end
+          when Array then value.map { |v| pack_blobs(v) }
+          else value
+          end
+        end
+
+        def unpack_blobs(value)
+          case value
+          when Hash
+            if value.size == 1 && value.key?('Blob')
+              value['Blob'] = value.fetch('Blob').unpack1('m0').bytes
+            else
+              value.each_value { |v| unpack_blobs(v) }
+            end
+          when Array then value.each { |v| unpack_blobs(v) }
+          end
+          value
+        end
+
         def read_block(spool, row)
           _, offset, length, checksum = row
           spool.seek(offset)
           payload = spool.read(length)
           raise Error, 'Corrupted block spool' unless payload && Digest::SHA256.digest(payload) == checksum
 
-          JSON.parse(payload, max_nesting: 200)
+          unpack_blobs(JSON.parse(payload, max_nesting: 200))
         end
 
         def immutable(value)

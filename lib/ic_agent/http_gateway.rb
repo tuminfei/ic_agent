@@ -87,8 +87,21 @@ end
 module IcAgent
   class HttpGateway
     # Validate the complete bounded download before the first IO write.
-    def download_to(path, io:, **limits)
-      raise ArgumentError unless io.respond_to?(:write)
+    def download_to(path, io:, storage: :memory, **limits)
+      raise ArgumentError unless io.respond_to?(:write) && %i[memory tempfile].include?(storage)
+
+      if storage == :tempfile
+        require 'tempfile'
+        return Tempfile.create(anonymous: true, binmode: true) do |file|
+          verify_site(path, file, **limits)
+          size = file.pos
+          file.rewind
+          copied = copy_verified(file, io)
+          raise IOError, 'Incomplete source read' unless copied == size
+
+          copied
+        end
+      end
 
       bytes = download_site(path, **limits)
       written = io.write(bytes)
@@ -97,8 +110,43 @@ module IcAgent
       written
     end
 
+    # Publish the verified file in the same filesystem. Never overwrite by default.
+    def download_file(path, destination:, overwrite: false, **limits)
+      raise ArgumentError unless overwrite.equal?(true) || overwrite.equal?(false)
+
+      require 'tempfile'
+      target = File.expand_path(destination)
+      Tempfile.create('ic-site', File.dirname(target), binmode: true) do |file|
+        size = verify_site(path, file, **limits)
+        file.fsync
+        file.close
+        overwrite ? File.rename(file.path, target) : File.link(file.path, target)
+        size
+      end
+    end
+
     # Explicit certified-assets v1.1 identity encoding. No retry via get.
-    def download_site(path, max_bytes: 8 << 20, max_calls: 32, timeout: 30)
+    def download_site(path, **limits)
+      data = ''.b
+      verify_site(path, data, **limits)
+      data.freeze
+    end
+
+    private
+
+    def copy_verified(file, io)
+      return IO.copy_stream(file, io) if io.instance_of?(File)
+
+      copied = 0
+      while (chunk = file.read(64 * 1024))
+        raise IOError, 'Incomplete destination write' unless io.write(chunk) == chunk.bytesize
+
+        copied += chunk.bytesize
+      end
+      copied
+    end
+
+    def verify_site(path, sink, max_bytes: 8 << 20, max_calls: 32, timeout: 30)
       raise ArgumentError unless path.is_a?(String) && path.bytesize.between?(1, 1024)
       path = path.dup.freeze
       raise ArgumentError unless path.match?(%r{\A/(?:[a-zA-Z0-9_.-]+/)*[a-zA-Z0-9_.-]*\z})
@@ -108,10 +156,10 @@ module IcAgent
       raise ArgumentError unless timeout.is_a?(Numeric) && timeout.real? && timeout.finite? && timeout.positive?
 
       deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + timeout
-      data = ''.b
+      hasher = Digest::SHA256.new
+      offset = 0
       representation = nil
       max_calls.times do
-        offset = data.bytesize
         headers = offset.zero? ? [] : [['Range', "bytes=#{offset}-"]]
         request = { 'method' => 'GET', 'url' => path, 'body' => ''.b, 'headers' => headers, 'certificate_version' => [2] }
         reply = read('http_request', @request, request, @response, deadline)
@@ -132,12 +180,18 @@ module IcAgent
         representation ||= [digest, type, total]
         raise VerificationError unless representation == [digest, type, total]
 
-        data << body
-        next unless data.bytesize == total
-        raise VerificationError unless Digest::SHA256.hexdigest(data) == digest
+        if sink.is_a?(String)
+          sink << body
+        else
+          raise IOError, 'Incomplete temporary write' unless sink.write(body) == body.bytesize
+        end
+        hasher.update(body)
+        offset += body.bytesize
+        next unless offset == total
+        raise VerificationError unless hasher.hexdigest == digest
         raise TimeoutError if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
 
-        return data.freeze
+        return offset
       end
       raise ProtocolError, 'Site call budget exceeded'
     end

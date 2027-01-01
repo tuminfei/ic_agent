@@ -25,7 +25,7 @@ scope = []
 declared = []
 File.foreach('sig/ic_agent.rbs') do |line|
   case line.strip
-  when /\A(?:class|module) (\w+)(?: < .+)?\z/ then scope << Regexp.last_match(1)
+  when /\A(?:class|module|interface) (\w+)(?: < .+)?\z/ then scope << Regexp.last_match(1)
   when 'end' then scope.pop
   when /\A([A-Z][A-Z0-9_]*):/
     declared << "#{scope.join('::')}::#{Regexp.last_match(1)}"

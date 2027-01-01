@@ -42,7 +42,7 @@ end
 Dir.mktmpdir('ic-agent-replay') do |dir|
   focused = replay(dir, 17, OfflineResults::FOCUSED)
   first = replay(dir, 17)
-  abort "FAIL: expected at least 700 examples" if first.size < 700
+  abort "FAIL: expected at least 800 examples" if first.size < 800
   second = replay(dir, 91)
   OfflineResults.compare!(focused, first, second)
 end

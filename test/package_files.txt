@@ -6,6 +6,9 @@ lib/ic_agent.rb
 lib/ic_agent/agent.rb
 lib/ic_agent/agent_config.rb
 lib/ic_agent/ai.rb
+lib/ic_agent/ai_state.rb
+lib/ic_agent/assets/legacy.did
+lib/ic_agent/assets/static_site.did
 lib/ic_agent/ast/compiler.rb
 lib/ic_agent/ast/lexer.rb
 lib/ic_agent/ast/nodes.rb
@@ -39,6 +42,7 @@ lib/ic_agent/common/management.rb
 lib/ic_agent/delegate_identity.rb
 lib/ic_agent/deployment.rb
 lib/ic_agent/errors.rb
+lib/ic_agent/file_recovery.rb
 lib/ic_agent/http_certification.rb
 lib/ic_agent/http_gateway.rb
 lib/ic_agent/http_transport.rb
@@ -102,5 +106,3 @@ lib/ic_agent/utils.rb
 lib/ic_agent/version.rb
 lib/ic_agent/wasm.rb
 sig/ic_agent.rbs
-lib/ic_agent/assets/legacy.did
-lib/ic_agent/assets/static_site.did

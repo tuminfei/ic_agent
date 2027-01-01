@@ -10,11 +10,13 @@ module IcAgent
     DEFAULT_TIMEOUT_QUERY = 30
 
     def initialize(url = 'https://ic0.app', open_timeout: DEFAULT_TIMEOUT_QUERY, read_timeout: DEFAULT_TIMEOUT,
-                   read_retries: 0, transport: nil, observer: nil)
+                   read_retries: 0, transport: nil, observer: nil, max_response_bytes: nil)
+      raise ArgumentError, 'Configure the custom transport directly' if transport && !max_response_bytes.nil?
+
       @observer = observer
       raise ArgumentError, 'Expected 0..3 read retries' unless read_retries.is_a?(Integer) && read_retries.between?(0, 3)
 
-      @transport = transport || HttpTransport.new(url, open_timeout: open_timeout, read_timeout: read_timeout)
+      @transport = transport || HttpTransport.new(url, open_timeout: open_timeout, read_timeout: read_timeout, max_response_bytes: max_response_bytes)
       @read_timeout = read_timeout
       @read_retries = read_retries
     end
@@ -71,8 +73,13 @@ module IcAgent
         seconds = budget&.call
         options[:read_timeout] = [@read_timeout, seconds].compact.min if seconds && accepts_read_timeout?
         begin
-          response = Instrumentation.measure(@observer, :http) { @transport.request(method, path, **options, &before_send) }
+          response = if @observer
+            Instrumentation.measure(@observer, :http) { @transport.request(method, path, **options, &before_send) }
+          else
+            @transport.request(method, path, **options, &before_send)
+          end
         rescue TransportError => e
+          raise if e.is_a?(ResponseLimitError)
           raise unless remaining.positive? && (@transport.is_a?(RouteProvider) || e.is_a?(TimeoutError) || e.cause_class == Faraday::ConnectionFailed)
 
           backoff(remaining, budget)
@@ -102,7 +109,11 @@ module IcAgent
       seconds = budget&.call
       raise TimeoutError, 'No remaining retry budget' if seconds && delay >= seconds
 
-      Instrumentation.measure(@observer, :retry) { sleep(delay) }
+      if @observer
+        Instrumentation.measure(@observer, :retry) { sleep(delay) }
+      else
+        sleep(delay)
+      end
     end
   end
 end

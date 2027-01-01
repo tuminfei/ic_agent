@@ -20,6 +20,12 @@ module IcAgent
       @oracle = Directory.new(:oracle)
       @ai = Directory.new(:ai)
     end
+
+    private
+
+    def session_agent
+      @agent
+    end
   end
 end
 

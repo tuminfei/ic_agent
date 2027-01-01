@@ -127,6 +127,14 @@ module IcAgent
       @lock.synchronize do
         raise TransportError, 'Routes closed' if @closed
 
+        # A single origin is also the fallback when cooling down.
+        if @origins.one?
+          url = @origins.first
+          raise TransportError, 'Route capacity reached' if (@maximum && @active >= @maximum) ||
+                                                          (@per_origin && @origin_counts[url] >= @per_origin)
+          return reserve(url)
+        end
+
         now = @clock.call
         order = @origins.rotate(@cursor)
         order.reject! { |url| @origin_counts[url] >= @per_origin } if @per_origin
@@ -145,12 +153,16 @@ module IcAgent
           end
         end
         @cursor = (@origins.index(url) + 1) % @origins.size
-        entry = @entries[url] ||= Entry.new(@factory.call(url), 0, 0, false, nil, url)
-        @origin_counts[url] += 1 if @per_origin
-        @active += 1
-        entry.active += 1
-        entry
+        reserve(url)
       end
+    end
+
+    def reserve(url)
+      entry = @entries[url] ||= Entry.new(@factory.call(url), 0, 0, false, nil, url)
+      @origin_counts[url] += 1 if @per_origin
+      @active += 1
+      entry.active += 1
+      entry
     end
 
     def release(entry, failed, elapsed)

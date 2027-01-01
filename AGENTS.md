@@ -240,3 +240,18 @@ Keep upstream retrieval outside SDK tests. Do not apply recommendations automati
   A denied or malformed wallet permission response consumes the approval.
 - Check generated async methods for DID collisions and exercise recovery
   using the original request ID. Never retry an uncertain update.
+
+## 1.15 maintenance
+
+- Count response bytes while reading, including chunked and inflated bodies.
+  Release pool slots on every failure. Preserve uncertain update IDs.
+- Persist durable records before dispatch. Bind them to network, root, sender,
+  target, route, method, DID and operation. Only reconcile after a restart.
+- Bound DID cache entries and source bytes. Share immutable schemas only.
+- Verify ranges and the whole file before delivery. Bound temporary asset and
+  Ledger files, verify integrity and clean up on errors and cancellation.
+- Wallet discovery, permissions and consent cannot authorize a transaction.
+  Verify AI snapshot identity, expiry, revision and remaining budgets. Never
+  let model output directly dispatch a side effect.
+- Separate startup, incremental and peak RSS. Preserve every failure and run
+  attempt. Keep experimental transports, schedulers and native backends optional.

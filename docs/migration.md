@@ -490,3 +490,14 @@ available. See [the 1.14 guide](sdk-guide.md#working-with-1140).
   outstanding updates with the same sender, network, trusted root,
   route and request ID before reverting the gem and generated clients.
   Keep test-network and production state separate.
+
+## From 1.14 to 1.15
+
+Ruby 3.4 remains the minimum. HTTP limits, temporary downloads, model
+allowlists and durable typed submissions are optional. Configure a custom
+transport directly. A limit violation is a TransportError subclass on
+reads and an UnknownOutcomeError with the original request ID on submits.
+The AI client accepts at most 16 tool calls per reply. Review integrations
+that used larger batches. The existing typed recovery token API is
+unchanged. FileRecovery uses operation-specific keys and its own reconcile
+method. See the [SDK guide](sdk-guide.md#working-with-1150).

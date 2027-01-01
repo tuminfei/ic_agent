@@ -1,0 +1,15 @@
+p95 regression over 5%
+1 default single p95 regression -77.95%
+1 default paired p95 regression -0.13%
+1 pool single p95 regression +2.50%
+1 pool paired p95 regression -2.60%
+2 default single p95 regression -36.25%
+2 default paired p95 regression -0.61%
+2 pool single p95 regression +7.45%
+2 pool paired p95 regression +0.38%
+3 default single p95 regression +0.17%
+3 default paired p95 regression +0.09%
+3 pool single p95 regression +22.38%
+3 pool paired p95 regression +0.22%
+10/12 groups passed
+1 MiB preparation reduction 97.74%

@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'openssl'
+require_relative 'file_recovery'
 require 'json'
 
 module IcAgent
@@ -136,7 +137,8 @@ module IcAgent
   end
 
   class Canister
-    def submit_update(name, *values, options: @options)
+    def submit_update(name, *values, options: @options, recovery_store: nil)
+      raise ArgumentError unless recovery_store.nil? || recovery_store.respond_to?(:persist)
       if @service.key?('submit_update')
         raise ArgumentError, 'DID defines submit_update; use invoke for that remote method'
       end
@@ -156,7 +158,7 @@ module IcAgent
       raise TimeoutError, 'Expired before submission' unless remaining.positive?
 
       receipt = sender.send(:run_submission, target, method, bytes, returns, route,
-                            remaining, true, opts.cancelled, context)
+                            remaining, true, opts.cancelled, context, recovery_store)
       TypedReceipt.new(receipt, context)
     end
 

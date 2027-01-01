@@ -119,6 +119,49 @@ RSpec.describe 'Static site identity profile' do
     expect(io.string).to be_empty
   end
 
+  [[0], [1, 2]].each do |order|
+    it "delivers certified data from temporary storage #{order}" do
+      serve(*order.dup)
+      out = StringIO.new(''.b)
+      expect(site.download_to(order == [0] ? '/' : '/docs/', io: out, storage: :tempfile)).to eq(5)
+      expect(out.string).to eq('hello')
+    end
+  end
+
+  [[1, 1], [2], [1, 0]].each do |order|
+    it "keeps temporary output private on invalid sequence #{order}" do
+      serve(*order.dup)
+      out = StringIO.new(''.b)
+      expect { site.download_to('/docs/', io: out, storage: :tempfile) }.to raise_error(IcAgent::VerificationError)
+      expect(out.string).to be_empty
+    end
+  end
+
+  it 'publishes only a complete file and requires explicit overwrite' do
+    Dir.mktmpdir do |dir|
+      target = File.join(dir, 'page')
+      serve(0, 0, 0)
+      expect(site.download_file('/', destination: target)).to eq(5)
+      File.write(target, 'existing')
+      expect { site.download_file('/', destination: target) }.to raise_error(Errno::EEXIST)
+      expect(File.read(target)).to eq('existing')
+      expect(site.download_file('/', destination: target, overwrite: true)).to eq(5)
+      expect(File.read(target)).to eq('hello')
+      expect(Dir.children(dir)).to eq(['page'])
+    end
+  end
+
+  it 'leaves the existing file alone on a failed overwrite' do
+    Dir.mktmpdir do |dir|
+      target = File.join(dir, 'page')
+      File.write(target, 'existing')
+      serve(1, 1)
+      expect { site.download_file('/docs/', destination: target, overwrite: true) }.to raise_error(IcAgent::VerificationError)
+      expect(File.read(target)).to eq('existing')
+      expect(Dir.children(dir)).to eq(['page'])
+    end
+  end
+
   it 'reports incomplete destination writes' do
     serve(0)
     expect { site.download_to('/', io: double(write: 2)) }.to raise_error(IOError)

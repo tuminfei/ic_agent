@@ -7,13 +7,21 @@ a canister's DID to an Actor, sign requests and verify certified responses.
 [IC compatibility](#ic-compatibility) · [Migration](docs/migration.md) ·
 [Performance](#performance-report) · [Tests](#development-and-offline-tests) · [MIT license](LICENSE.txt)
 
-## 1.14.0 development
+## 1.15.0 development
+
+The [SDK guide](docs/sdk-guide.md#working-with-1150) covers bounded HTTP
+reads, durable update recovery, verified temporary downloads, wallet
+discovery and AI sessions. See the [plan](docs/roadmap-1.15.md),
+[development measurements](docs/v1.15-evidence.md) and
+[120 examples](examples/README.md). Use a checkout until publication.
+
+## 1.14.0 release
 
 Try the [new SDK features](docs/sdk-guide.md#working-with-1140), including
 scoped Agent configuration, verified static-site downloads, typed async
 helpers, AI account reads and public-key plans. See the
 [15 tasks](docs/roadmap-1.14.md), [local evidence](docs/v1.14-evidence.md)
-and [100 examples](examples/README.md). Use the development checkout.
+and the [examples](examples/README.md).
 
 ## 1.13.0 release
 
@@ -111,7 +119,7 @@ decoded = IcAgent::Candid.decode_bytes(reply)
 
 ## IC compatibility
 
-For **ic_agent 1.0.0, 1.0.1, 1.1.0, 1.2.0, 1.3.0, 1.4.0, 1.4.1, 1.5.0, 1.6.0, 1.7.0, 1.8.0, 1.9.0, 1.10.0, 1.11.0, 1.12.0 and 1.13.0**, check the endpoints your gateway exposes.
+For **ic_agent 1.0.0, 1.0.1, 1.1.0, 1.2.0, 1.3.0, 1.4.0, 1.4.1, 1.5.0, 1.6.0, 1.7.0, 1.8.0, 1.9.0, 1.10.0, 1.11.0, 1.12.0, 1.13.0 and 1.14.0**, check the endpoints your gateway exposes.
 The SDK uses several versions of the [IC HTTPS interface](https://docs.internetcomputer.org/references/ic-interface-spec/https-interface/).
 A successful status request alone does not establish query or update support.
 No minimum replica build or dfx version has been established.
@@ -179,6 +187,7 @@ simulated state. No mainnet writes are part of this test suite.
 | 1.9.0 | Public canister catalog, asset history, bridge previews, typed update recovery and query batches. |
 | 1.10.0 | Experimental certified blocks, recovery records and bounded proxy requests. |
 | 1.11.0 | Bitcoin reads, certified rate and ledger checkpoints, proxy plans and query groups. |
+| 1.14.0 | Scoped transport policy, static site discovery, async clients and AI account reads. |
 | 1.13.0 | Certified site reads, temporary Ledger replay, RPC plans and wallet approvals. |
 | 1.12.0 | Experimental certified identities and HTTP streaming, ledger sync, portfolio queries, AI sessions and DID diagnostics. |
 
@@ -188,15 +197,15 @@ Use Ruby 3.4.0 or later. For native build prerequisites, see
 [RubyGems listing](https://rubygems.org/gems/ic_agent) separately before
 selecting a version. A branch version may be unreleased.
 
-Install the 1.13.0 release from RubyGems or download the gem
+Install the 1.14.0 release from RubyGems or download the gem
 and its SHA-256 file from [GitHub Releases](https://github.com/tuminfei/ic_agent/releases).
 The [Docker image](https://hub.docker.com/r/tuminfei1981/ruby_ic_agent) contains
 the development environment and runs offline checks by default.
 
 ```sh
-gem install ic_agent -v 1.13.0
-ruby -e 'gem "ic_agent", "= 1.13.0"; require "ic_agent"; puts IcAgent::VERSION'
-docker pull tuminfei1981/ruby_ic_agent:1.13.0
+gem install ic_agent -v 1.14.0
+ruby -e 'gem "ic_agent", "= 1.14.0"; require "ic_agent"; puts IcAgent::VERSION'
+docker pull tuminfei1981/ruby_ic_agent:1.14.0
 ```
 
 ### Building a candidate from source
